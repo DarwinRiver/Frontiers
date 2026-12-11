@@ -1,5 +1,5 @@
 // The market (#4): standing orders and contracts, after Ex Machinis's, for a
-// closed system with one company.
+// closed system with one fleet.
 //
 // Standing orders. Each drone has at most one sell order and one buy order
 // for each good. A sell order offers a good at a price, keeping some back; a

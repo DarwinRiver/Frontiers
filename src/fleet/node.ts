@@ -1,4 +1,4 @@
-// The company worker as a Node worker thread (for tests and tools)
+// The fleet worker as a Node worker thread (for tests and tools)
 import { Worker } from 'node:worker_threads';
 import type { WorkerLike } from './host.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';

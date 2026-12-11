@@ -1,4 +1,4 @@
-// The company worker (#5): runs the player's program, in its own Web Worker
+// The fleet worker (#5): runs the player's program, in its own Web Worker
 // (browser) or worker thread (Node), cut off from the page and the network.
 //
 // The program defines `async function drone(me)`, which every drone runs for

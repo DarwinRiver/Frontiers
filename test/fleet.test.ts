@@ -2,19 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
-import { runCompany, type RunReport } from '../src/company/host.ts';
-import { nodeWorker } from '../src/company/node.ts';
+import { runFleet, type RunReport } from '../src/fleet/host.ts';
+import { nodeWorker } from '../src/fleet/node.ts';
 
 const bootstrap = readFileSync(new URL('./programs/bootstrap.js', import.meta.url), 'utf8');
 
-const run = async (source: string, { seed = 'company', days = 3, timeLimit = 2000 } = {}) => {
+const run = async (source: string, { seed = 'fleet', days = 3, timeLimit = 2000 } = {}) => {
   const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
-  const report = await runCompany(sim, source, { newWorker: nodeWorker, timeLimit });
+  const report = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit });
   return { sim, report };
 };
 const whyOf = (r: RunReport, drone: number) => r.stopped.find(s => s.drone === drone)?.why ?? '';
 
-test('a company program trades its way to a new drone', async () => {
+test('a fleet program trades its way to a new drone', async () => {
   const { sim, report } = await run(bootstrap, { seed: 'bootstrap', days: 10 });
   assert.equal(report.ended, 'time', report.why);
   assert.deepEqual(report.stopped, []);
@@ -68,7 +68,7 @@ const others = [];
   assert.ok(sim.events.some(e => e.kind === 'stopped' && e.drone === 0));
 });
 
-test('an endless loop stops the company, naming the drone', async () => {
+test('an endless loop stops the fleet, naming the drone', async () => {
   const { report } = await run(`async function drone(me) {
     await me.wait(2);
     if (me.identity === 'manufacturer') while (true) {}

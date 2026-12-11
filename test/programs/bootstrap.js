@@ -1,4 +1,4 @@
-// The six starting drones trade their way to a new drone: a company program
+// The six starting drones trade their way to a new drone: a fleet program
 // as a player writes it. The start of the starter card (#10).
 
 const need = { hull: { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };

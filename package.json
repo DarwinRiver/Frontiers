@@ -1,7 +1,7 @@
 {
   "name": "frontiers",
   "private": true,
-  "description": "Frontiers: program a company of drones that colonizes a star system",
+  "description": "Frontiers: program a fleet of drones that colonizes a star system",
   "type": "module",
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",

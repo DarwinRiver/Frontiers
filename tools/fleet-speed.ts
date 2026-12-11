@@ -1,10 +1,10 @@
-// End-to-end speed (#5): the engine, the round messages and the company
+// End-to-end speed (#5): the engine, the round messages and the fleet
 // worker together. N drones at the arrival mine, trade and look at the market
 // (a crowd this size soon empties the ice, and waits).
-// node tools/company-speed.ts [drones] [days]
+// node tools/fleet-speed.ts [drones] [days]
 import { Sim, type Scenario } from '../src/engine/index.ts';
-import { runCompany } from '../src/company/host.ts';
-import { nodeWorker } from '../src/company/node.ts';
+import { runFleet } from '../src/fleet/host.ts';
+import { nodeWorker } from '../src/fleet/node.ts';
 
 const n = Number(process.argv[2] ?? 1000), days = Number(process.argv[3] ?? 10);
 const scenario: Scenario = { name: 'crowd', days, fleet: Array.from({ length: n }, (_, i) => ({
@@ -24,6 +24,6 @@ const source = `async function drone(me) {
   }
 }`;
 const sim = new Sim({ seed: 'speed', scenario, days });
-const r = await runCompany(sim, source, { newWorker: nodeWorker, timeLimit: 10000 });
+const r = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit: 10000 });
 console.log(`${n} drones, ${days} game days: ${r.ended}${r.why ? ' (' + r.why + ')' : ''}, ${r.decisions} decisions in ${r.rounds} rounds, ` +
   `${r.ms.toFixed(0)} ms: ${(r.ms * 1000 / r.decisions).toFixed(1)} us a decision, ${sim.market.stats.trades} trades`);

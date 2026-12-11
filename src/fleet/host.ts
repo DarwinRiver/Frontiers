@@ -1,5 +1,5 @@
 // Running a game (#5): the simulation on this side, the player's program in
-// its company worker. Each round the host sends the woken drones, waits for
+// its fleet worker. Each round the host sends the woken drones, waits for
 // their next actions (up to a time limit) and gives them to the engine.
 import { Rng } from '../engine/rng.ts';
 import type { Action, Sim } from '../engine/sim.ts';
@@ -15,7 +15,7 @@ export interface WorkerLike {
 }
 
 export interface RunOptions {
-  /** Starts the company worker (worker.ts) */
+  /** Starts the fleet worker (worker.ts) */
   newWorker: () => WorkerLike;
   /** How long the program may take to load, and to decide a round, in ms */
   timeLimit?: number;
@@ -41,7 +41,7 @@ export interface RunReport {
   ms: number;
 }
 
-export async function runCompany(sim: Sim, source: string, options: RunOptions): Promise<RunReport> {
+export async function runFleet(sim: Sim, source: string, options: RunOptions): Promise<RunReport> {
   const { newWorker, timeLimit = 2000, onRound, maxLogs = 10000 } = options;
   const started = performance.now();
   const report: RunReport = { ended: 'time', rounds: 0, decisions: 0, stopped: [], logs: [], ms: 0 };
@@ -63,7 +63,7 @@ export async function runCompany(sim: Sim, source: string, options: RunOptions):
       const who = runningCell && runningCell[0] >= 0 ? `drone ${runningCell[0]}` : 'a drone';
       reject(new Error(what === 'load'
         ? `the program took longer than ${timeLimit} ms to load (an endless loop?)`
-        : `${who} took longer than ${timeLimit} ms to decide what to do (an endless loop?), so the company was stopped`));
+        : `${who} took longer than ${timeLimit} ms to decide what to do (an endless loop?), so the fleet was stopped`));
     }, timeLimit);
     waiting = r => { clearTimeout(timer); resolve(r); };
     crashed = why => { clearTimeout(timer); reject(new Error(`the program's worker failed: ${why}`)); };
@@ -74,7 +74,7 @@ export async function runCompany(sim: Sim, source: string, options: RunOptions):
   const idle = (): Action => ({ type: 'wait', minutes: sim.end - sim.time + 1 });
   const sent: Sent = new Map();
   try {
-    const seed = Math.floor(new Rng(`${sim.world.seed}:company`).next() * 2 ** 32);
+    const seed = Math.floor(new Rng(`${sim.world.seed}:fleet`).next() * 2 ** 32);
     const ready = await ask({ type: 'init', source, seed, world: worldInfo(sim), running: shared }, 'load');
     if (ready.type === 'ready' && ready.error) throw new Error(ready.error);
     for (;;) {

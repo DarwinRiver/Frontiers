@@ -1,4 +1,4 @@
-// What the host (the simulation's side) and the company worker say to each
+// What the host (the simulation's side) and the fleet worker say to each
 // other (#5). Each round the host sends one batch: the drones woken, each
 // with its result and what it can see, and the order books where they are,
 // sent once for each place. The worker replies with each drone's next action.

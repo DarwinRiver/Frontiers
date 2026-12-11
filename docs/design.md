@@ -2,7 +2,7 @@
 
 Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). Settled by the project lead:
 
-- Programs are written in **JavaScript**, and a game has **one company** ([#1](https://github.com/Ludocia/Frontiers/issues/1)).
+- Programs are written in **JavaScript**, and a game has **one fleet** of drones, run by one program ([#1](https://github.com/Ludocia/Frontiers/issues/1)).
 - **The system is closed:** no outside market, producers or consumers.
 - The player starts with **a few drones, each equipped for a different part of the economy**.
 - **No gifts:** goods and credits move between drones only by trade.
@@ -16,14 +16,14 @@ The rest is a proposal. Numbers are starting points for tuning, not decisions.
 
 ## The scenario
 
-A handful of company drones arrive at an unexplored star system with nothing but what they carry on board. No one is there to buy from or sell to, nothing can come from outside, and no one knows where anything is. Their task is to **colonize the system**: to explore it, and to build, from nothing, the production chains and the market that keep it growing, faster than any other program can.
+A handful of drones, your fleet, arrive at an unexplored star system with nothing but what they carry on board. No one is there to buy from or sell to, nothing can come from outside, and no one knows where anything is. Their task is to **colonize the system**: to explore it, and to build, from nothing, the production chains and the market that keep it growing, faster than any other program can.
 
 ## The game in eight lines
 
-1. You write one JavaScript program: your company. Load it as a card at the start, choose how long the run lasts, and it can't be changed once the run begins.
+1. You write one JavaScript program: your fleet. Load it as a card at the start, choose how long the run lasts, and it can't be changed once the run begins.
 2. Six drones arrive in a new, randomly generated system: an **explorer**, a **miner**, a **refiner**, a **manufacturer**, an **assembler** and a **transporter**, each carrying only its own equipment, fuel and credits.
 3. Every drone runs your program, and has an **identity** it was launched with. Your code decides from that, and from what's going on, what the drone does, and can change its mind. Drones explore, mine, refine, make parts and equipment, move goods, and build new drones and stations with whatever identity and modules you choose.
-4. **Drones, not the company, hold credits, goods and knowledge.** Goods and credits pass between drones only by trade. A survey of a place can be sold too, but only by the drone that made it.
+4. **Drones, not the fleet, hold credits, goods and knowledge.** Goods and credits pass between drones only by trade. A survey of a place can be sold too, but only by the drone that made it.
 5. **The system is closed.** The credits the first drones bring are all the money there will ever be. Prices decide who gets what is scarce.
 6. **Better goods make better equipment.** Advanced modules mine faster, refine more, fly farther and carry more, so climbing the tech tree speeds up everything else.
 7. The run plays as fast as your computer allows, and charts show the colony as it grows.
@@ -160,15 +160,15 @@ function chooseJob(me, job) {
 
 The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that builds a new one gives it an identity, modules, credits and fuel: `await me.build('miner:ice', ['engine', 'mining bot', 'mining bot', 'cargo pod'], 200, 20)`. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
 
-Built in `src/company/` (#5); `test/programs/bootstrap.js` is a complete example.
+Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 
 - **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.build(identity, modules, credits, fuel)`, `me.wait(hours)`; later `me.install(module)`, `me.remove(module)`, `me.repair(module)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
 - **Trading** is also awaited: `me.offer(good, price, keep)` and `me.bid(good, price, want)` post standing orders; `me.buy(good, n, max)` and `me.sell(good, n, min)` trade at the best prices where it is; `me.cancel(order)`; and contracts with `me.contract(good, units, price, days, deposit)`, `me.take(good, min)`, `me.deliver(contract, n)` and `me.cancelContract(contract)`. Surveys are offered with `me.offerSurvey(place, price)` and bought with `me.buySurvey(place, max)`.
 - **Looking around doesn't take time.** About itself: `me.id`, `me.identity`, `me.place`, `me.time` (game minutes) and `me.day`, `me.fuel`, `me.credits`, `me.hold`, `me.holdFree`, `me.cargo` and `me.has(good)`, `me.modules`, `me.record` (contracts kept and broken), `me.orders` and `me.contracts` (its own), `me.knows(place)` (its survey, or null), `me.surveys` and `me.madeSurveys` (the ones it may sell). Where it is: `me.market(good)` (others' orders, best first, not whose), `me.bestOffer(good)`, `me.bestBid(good)`, `me.contractsHere(good)`. The system: `world.bodies`, `world.arrival`, `world.distance(a, b)`, `world.goods`, `world.recipes`, `world.rules`, `world.days`. All are read from the data each round brings, with no call to the engine. `me.log(...)` (and `console.log`) writes to the drone's log.
 - **Drones share the program's variables.** They run in one worker, so a global list of jobs is shared by all of them. That's allowed, and part of what is taught: shared state and its pitfalls. But it can't move what the engine keeps per drone: **credits, goods and surveys move only by trade.**
-- **Mistakes** are explained as in the benchmark's checks: a missing `await`, waiting for something that isn't an action, an error with the drone and line, a `drone` function that returns. A drone whose program throws stops, and the run goes on. **An endless loop stops the whole company**, so the run ends there, with the message saying which drone looped.
+- **Mistakes** are explained as in the benchmark's checks: a missing `await`, waiting for something that isn't an action, an error with the drone and line, a `drone` function that returns. A drone whose program throws stops, and the run goes on. **An endless loop stops the whole fleet**, so the run ends there, with the message saying which drone looped.
 - **Repeatable.** `Math.random` is seeded from the run's seed, `Date.now()` is the game clock, and timers are removed.
-- **How a round runs.** The host sends the woken drones in one message (as JSON, with each place's order book once), and the worker runs them one after another, each to its next action, so it always knows which drone is running. It writes that where the host can read it while the worker is stuck (shared memory, where the page allows it), so an endless loop names its drone. End to end, with the engine, a round costs about 5 µs a decision at 1,000 to 10,000 drones (`node tools/company-speed.ts 10000`).
+- **How a round runs.** The host sends the woken drones in one message (as JSON, with each place's order book once), and the worker runs them one after another, each to its next action, so it always knows which drone is running. It writes that where the host can read it while the worker is stuck (shared memory, where the page allows it), so an endless loop names its drone. End to end, with the engine, a round costs about 5 µs a decision at 1,000 to 10,000 drones (`node tools/fleet-speed.ts 10000`).
 
 ## Markets and money
 
@@ -179,7 +179,7 @@ Built in `src/engine/market.ts` (#4), after Ex Machinis's standing orders and co
 - **"Up to" amounts.** A drone trades as many as it asked for, the order has, its hold takes and its credits pay for, and the action fails (with the reason) only when that is none. A buy order is open only for what its owner has room and credits for.
 - **Contracts.** A drone posts a contract to have a good delivered where it is by a due date; the price of all of it goes into escrow. Another drone there takes **the best-paying open contract for a good** (it can't see or choose whose), putting up the deposit the contract asks; only it may deliver, to the buyer, where the contract was posted. **Each delivery is paid from the escrow at once** (Ex Machinis pays at settlement; paying at once keeps credits moving in a colony short of them). All delivered: **kept**, and the deposit goes back. On the due date, what wasn't delivered is **broken**: the buyer gets that share of the escrow back, and that share of the deposit; the seller gets the rest. A contract nobody takes **expires**; its buyer may cancel it until someone does, and its seller may give it up (settled as broken). A drone's record as a seller (kept, broken) is kept.
 - **Surveys** are offered by their makers like goods; `buySurvey(place, max)` buys a copy of the cheapest survey of that place offered where the drone is (the newest, at the same price).
-- **Not carried over from Ex Machinis:** order handles and the 12-hour order lock. They protect one company from another, and here there is only one; anonymity comes instead from drones trading by good, never by order.
+- **Not carried over from Ex Machinis:** order handles and the 12-hour order lock. They protect one player's drones from another's, and here there is only one fleet; anonymity comes instead from drones trading by good, never by order.
 - **No gifts.** Goods, credits and surveys move only by trade (apart from a builder funding what it builds), and a survey can only be sold by the drone that made it. Without this rule, one program could move everything directly and there would be no economy, just a factory.
 - **Services are trade too.** A transporter earns by buying where goods are cheap and selling where they're needed. An assembler can charge for refits. An explorer sells surveys.
 - **A fixed money supply.** The starting drones' credits (6,000 by default) are all the money there will ever be. Credits are counted to 0.01, so prices can fall as the colony grows.
@@ -223,8 +223,8 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 
 ## How it's built
 
-- **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **company worker** (the player's program, sandboxed as Advolition's `sandbox.ts` does: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
-- **Each round,** the engine sends the company worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. This is the benchmark's `js-workers-await` with a 10-tick window: about 0.5 µs a decision at 10,000 drones, and 6 µs at 100.
+- **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **fleet worker** (the player's program, sandboxed as Advolition's `sandbox.ts` does: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
+- **Each round,** the engine sends the fleet worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. This is the benchmark's `js-workers-await` with a 10-tick window: about 0.5 µs a decision at 10,000 drones, and 6 µs at 100.
 - The engine posts **chart data** to the page a few times a second, not every round.
 - Written in TypeScript, like Advolition; no server; hosted as a static site.
 
@@ -245,7 +245,7 @@ Ex Machinis's lessons ([economy playbook](https://github.com/Ludocia/ExMachinis/
 - Tier-1 goods and Mk I modules, the six starting drones, identities, build and refit.
 - Surveys: scanners, per-drone knowledge, and selling surveys (by their maker only).
 - Order books and trading.
-- The company worker with the program interface and its error messages.
+- The fleet worker with the program interface and its error messages.
 - Charts, an event feed, the milestones and records, and a run length chosen at the start.
 - A starter card and two lessons.
 
