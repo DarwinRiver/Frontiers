@@ -31,6 +31,8 @@ export class Drone {
   cargo = new Map<Good, number>();
   fuel: number;
   cents: number;
+  /** Hold space set aside for what an action under way will produce */
+  reserved = 0;
   /** Surveys it knows, by place: made or bought */
   knowledge = new Map<number, Survey>();
 
@@ -47,7 +49,7 @@ export class Drone {
   has(good: Good): number { return this.cargo.get(good) ?? 0; }
   get hold(): number { return holdFor(this.modules.map(m => m.type)); }
   get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }
-  get holdFree(): number { return this.hold - this.holdUsed; }
+  get holdFree(): number { return this.hold - this.holdUsed - this.reserved; }
 
   add(good: Good, n: number): void { if (n !== 0) this.cargo.set(good, this.has(good) + n); if (this.has(good) === 0) this.cargo.delete(good); }
   take(good: Good, n: number): void { this.add(good, -n); }

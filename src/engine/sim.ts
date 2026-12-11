@@ -8,6 +8,7 @@
 import { GOODS, RECIPES, RULES, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
 import { Drone, type Survey } from './drone.ts';
 import { DueHeap } from './heap.ts';
+import { Market } from './market.ts';
 import { distance, generateWorld, settle, type World } from './world.ts';
 import type { Scenario } from './scenario.ts';
 
@@ -18,7 +19,17 @@ export type Action =
   | { type: 'mine'; ore: Ore }
   | { type: 'make'; recipe: string; batches?: number }
   | { type: 'build'; identity: string; modules: ModuleType[]; credits?: number; fuel?: number }
-  | { type: 'wait'; minutes: number };
+  | { type: 'wait'; minutes: number }
+  // Trading (market.ts)
+  | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
+  | { type: 'bid'; good: Good; price: number; want: number }
+  | { type: 'cancel'; order: number }
+  | { type: 'buy'; order: number; n?: number }
+  | { type: 'sell'; order: number; n?: number }
+  | { type: 'contract'; good: Good; units: number; price: number; days: number; deposit?: number }
+  | { type: 'take'; contract: number }
+  | { type: 'deliver'; contract: number; n?: number }
+  | { type: 'cancel contract'; contract: number };
 
 export type Result =
   | { ok: true; [detail: string]: unknown }
@@ -29,7 +40,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'built';
+  kind: 'surveyed' | 'built' | 'traded' | 'survey sold' | 'contract';
   text: string;
 }
 
@@ -72,6 +83,7 @@ export class Sim {
   readonly drones: Drone[] = [];
   readonly events: GameEvent[] = [];
   readonly stats: Stats = { mined: {}, made: {}, built: 0, surveys: 0 };
+  readonly market: Market = new Market(this);
 
   private due = new DueHeap();
   private seq = 0;
@@ -98,7 +110,7 @@ export class Sim {
   get over(): boolean { return this.due.size === 0 || this.due.peek()!.time > this.end; }
 
   /** Total credits held by all drones, in hundredths (never changes in a closed system) */
-  get moneySupply(): number { return this.drones.reduce((s, d) => s + d.cents, 0); }
+  get moneySupply(): number { return this.drones.reduce((s, d) => s + d.cents, 0) + this.market.held; }
 
   /**
    * Runs the next round: ends every action due in the next `window` minutes
@@ -110,6 +122,7 @@ export class Sim {
     const first = this.due.peek();
     if (!first || first.time > this.end) return [];
     const until = Math.min(first.time + this.window - 1, this.end);
+    this.market.settleDue(until);
     const wakes: Wake[] = [];
     while (this.due.size > 0 && this.due.peek()!.time <= until) {
       const { time, drone: id } = this.due.pop()!;
@@ -147,6 +160,15 @@ export class Sim {
         if (!(a.minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
         return { minutes: Math.round(a.minutes), pending: { result: { ok: true } } };
       }
+      case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place));
+      case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want));
+      case 'cancel': return this.trade(d, this.market.cancel(d, a.order));
+      case 'buy': return this.trade(d, this.market.buy(d, a.order, a.n));
+      case 'sell': return this.trade(d, this.market.sell(d, a.order, a.n));
+      case 'contract': return this.trade(d, this.market.postContract(d, a.good, a.units, a.price, a.days, a.deposit));
+      case 'take': return this.trade(d, this.market.takeContract(d, a.contract));
+      case 'deliver': return this.trade(d, this.market.deliver(d, a.contract, a.n));
+      case 'cancel contract': return this.trade(d, this.market.cancelContract(d, a.contract));
       default: return { why: `there is no action called ${JSON.stringify((a as { type?: unknown })?.type)}` };
     }
   }
@@ -226,7 +248,12 @@ export class Sim {
     for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) room -= GOODS[g].bulk * n * batches;
     if (d.holdFree + room < 0) return { why: `not enough room in its hold for the ${name}` };
     for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) d.take(g, n * batches);
+    // Room for the products is set aside, so buy orders filled meanwhile can't take it
+    let out = 0;
+    for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) out += GOODS[g].bulk * n * batches;
+    d.reserved += out;
     return { minutes: Math.max(1, Math.round(r.hours * 60 * batches / modules)), pending: { result: { ok: true }, finish: (): Result => {
+      d.reserved -= out;
       const made: Partial<Record<Good, number>> = {};
       for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) {
         d.add(g, n * batches);
@@ -273,7 +300,18 @@ export class Sim {
     } } };
   }
 
+  /** A market action takes effect at once, and a minute of the drone's time */
+  private trade(_d: Drone, done: { ok: true; [k: string]: unknown } | { why: string }): Started {
+    if (!('ok' in done)) return { why: (done as { why: string }).why };
+    return { minutes: RULES.tradeMinutes, pending: { result: done } };
+  }
+
   // ---- Helpers -----------------------------------------------------------
+
+  /** Records an event (the market's too) */
+  note(kind: GameEvent['kind'], drone: number, text: string): void {
+    this.events.push({ time: this.time, drone, kind, text });
+  }
 
   private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
     const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
@@ -296,9 +334,7 @@ export class Sim {
     return { place, time: this.time, maker, deposits };
   }
 
-  private event(d: Drone, kind: GameEvent['kind'], text: string): void {
-    this.events.push({ time: this.time, drone: d.id, kind, text });
-  }
+  private event(d: Drone, kind: GameEvent['kind'], text: string): void { this.note(kind, d.id, text); }
 }
 
 /** A controller gives each woken drone its next action */

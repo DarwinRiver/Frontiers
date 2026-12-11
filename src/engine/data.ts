@@ -88,6 +88,8 @@ export const RULES = {
   /** Building a drone from a hull and its modules */
   buildMinutes: 24 * 60,
   refuelMinutes: 10,
+  /** Posting, cancelling or filling an order, and each contract step */
+  tradeMinutes: 1,
   /** What a failed action costs, so a drone can't fail for free in a loop */
   failMinutes: 1,
   identityLength: 64,
