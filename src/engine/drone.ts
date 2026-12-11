@@ -1,0 +1,54 @@
+// A drone: what it is, where it is, and what it holds and knows. Credits are
+// kept in hundredths (cents) so sums are exact.
+import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts';
+
+export interface InstalledModule {
+  type: ModuleType;
+  mk: number;
+  /** 1 when new; wear will lower it (later) */
+  condition: number;
+}
+
+/** What a survey shows: every mineable deposit at a place, as it was then */
+export interface Survey {
+  place: number;
+  /** Game minute it was made */
+  time: number;
+  /** The drone that made it, the only one that may sell it (null: nobody may) */
+  maker: number | null;
+  deposits: { ore: Ore; abundance: number; reserve: number }[];
+}
+
+export class Drone {
+  readonly id: number;
+  /** Chosen by its builder, fixed for life; the game gives it no meaning */
+  readonly identity: string;
+  /** Where it is; null while travelling */
+  place: number | null;
+  /** Where it's going, while travelling */
+  destination: number | null = null;
+  modules: InstalledModule[];
+  cargo = new Map<Good, number>();
+  fuel: number;
+  cents: number;
+  /** Surveys it knows, by place: made or bought */
+  knowledge = new Map<number, Survey>();
+
+  constructor(id: number, identity: string, place: number, modules: ModuleType[], fuel: number, cents: number) {
+    this.id = id;
+    this.identity = identity;
+    this.place = place;
+    this.modules = modules.map(type => ({ type, mk: 1, condition: 1 }));
+    this.fuel = fuel;
+    this.cents = cents;
+  }
+
+  count(type: ModuleType): number { return this.modules.filter(m => m.type === type && m.condition > 0).length; }
+  has(good: Good): number { return this.cargo.get(good) ?? 0; }
+  get hold(): number { return holdFor(this.modules.map(m => m.type)); }
+  get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }
+  get holdFree(): number { return this.hold - this.holdUsed; }
+
+  add(good: Good, n: number): void { if (n !== 0) this.cargo.set(good, this.has(good) + n); if (this.has(good) === 0) this.cargo.delete(good); }
+  take(good: Good, n: number): void { this.add(good, -n); }
+}

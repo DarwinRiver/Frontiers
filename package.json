@@ -1,0 +1,14 @@
+{
+  "name": "frontiers",
+  "private": true,
+  "description": "Frontiers: program a company of drones that colonizes a star system",
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,312 @@
+// The simulation: the clock, the drones and their actions.
+//
+// Time is in game minutes (ticks). Every action takes time: the engine checks
+// it, applies what happens at the start (fuel burned, inputs used), and
+// schedules its end. Rounds wake together every drone whose action ended in
+// the last `window` minutes, each with its result; each must then be given
+// its next action, which starts at the round's time.
+import { GOODS, RECIPES, RULES, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
+import { Drone, type Survey } from './drone.ts';
+import { DueHeap } from './heap.ts';
+import { distance, generateWorld, settle, type World } from './world.ts';
+import type { Scenario } from './scenario.ts';
+
+export type Action =
+  | { type: 'travel'; to: number }
+  | { type: 'refuel'; amount: number }
+  | { type: 'survey' }
+  | { type: 'mine'; ore: Ore }
+  | { type: 'make'; recipe: string; batches?: number }
+  | { type: 'build'; identity: string; modules: ModuleType[]; credits?: number; fuel?: number }
+  | { type: 'wait'; minutes: number };
+
+export type Result =
+  | { ok: true; [detail: string]: unknown }
+  | { ok: false; why: string };
+
+export interface Wake { drone: Drone; result: Result }
+
+export interface GameEvent {
+  time: number;
+  drone: number;
+  kind: 'surveyed' | 'built';
+  text: string;
+}
+
+export interface Stats {
+  mined: Record<string, number>;
+  made: Record<string, number>;
+  built: number;
+  surveys: number;
+}
+
+interface Pending {
+  /** The result if nothing changes before it ends */
+  result: Result;
+  /** Effects at the end; returns the result (it may differ, e.g. an emptied deposit) */
+  finish?: () => Result;
+}
+
+export interface SimOptions {
+  seed: string | number;
+  scenario: Scenario;
+  /** The run's length in game days (the player chooses) */
+  days?: number;
+  /** Minutes of finished actions woken together in one round */
+  window?: number;
+}
+
+const fail = (why: string): Result => ({ ok: false, why });
+
+/** An action that started (its length and its end), or why it couldn't */
+type Started = { minutes: number; pending: Pending } | { why: string };
+const MINUTES_A_DAY = 1440;
+
+export class Sim {
+  readonly world: World;
+  readonly scenario: Scenario;
+  readonly end: number;
+  readonly window: number;
+  /** The current time, in game minutes */
+  time = 0;
+  readonly drones: Drone[] = [];
+  readonly events: GameEvent[] = [];
+  readonly stats: Stats = { mined: {}, made: {}, built: 0, surveys: 0 };
+
+  private due = new DueHeap();
+  private seq = 0;
+  private pending = new Map<number, Pending>();
+  /** Drones woken this round that haven't been given an action yet */
+  private awake = new Set<number>();
+
+  constructor({ seed, scenario, days = scenario.days, window = 10 }: SimOptions) {
+    this.world = generateWorld(seed);
+    this.scenario = scenario;
+    this.end = days * MINUTES_A_DAY;
+    this.window = window;
+    const arrival = this.world.bodies[this.world.arrival];
+    // The arrival body has been surveyed; every starting drone knows it, but
+    // nobody made that survey, so nobody may sell it
+    const known: Survey = this.surveyOf(arrival.id, null);
+    for (const s of scenario.fleet) {
+      const d = this.addDrone(s.identity, arrival.id, s.modules, s.fuel, Math.round(s.credits * 100));
+      d.knowledge.set(arrival.id, known);
+    }
+  }
+
+  /** Whether the run has ended */
+  get over(): boolean { return this.due.size === 0 || this.due.peek()!.time > this.end; }
+
+  /** Total credits held by all drones, in hundredths (never changes in a closed system) */
+  get moneySupply(): number { return this.drones.reduce((s, d) => s + d.cents, 0); }
+
+  /**
+   * Runs the next round: ends every action due in the next `window` minutes
+   * (from the first one due), in order, and returns the drones to wake with
+   * their results. Returns an empty list when the run is over.
+   */
+  nextRound(): Wake[] {
+    if (this.awake.size > 0) throw new Error(`drone ${[...this.awake][0]} was woken but given no action`);
+    const first = this.due.peek();
+    if (!first || first.time > this.end) return [];
+    const until = Math.min(first.time + this.window - 1, this.end);
+    const wakes: Wake[] = [];
+    while (this.due.size > 0 && this.due.peek()!.time <= until) {
+      const { time, drone: id } = this.due.pop()!;
+      this.time = time;
+      const p = this.pending.get(id)!;
+      this.pending.delete(id);
+      const result = p.finish ? p.finish() : p.result;
+      wakes.push({ drone: this.drones[id], result });
+      this.awake.add(id);
+    }
+    this.time = until;
+    return wakes;
+  }
+
+  /** Gives a woken drone its next action, which starts now */
+  act(id: number, action: Action): void {
+    if (!this.awake.delete(id)) throw new Error(`drone ${id} isn't waiting for an action`);
+    const d = this.drones[id];
+    const started = this.start(d, action);
+    if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
+    this.schedule(d, started.minutes, started.pending);
+  }
+
+  // ---- Actions -----------------------------------------------------------
+
+  private start(d: Drone, a: Action): Started {
+    switch (a?.type) {
+      case 'travel': return this.travel(d, a.to);
+      case 'refuel': return this.refuel(d, a.amount);
+      case 'survey': return this.survey(d);
+      case 'mine': return this.mine(d, a.ore);
+      case 'make': return this.make(d, a.recipe, a.batches ?? 1);
+      case 'build': return this.build(d, a);
+      case 'wait': {
+        if (!(a.minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
+        return { minutes: Math.round(a.minutes), pending: { result: { ok: true } } };
+      }
+      default: return { why: `there is no action called ${JSON.stringify((a as { type?: unknown })?.type)}` };
+    }
+  }
+
+  private travel(d: Drone, to: number): Started {
+    if (d.count('engine') === 0) return { why: 'it has no engine' };
+    if (!Number.isInteger(to) || !this.world.bodies[to]) return { why: `there is no place ${to}` };
+    if (to === d.place) return { why: 'it is already there' };
+    const au = distance(this.world, d.place!, to);
+    const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu));
+    if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
+    d.fuel -= fuel;
+    d.destination = to;
+    d.place = null;
+    const minutes = Math.max(RULES.minTripMinutes, Math.round(au / RULES.auPerDay * MINUTES_A_DAY));
+    return { minutes, pending: { result: { ok: true }, finish: (): Result => {
+      d.place = to; d.destination = null;
+      return { ok: true, place: to, fuelUsed: fuel };
+    } } };
+  }
+
+  private refuel(d: Drone, amount: number): Started {
+    if (!(amount > 0)) return { why: 'refuel needs an amount above 0' };
+    const n = Math.min(Math.floor(amount), d.has('fuel'), RULES.tank - d.fuel);
+    if (d.has('fuel') === 0) return { why: 'it has no fuel in its hold' };
+    if (n <= 0) return { why: 'its tank is full' };
+    d.take('fuel', n);
+    d.fuel += n;
+    return { minutes: RULES.refuelMinutes, pending: { result: { ok: true, fuel: d.fuel, added: n } } };
+  }
+
+  private survey(d: Drone): Started {
+    const scanners = d.count('scanner');
+    if (scanners === 0) return { why: 'it has no scanner' };
+    const place = d.place!;
+    return { minutes: Math.round(RULES.surveyMinutes / scanners), pending: { result: { ok: true }, finish: (): Result => {
+      const s = this.surveyOf(place, d.id);
+      d.knowledge.set(place, s);
+      this.stats.surveys++;
+      this.event(d, 'surveyed', `drone ${d.id} surveyed ${this.world.bodies[place].name}: ${s.deposits.map(x => x.ore).join(', ') || 'nothing to mine'}`);
+      return { ok: true, place, deposits: s.deposits };
+    } } };
+  }
+
+  private mine(d: Drone, ore: Ore): Started {
+    const bots = d.count('mining bot');
+    if (bots === 0) return { why: 'it has no mining bot' };
+    if (!(ORES as readonly string[]).includes(ore)) return { why: `${JSON.stringify(ore)} isn't an ore (${ORES.join(', ')})` };
+    const place = d.place!;
+    const known = d.knowledge.get(place);
+    if (!known) return { why: 'it has no survey of this place: survey it or buy a survey' };
+    if (!known.deposits.some(x => x.ore === ore)) return { why: `its survey of this place shows no ${ore}` };
+    if (d.holdFree < GOODS[ore].bulk) return { why: 'its hold is full' };
+    return { minutes: RULES.mineMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore)!;
+      settle(deposit, this.time);
+      const amount = Math.min(deposit.abundance * bots, Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
+      if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : 'its hold is full');
+      deposit.reserve -= amount;
+      d.add(ore, amount);
+      this.stats.mined[ore] = (this.stats.mined[ore] ?? 0) + amount;
+      return { ok: true, ore, amount };
+    } } };
+  }
+
+  private make(d: Drone, name: string, batches: number): Started {
+    const r = Object.hasOwn(RECIPES, name) ? RECIPES[name] : undefined;
+    if (!r) return { why: `there is no recipe called ${JSON.stringify(name)}` };
+    if (!Number.isInteger(batches) || batches < 1) return { why: 'batches must be a whole number, at least 1' };
+    const modules = d.count(r.module);
+    if (modules === 0) return { why: `making ${name} needs a ${r.module}` };
+    let room = 0;
+    for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) {
+      if (d.has(g) < n * batches) return { why: `not enough ${g}: needs ${n * batches}, has ${d.has(g)}` };
+      room += GOODS[g].bulk * n * batches;
+    }
+    for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) room -= GOODS[g].bulk * n * batches;
+    if (d.holdFree + room < 0) return { why: `not enough room in its hold for the ${name}` };
+    for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) d.take(g, n * batches);
+    return { minutes: Math.max(1, Math.round(r.hours * 60 * batches / modules)), pending: { result: { ok: true }, finish: (): Result => {
+      const made: Partial<Record<Good, number>> = {};
+      for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) {
+        d.add(g, n * batches);
+        made[g] = n * batches;
+        this.stats.made[g] = (this.stats.made[g] ?? 0) + n * batches;
+      }
+      return { ok: true, made };
+    } } };
+  }
+
+  private build(d: Drone, a: Extract<Action, { type: 'build' }>): Started {
+    if (d.count('assembler') === 0) return { why: 'building a drone needs an assembler' };
+    if (typeof a.identity !== 'string' || a.identity.length > RULES.identityLength)
+      return { why: `the identity must be text of at most ${RULES.identityLength} characters` };
+    if (!Array.isArray(a.modules) || a.modules.length > RULES.slots)
+      return { why: `a hull takes at most ${RULES.slots} modules` };
+    const bad = a.modules.find(m => !isModuleType(m));
+    if (bad !== undefined) return { why: `${JSON.stringify(bad)} isn't a module` };
+    if (d.has('hull') < 1) return { why: 'it has no hull in its hold' };
+    const needed = new Map<Good, number>([['hull', 1]]);
+    for (const m of a.modules) needed.set(m, (needed.get(m) ?? 0) + 1);
+    for (const [g, n] of needed) if (d.has(g) < n) return { why: `not enough ${g} in its hold: needs ${n}, has ${d.has(g)}` };
+    const cents = Math.round((a.credits ?? 0) * 100);
+    if (!(cents >= 0)) return { why: 'credits must be 0 or more' };
+    if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
+    const fuel = Math.floor(a.fuel ?? 0);
+    if (!(fuel >= 0) || fuel > RULES.tank) return { why: `fuel must be from 0 to ${RULES.tank}` };
+    if (fuel > d.has('fuel')) return { why: `not enough fuel in its hold: needs ${fuel}, has ${d.has('fuel')}` };
+    // The builder funds what it builds: hull, modules, fuel and credits go into it
+    for (const [g, n] of needed) d.take(g, n);
+    d.take('fuel', fuel);
+    d.cents -= cents;
+    const place = d.place!;
+    const modules = [...a.modules];
+    return { minutes: RULES.buildMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const child = this.addDrone(a.identity, place, modules, fuel, cents);
+      // A new drone knows what its builder knew of where it's built, but not
+      // as its maker: it can't sell that survey
+      const known = d.knowledge.get(place);
+      if (known) child.knowledge.set(place, known);
+      this.stats.built++;
+      this.event(d, 'built', `drone ${d.id} built drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
+      return { ok: true, drone: child.id };
+    } } };
+  }
+
+  // ---- Helpers -----------------------------------------------------------
+
+  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
+    const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
+    this.drones.push(d);
+    // A new drone wakes at once, to be given its first action
+    this.schedule(d, 0, { result: { ok: true, started: true } });
+    return d;
+  }
+
+  private schedule(d: Drone, minutes: number, pending: Pending): void {
+    this.pending.set(d.id, pending);
+    this.due.push({ time: this.time + minutes, seq: this.seq++, drone: d.id });
+  }
+
+  private surveyOf(place: number, maker: number | null): Survey {
+    const deposits = this.world.bodies[place].deposits.map(x => {
+      settle(x, this.time);
+      return { ore: x.ore, abundance: x.abundance, reserve: Math.floor(x.reserve) };
+    });
+    return { place, time: this.time, maker, deposits };
+  }
+
+  private event(d: Drone, kind: GameEvent['kind'], text: string): void {
+    this.events.push({ time: this.time, drone: d.id, kind, text });
+  }
+}
+
+/** A controller gives each woken drone its next action */
+export type Controller = (wakes: Wake[], sim: Sim) => void;
+
+/** Runs a simulation to its end with a controller (in-process: for tests and tools) */
+export function run(sim: Sim, controller: Controller): Sim {
+  for (let wakes = sim.nextRound(); wakes.length > 0; wakes = sim.nextRound()) controller(wakes, sim);
+  return sim;
+}
+
