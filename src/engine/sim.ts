@@ -24,10 +24,11 @@ export type Action =
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
   | { type: 'cancel'; order: number }
-  | { type: 'buy'; order: number; n?: number }
-  | { type: 'sell'; order: number; n?: number }
+  | { type: 'buy'; good: Good; n?: number; max?: number }
+  | { type: 'sell'; good: Good; n?: number; min?: number }
+  | { type: 'buy survey'; place: number; max?: number }
   | { type: 'contract'; good: Good; units: number; price: number; days: number; deposit?: number }
-  | { type: 'take'; contract: number }
+  | { type: 'take'; good: Good; min?: number }
   | { type: 'deliver'; contract: number; n?: number }
   | { type: 'cancel contract'; contract: number };
 
@@ -81,6 +82,8 @@ export class Sim {
   /** The current time, in game minutes */
   time = 0;
   readonly drones: Drone[] = [];
+  /** The drones at each place (not travelling) */
+  private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
   readonly stats: Stats = { mined: {}, made: {}, built: 0, surveys: 0 };
   readonly market: Market = new Market(this);
@@ -163,10 +166,11 @@ export class Sim {
       case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place));
       case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want));
       case 'cancel': return this.trade(d, this.market.cancel(d, a.order));
-      case 'buy': return this.trade(d, this.market.buy(d, a.order, a.n));
-      case 'sell': return this.trade(d, this.market.sell(d, a.order, a.n));
+      case 'buy': return this.trade(d, this.market.buy(d, a.good, a.n, a.max));
+      case 'sell': return this.trade(d, this.market.sell(d, a.good, a.n, a.min));
+      case 'buy survey': return this.trade(d, this.market.buySurvey(d, a.place, a.max));
       case 'contract': return this.trade(d, this.market.postContract(d, a.good, a.units, a.price, a.days, a.deposit));
-      case 'take': return this.trade(d, this.market.takeContract(d, a.contract));
+      case 'take': return this.trade(d, this.market.takeContract(d, a.good, a.min));
       case 'deliver': return this.trade(d, this.market.deliver(d, a.contract, a.n));
       case 'cancel contract': return this.trade(d, this.market.cancelContract(d, a.contract));
       default: return { why: `there is no action called ${JSON.stringify((a as { type?: unknown })?.type)}` };
@@ -182,10 +186,10 @@ export class Sim {
     if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
     d.fuel -= fuel;
     d.destination = to;
-    d.place = null;
+    this.leave(d);
     const minutes = Math.max(RULES.minTripMinutes, Math.round(au / RULES.auPerDay * MINUTES_A_DAY));
     return { minutes, pending: { result: { ok: true }, finish: (): Result => {
-      d.place = to; d.destination = null;
+      this.arrive(d, to); d.destination = null;
       return { ok: true, place: to, fuelUsed: fuel };
     } } };
   }
@@ -316,9 +320,27 @@ export class Sim {
   private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
     const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
     this.drones.push(d);
+    this.arrive(d, place);
     // A new drone wakes at once, to be given its first action
     this.schedule(d, 0, { result: { ok: true, started: true } });
     return d;
+  }
+
+  /** The drones at a place, not travelling */
+  dronesAt(place: number): Iterable<Drone> {
+    return this.here.get(place) ?? [];
+  }
+
+  private arrive(d: Drone, place: number): void {
+    d.place = place;
+    let set = this.here.get(place);
+    if (!set) this.here.set(place, set = new Set());
+    set.add(d);
+  }
+
+  private leave(d: Drone): void {
+    if (d.place !== null) this.here.get(d.place)?.delete(d);
+    d.place = null;
   }
 
   private schedule(d: Drone, minutes: number, pending: Pending): void {

@@ -29,22 +29,22 @@ test('a drone buys from a sell order, and the credits move', () => {
   const miner = who('miner'), refiner = who('refiner');
   miner.add('ice', 30);
   const order = orderOf(one(miner, { type: 'offer', good: 'ice', price: 1.5, keep: 10 }));
-  const view = sim.market.ordersAt(sim.world.arrival).find(o => o.id === order)!;
+  const view = sim.market.ordersAt(sim.world.arrival, miner.id).find(o => o.id === order)!;
   assert.deepEqual([view.side, view.good, view.price, view.units], ['sell', 'ice', 1.5, 20], 'keeps 10 back');
-  assert.deepEqual(one(refiner, { type: 'buy', order, n: 50 }), { ok: true, good: 'ice', units: 20, price: 1.5, total: 30 });
+  assert.deepEqual(one(refiner, { type: 'buy', good: 'ice', n: 50 }), { ok: true, good: 'ice', units: 20, total: 30, price: 1.5 });
   assert.equal(refiner.has('ice'), 20);
   assert.equal(miner.has('ice'), 10);
   assert.equal(refiner.cents, 100000 - 3000);
   assert.equal(miner.cents, 100000 + 3000);
-  assert.match(why(one(refiner, { type: 'buy', order })) ?? '', /nothing to trade/);
-  assert.match(why(one(miner, { type: 'buy', order })) ?? '', /its own order/);
+  assert.match(why(one(refiner, { type: 'buy', good: 'ice' })) ?? '', /nobody here is selling ice/);
+  assert.match(why(one(miner, { type: 'buy', good: 'ice' })) ?? '', /nobody here is selling ice/, 'its own order is not counted');
   assert.equal(sim.moneySupply, START);
   // Up to what it can pay for (credits set by hand from here)
   miner.add('ice', 30);
   refiner.cents = 451;
-  assert.deepEqual(one(refiner, { type: 'buy', order }), { ok: true, good: 'ice', units: 3, price: 1.5, total: 4.5 });
+  assert.deepEqual(one(refiner, { type: 'buy', good: 'ice' }), { ok: true, good: 'ice', units: 3, total: 4.5, price: 1.5 });
   refiner.cents = 0;
-  assert.match(why(one(refiner, { type: 'buy', order })) ?? '', /only 0.00 credits/);
+  assert.match(why(one(refiner, { type: 'buy', good: 'ice' })) ?? '', /only 0.00 credits/);
 });
 
 test('a drone sells into a buy order, up to what the buyer wants and can pay', () => {
@@ -53,18 +53,18 @@ test('a drone sells into a buy order, up to what the buyer wants and can pay', (
   refiner.add('fuel', 40);
   const order = orderOf(one(transporter, { type: 'bid', good: 'fuel', price: 3, want: 25 }));
   transporter.add('fuel', 5);            // it holds 5, so it wants 20 more
-  assert.deepEqual(one(refiner, { type: 'sell', order }), { ok: true, good: 'fuel', units: 20, price: 3, total: 60 });
+  assert.deepEqual(one(refiner, { type: 'sell', good: 'fuel' }), { ok: true, good: 'fuel', units: 20, total: 60, price: 3 });
   assert.equal(transporter.has('fuel'), 25);
-  assert.match(why(one(refiner, { type: 'sell', order })) ?? '', /nothing to trade/);
+  assert.match(why(one(refiner, { type: 'sell', good: 'fuel' })) ?? '', /nobody here is buying fuel/);
   // Up to what the seller has
   one(transporter, { type: 'bid', good: 'fuel', price: 3, want: 60 });
   refiner.take('fuel', 15);
-  assert.deepEqual(one(refiner, { type: 'sell', order, n: 30 }), { ok: true, good: 'fuel', units: 5, price: 3, total: 15 });
-  assert.match(why(one(refiner, { type: 'sell', order })) ?? '', /it has no fuel/);
+  assert.deepEqual(one(refiner, { type: 'sell', good: 'fuel', n: 30 }), { ok: true, good: 'fuel', units: 5, total: 15, price: 3 });
+  assert.match(why(one(refiner, { type: 'sell', good: 'fuel' })) ?? '', /it has no fuel/);
   // A buyer's order offers only what it can pay for
   transporter.cents = 450;
   one(transporter, { type: 'bid', good: 'fuel', price: 3, want: 100 });
-  assert.equal(sim.market.ordersAt(sim.world.arrival).find(o => o.id === order)!.units, 1);
+  assert.equal(sim.market.ordersAt(sim.world.arrival, transporter.id).find(o => o.id === order)!.units, 1);
 });
 
 test('orders move with their drone', () => {
@@ -80,7 +80,7 @@ test('orders move with their drone', () => {
   let woke: Drone[] = [];
   while (!woke.includes(transporter)) woke = sim.nextRound().map(w => w.drone);
   assert.equal(transporter.place, near.id);
-  assert.ok(sim.market.ordersAt(near.id).some(o => o.id === order), 'open where it arrived');
+  assert.ok(sim.market.ordersAt(near.id, transporter.id).some(o => o.id === order), 'open where it arrived');
   assert.equal(miner.place, sim.world.arrival);
 });
 
@@ -102,9 +102,9 @@ test('only the drone that made a survey may sell it; a buyer gets a copy it can 
   }
   sim.nextRound();
   const results = new Map<Drone, Result>();
-  for (const d of sim.drones) sim.act(d.id, d === miner ? { type: 'buy', order } : { type: 'wait', minutes: 1 });
+  for (const d of sim.drones) sim.act(d.id, d === miner ? { type: 'buy survey', place: near.id } : { type: 'wait', minutes: 1 });
   for (const w of sim.nextRound()) results.set(w.drone, w.result);
-  assert.deepEqual(results.get(miner), { ok: true, survey: near.id, price: 25 });
+  assert.deepEqual(results.get(miner), { ok: true, survey: near.id, time: explorer.knowledge.get(near.id)!.time, price: 25 });
   assert.equal(miner.knowledge.get(near.id)!.maker, explorer.id, 'the copy names its maker');
   assert.equal(explorer.knowledge.get(near.id)!.maker, explorer.id, 'the seller keeps its own');
   assert.equal(sim.market.stats.surveysSold, 1);
@@ -112,7 +112,7 @@ test('only the drone that made a survey may sell it; a buyer gets a copy it can 
   for (const d of sim.drones) sim.act(d.id, d === miner ? { type: 'offer', good: 'survey', place: near.id, price: 30 } : { type: 'wait', minutes: 1 });
   for (const w of sim.nextRound()) results.set(w.drone, w.result);
   assert.match(why(results.get(miner)!) ?? '', /only the drone that made a survey may sell it/);
-  for (const d of sim.drones) sim.act(d.id, d === miner ? { type: 'buy', order } : { type: 'wait', minutes: 1 });
+  for (const d of sim.drones) sim.act(d.id, d === miner ? { type: 'buy survey', place: near.id } : { type: 'wait', minutes: 1 });
   for (const w of sim.nextRound()) results.set(w.drone, w.result);
   assert.match(why(results.get(miner)!) ?? '', /already knows/);
   assert.equal(sim.moneySupply, START);
@@ -125,8 +125,9 @@ test('a contract kept: paid on each delivery, the deposit returned', () => {
   const id = (one(refiner, { type: 'contract', good: 'ferrite', units: 30, price: 2, days: 2, deposit: 10 }) as unknown as { contract: number }).contract;
   assert.equal(refiner.cents, 100000 - 6000, 'the price of all of it is held');
   assert.equal(sim.moneySupply, START);
-  assert.deepEqual(sim.market.contractsAt(sim.world.arrival).map(c => [c.id, c.units, c.price, c.deposit]), [[id, 30, 2, 10]]);
-  assert.ok(one(miner, { type: 'take', contract: id }).ok);
+  assert.deepEqual(sim.market.contractsAt(sim.world.arrival, refiner.id).map(c => [c.id, c.units, c.price, c.deposit]), [[id, 30, 2, 10]]);
+  assert.deepEqual(sim.market.contractsAt(sim.world.arrival, miner.id).map(c => [c.id, c.mine, c.units]), [[undefined, false, 30]], 'others see no number or buyer');
+  assert.ok(one(miner, { type: 'take', good: 'ferrite' }).ok);
   assert.equal(miner.cents, 100000 - 1000);
   assert.deepEqual(one(miner, { type: 'deliver', contract: id, n: 20 }), { ok: true, contract: id, delivered: 20, left: 10 });
   assert.equal(miner.cents, 100000 - 1000 + 4000, 'paid for the 20 at once');
@@ -145,7 +146,7 @@ test('a contract broken: the buyer gets back what was not delivered, and that sh
   const refiner = who('refiner'), miner = who('miner');
   miner.add('ferrite', 4);
   const id = (one(refiner, { type: 'contract', good: 'ferrite', units: 10, price: 2, days: 0.05, deposit: 10 }) as unknown as { contract: number }).contract;
-  one(miner, { type: 'take', contract: id });
+  one(miner, { type: 'take', good: 'ferrite' });
   one(miner, { type: 'deliver', contract: id });
   // Run past the due date (72 game minutes after posting)
   for (const d of sim.drones) sim.act(d.id, { type: 'wait', minutes: 120 });
@@ -179,7 +180,7 @@ test('space for what a drone is making is kept from buy orders', () => {
   refiner.add('metal', 100);                               // hold 200 (one pod): full
   const order = orderOf(one(refiner, { type: 'bid', good: 'ferrite', price: 1, want: 100 }));
   refiner.take('metal', 100);                              // room for 100 ferrite now
-  assert.equal(sim.market.ordersAt(sim.world.arrival).find(o => o.id === order)!.units, 100);
+  assert.equal(sim.market.ordersAt(sim.world.arrival, refiner.id).find(o => o.id === order)!.units, 100);
   // Making 100 water uses the 100 ice and sets 100 aside for the water
   for (const d of sim.drones) sim.act(d.id, d === refiner ? { type: 'make', recipe: 'water', batches: 10 } : { type: 'wait', minutes: 1 });
   const awake = sim.nextRound().map(w => w.drone);
@@ -187,11 +188,51 @@ test('space for what a drone is making is kept from buy orders', () => {
   assert.equal(refiner.holdFree, 100);
   refiner.add('metal', 100);                               // and 100 metal arrives meanwhile
   assert.equal(refiner.holdFree, 0);
-  assert.equal(sim.market.ordersAt(sim.world.arrival).find(o => o.id === order), undefined, 'no room: the bid is not open');
+  assert.equal(sim.market.ordersAt(sim.world.arrival, refiner.id).find(o => o.id === order), undefined, 'no room: the bid is not open');
   miner.add('ferrite', 50);
-  for (const d of awake) sim.act(d.id, d === miner ? { type: 'sell', order } : { type: 'wait', minutes: 1 });
+  for (const d of awake) sim.act(d.id, d === miner ? { type: 'sell', good: 'ferrite' } : { type: 'wait', minutes: 1 });
   const r = sim.nextRound().find(w => w.drone === miner)!.result;
-  assert.match(why(r) ?? '', /nothing to trade/);
+  assert.match(why(r) ?? '', /nobody here is buying ferrite/);
+});
+
+test('a buy is filled from the cheapest sell orders, earliest first at the same price, within a limit', () => {
+  const { sim, who, turn, one } = landing();
+  const miner = who('miner'), refiner = who('refiner'), transporter = who('transporter'), manufacturer = who('manufacturer');
+  miner.add('ice', 10); refiner.add('ice', 10); transporter.add('ice', 10);
+  one(miner, { type: 'offer', good: 'ice', price: 2 });
+  one(refiner, { type: 'offer', good: 'ice', price: 1 });
+  one(transporter, { type: 'offer', good: 'ice', price: 2 });
+  // Others see the book without names: three offers, cheapest first
+  const book = sim.market.ordersAt(sim.world.arrival, manufacturer.id);
+  assert.deepEqual(book.map(o => [o.price, o.units, o.mine]), [[1, 10, false], [2, 10, false], [2, 10, false]]);
+  assert.ok(book.every(o => !('id' in o) && !('drone' in o)), 'no order numbers or owners');
+  assert.match(why(one(manufacturer, { type: 'buy', good: 'ice', max: 0.5 })) ?? '', /lowest price is 1.00/);
+  // 15 at 1.5 at most: the 10 at 1 only
+  assert.deepEqual(one(manufacturer, { type: 'buy', good: 'ice', n: 15, max: 1.5 }), { ok: true, good: 'ice', units: 10, total: 10, price: 1 });
+  // Then the miner's, posted before the transporter's
+  assert.deepEqual(one(manufacturer, { type: 'buy', good: 'ice', n: 15 }), { ok: true, good: 'ice', units: 15, total: 30, price: 2 });
+  assert.deepEqual([miner.has('ice'), transporter.has('ice'), refiner.has('ice')], [0, 5, 0]);
+  // Sales go to the dearest bid; a minimum price is kept
+  one(miner, { type: 'bid', good: 'ice', price: 3, want: 2 });
+  one(refiner, { type: 'bid', good: 'ice', price: 4, want: 2 });
+  assert.match(why(one(manufacturer, { type: 'sell', good: 'ice', min: 5 })) ?? '', /highest bid is 4.00/);
+  const r = turn([[manufacturer, { type: 'sell', good: 'ice', n: 3 }]]).get(manufacturer)!;
+  assert.deepEqual(r, { ok: true, good: 'ice', units: 3, total: 11, price: 3.67 });
+  assert.deepEqual([refiner.has('ice'), miner.has('ice')], [2, 1]);
+  assert.equal(sim.moneySupply, START);
+});
+
+test('a drone takes the best-paying contract for a good, without knowing whose', () => {
+  const { who, one } = landing();
+  const refiner = who('refiner'), manufacturer = who('manufacturer'), miner = who('miner');
+  one(refiner, { type: 'contract', good: 'ferrite', units: 10, price: 2, days: 2 });
+  const best = (one(manufacturer, { type: 'contract', good: 'ferrite', units: 5, price: 3, days: 2, deposit: 1000 }) as unknown as { contract: number }).contract;
+  assert.match(why(one(miner, { type: 'take', good: 'ferrite', min: 4 })) ?? '', /best pays 3.00/);
+  miner.cents = 500;            // too little for the best one's deposit: it gets the other
+  const r = one(miner, { type: 'take', good: 'ferrite' }) as unknown as { contract: number; price: number };
+  assert.notEqual(r.contract, best);
+  assert.equal(r.price, 2);
+  assert.match(why(one(miner, { type: 'take', good: 'ice' })) ?? '', /no open contract for ice/);
 });
 
 /** Drone scripts as generators: each yields an action and gets back its result */
@@ -215,7 +256,7 @@ test('the six starting drones trade their way to a new drone', () => {
   const sim = new Sim({ seed: 'bootstrap', scenario: FIRST_LANDING, days: 30 });
   const m = sim.market;
   const here = (d: Drone) => m.ordersAt(d.place!, d.id).filter(o => !o.mine);
-  const cheapest = (d: Drone, good: Good) => here(d).find(o => o.side === 'sell' && o.good === good);
+  const selling = (d: Drone, good: Good) => here(d).some(o => o.side === 'sell' && o.good === good);
   const wait = (minutes = 30): Action => ({ type: 'wait', minutes });
   const need = { hull: { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
 
@@ -228,15 +269,15 @@ test('the six starting drones trade their way to a new drone', () => {
     yield { type: 'offer', good: 'metal', price: 3 };
     yield { type: 'offer', good: 'fuel', price: 3 };
     for (;;) {
-      const ferrite = cheapest(d, 'ferrite'), ice = cheapest(d, 'ice');
-      const bid = here(d).find(o => o.side === 'buy' && o.good === 'fuel');
+      const ferrite = selling(d, 'ferrite'), ice = selling(d, 'ice');
+      const bid = here(d).some(o => o.side === 'buy' && o.good === 'fuel');
       // Fuel first (a colony's first need), then metal
-      if (d.has('fuel') >= 10 && bid) yield { type: 'sell', order: bid.id };
+      if (d.has('fuel') >= 10 && bid) yield { type: 'sell', good: 'fuel' };
       else if (d.has('water') >= 10) yield { type: 'make', recipe: 'fuel' };
       else if (d.has('ice') >= 10) yield { type: 'make', recipe: 'water' };
-      else if (ice && d.has('fuel') < 10) yield { type: 'buy', order: ice.id, n: 10 };
+      else if (ice && d.has('fuel') < 10) yield { type: 'buy', good: 'ice', n: 10 };
       else if (d.has('ferrite') >= 20) yield { type: 'make', recipe: 'metal', batches: Math.floor(d.has('ferrite') / 20) };
-      else if (ferrite && d.has('metal') < 30) yield { type: 'buy', order: ferrite.id, n: 40 };
+      else if (ferrite && d.has('metal') < 30) yield { type: 'buy', good: 'ferrite', n: 40 };
       else yield wait();
     }
   }
@@ -244,10 +285,10 @@ test('the six starting drones trade their way to a new drone', () => {
     yield { type: 'offer', good: 'plate', price: 7 };
     yield { type: 'offer', good: 'circuit', price: 10 };
     for (;;) {
-      const metal = cheapest(d, 'metal');
+      const metal = selling(d, 'metal');
       if (d.has('circuit') < 6 && d.has('metal') >= 3) yield { type: 'make', recipe: 'circuit' };
       else if (d.has('plate') < 20 && d.has('metal') >= 2) yield { type: 'make', recipe: 'plate', batches: Math.floor(d.has('metal') / 2) };
-      else if (metal && (d.has('plate') < 20 || d.has('circuit') < 6)) yield { type: 'buy', order: metal.id, n: 20 };
+      else if (metal && (d.has('plate') < 20 || d.has('circuit') < 6)) yield { type: 'buy', good: 'metal', n: 20 };
       else yield wait();
     }
   }
@@ -262,9 +303,9 @@ test('the six starting drones trade their way to a new drone', () => {
       if (ready) { yield { type: 'make', recipe: ready }; continue; }
       const plates = todo.reduce((s, g) => s + need[g].plate, 0) - d.has('plate');
       const circuits = todo.reduce((s, g) => s + need[g].circuit, 0) - d.has('circuit');
-      const p = cheapest(d, 'plate'), c = cheapest(d, 'circuit');
-      if (circuits > 0 && c) yield { type: 'buy', order: c.id, n: circuits };
-      else if (plates > 0 && p) yield { type: 'buy', order: p.id, n: plates };
+      const p = selling(d, 'plate'), c = selling(d, 'circuit');
+      if (circuits > 0 && c) yield { type: 'buy', good: 'circuit', n: circuits };
+      else if (plates > 0 && p) yield { type: 'buy', good: 'plate', n: plates };
       else yield wait();
     }
   }
@@ -284,7 +325,7 @@ test('the six starting drones trade their way to a new drone', () => {
   function* newMiner(d: Drone): Script {
     for (;;) {
       const survey = here(d).find(o => o.good === 'survey' && !d.knowledge.has(o.place!));
-      if (survey) yield { type: 'buy', order: survey.id };
+      if (survey) yield { type: 'buy survey', place: survey.place! };
       else yield wait(60);
     }
   }
