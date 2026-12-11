@@ -1,0 +1,11 @@
+{
+  "name": "frontiers-bench",
+  "private": true,
+  "description": "Speed benchmark for drone scripting runtimes (issue #1)",
+  "type": "module",
+  "dependencies": {
+    "fengari": "^0.1.5",
+    "pyodide": "^0.27.7",
+    "wasmoon": "^1.16.0"
+  }
+}

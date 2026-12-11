@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frontiers runtime benchmark</title>
+<script src="node_modules/wasmoon/dist/index.js"></script>
+<script type="importmap">{ "imports": { "wasmoon": "./browser/wasmoon-shim.js" } }</script>
+</head>
+<body>
+<h1>Frontiers runtime benchmark (issue #1)</h1>
+<p>Runs the drone benchmark in this browser. Add <code>?quick</code> to the address for one drone count, or <code>?runtimes=lua-host,js</code> to choose runtimes.</p>
+<pre id="log">Running…
+</pre>
+<script type="module" src="browser/bench.js"></script>
+</body>
+</html>
