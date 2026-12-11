@@ -12,7 +12,8 @@ The engine is TypeScript in `src/engine/`, run directly by Node 22 (no build ste
 
 ```bash
 npm install
-npm test                          # the engine's tests
-npm run check                     # type check
-node tools/engine-speed.ts 10000  # engine speed with 10,000 drones
+npm test                           # the engine's and the company worker's tests
+npm run check                      # type check
+node tools/engine-speed.ts 10000   # engine speed with 10,000 drones
+node tools/company-speed.ts 10000  # engine, messages and program together
 ```

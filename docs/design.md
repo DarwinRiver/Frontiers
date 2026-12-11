@@ -141,11 +141,11 @@ const jobs = {
     if (!place) return;             // nothing left: chooseJob picks something else
     await me.travel(place);
     await me.survey();
-    await me.offer('survey', place, 50);
+    await me.offerSurvey(place, 50);
   },
 
   async miner(me) {
-    if (me.cargo.free === 0) await sellOre(me);
+    if (me.holdFree === 0) await sellOre(me);
     else await me.mine('ice');
   },
 
@@ -158,14 +158,17 @@ function chooseJob(me, job) {
 }
 ```
 
-The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that builds a new one gives it an identity, modules and credits: `await me.build('miner:ice', ['engine', 'mining bot', 'mining bot', 'cargo pod'], 200)`. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
+The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that builds a new one gives it an identity, modules, credits and fuel: `await me.build('miner:ice', ['engine', 'mining bot', 'mining bot', 'cargo pod'], 200, 20)`. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
 
-- **Actions take time** and are awaited: `me.travel(place)`, `me.survey()`, `me.mine(ore)`, `me.refine(recipe)`, `me.make(recipe, n)`, `me.build(identity, modules, credits)`, `me.install(module)`, `me.remove(module)`, `me.repair(module)`, `me.wait(hours)`. Each returns its result, or a failure with a reason (`{ ok: false, why: 'no survey of this deposit' }`).
+Built in `src/company/` (#5); `test/programs/bootstrap.js` is a complete example.
+
+- **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.build(identity, modules, credits, fuel)`, `me.wait(hours)`; later `me.install(module)`, `me.remove(module)`, `me.repair(module)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
 - **Trading** is also awaited: `me.offer(good, price, keep)` and `me.bid(good, price, want)` post standing orders; `me.buy(good, n, max)` and `me.sell(good, n, min)` trade at the best prices where it is; `me.cancel(order)`; and contracts with `me.contract(good, units, price, days, deposit)`, `me.take(good, min)`, `me.deliver(contract, n)` and `me.cancelContract(contract)`. Surveys are offered with `me.offerSurvey(place, price)` and bought with `me.buySurvey(place, max)`.
-- **Looking around doesn't take time:** `me.id`, `me.identity`, `me.cargo`, `me.fuel`, `me.credits`, `me.modules`, `me.place`, `me.knows(place)`, `me.surveys` (the ones it made, which it may sell), and `world.bodies`, `world.distance(a, b)`, `world.orders()` (where the drone is), `world.deposits(body)` (as far as this drone knows). These are read from the data the engine sends each round, with no call to the engine.
+- **Looking around doesn't take time.** About itself: `me.id`, `me.identity`, `me.place`, `me.time` (game minutes) and `me.day`, `me.fuel`, `me.credits`, `me.hold`, `me.holdFree`, `me.cargo` and `me.has(good)`, `me.modules`, `me.record` (contracts kept and broken), `me.orders` and `me.contracts` (its own), `me.knows(place)` (its survey, or null), `me.surveys` and `me.madeSurveys` (the ones it may sell). Where it is: `me.market(good)` (others' orders, best first, not whose), `me.bestOffer(good)`, `me.bestBid(good)`, `me.contractsHere(good)`. The system: `world.bodies`, `world.arrival`, `world.distance(a, b)`, `world.goods`, `world.recipes`, `world.rules`, `world.days`. All are read from the data each round brings, with no call to the engine. `me.log(...)` (and `console.log`) writes to the drone's log.
 - **Drones share the program's variables.** They run in one worker, so a global list of jobs is shared by all of them. That's allowed, and part of what is taught: shared state and its pitfalls. But it can't move what the engine keeps per drone: **credits, goods and surveys move only by trade.**
 - **Mistakes** are explained as in the benchmark's checks: a missing `await`, waiting for something that isn't an action, an error with the drone and line, a `drone` function that returns. A drone whose program throws stops, and the run goes on. **An endless loop stops the whole company**, so the run ends there, with the message saying which drone looped.
-- **Repeatable.** `Math.random` is seeded from the run's seed; `Date` and timers are removed.
+- **Repeatable.** `Math.random` is seeded from the run's seed, `Date.now()` is the game clock, and timers are removed.
+- **How a round runs.** The host sends the woken drones in one message (as JSON, with each place's order book once), and the worker runs them one after another, each to its next action, so it always knows which drone is running. It writes that where the host can read it while the worker is stuck (shared memory, where the page allows it), so an endless loop names its drone. End to end, with the engine, a round costs about 5 µs a decision at 1,000 to 10,000 drones (`node tools/company-speed.ts 10000`).
 
 ## Markets and money
 

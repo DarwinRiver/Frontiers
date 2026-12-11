@@ -121,6 +121,9 @@ export class Market {
   readonly contracts = new Map<number, Contract>();
   readonly stats: MarketStats = { trades: 0, volume: 0, traded: {}, lastPrice: {}, surveysSold: 0,
     contracts: { posted: 0, kept: 0, broken: 0, expired: 0, cancelled: 0 } };
+  /** Each drone's open contracts (as buyer or seller), and its record as a seller */
+  private readonly parties = new Map<number, Set<Contract>>();
+  private readonly records = new Map<number, { kept: number; broken: number }>();
   /** Each drone's orders, by id */
   private readonly byDrone = new Map<number, Map<number, Order>>();
   private nextOrder = 1;
@@ -202,7 +205,7 @@ export class Market {
   }
 
   /** The open orders where a place is, of one side and good, best first (best price, then earliest) */
-  private book(place: number, side: Side, good: Good | 'survey', except: number): Order[] {
+  book(place: number, side: Side, good: Good | 'survey', except: number): Order[] {
     const out: Order[] = [];
     for (const owner of this.host.dronesAt(place)) {
       if (owner.id === except) continue;
@@ -347,6 +350,7 @@ export class Market {
       due: this.host.time + Math.round(days * 1440), seller: null, delivered: 0, escrow: c * units, depositHeld: 0,
       posted: this.host.time, outcome: null };
     this.contracts.set(k.id, k);
+    this.join(d.id, k);
     this.stats.contracts.posted++;
     return { ok: true, contract: k.id };
   }
@@ -359,7 +363,7 @@ export class Market {
     if (!isGood(good)) return { why: `${JSON.stringify(good)} isn't a good` };
     const limit = this.limit(min, 0);
     if (typeof limit !== 'number') return limit;
-    const open = this.open(d.place!).filter(k => k.good === good && k.buyer !== d.id);
+    const open = this.openAt(d.place!).filter(k => k.good === good && k.buyer !== d.id);
     if (!open.length) return { why: `there is no open contract for ${good} here` };
     if (open[0].cents < limit) return { why: `no contract here pays ${credits(limit).toFixed(2)} or more for ${good}: the best pays ${credits(open[0].cents).toFixed(2)}` };
     const k = open.find(k => k.cents >= limit && k.deposit <= d.cents);
@@ -367,11 +371,12 @@ export class Market {
     d.cents -= k.deposit;
     k.depositHeld = k.deposit;
     k.seller = d.id;
+    this.join(d.id, k);
     return { ok: true, contract: k.id, units: k.units, price: credits(k.cents), deposit: credits(k.deposit), dueIn: (k.due - this.host.time) / 1440 };
   }
 
   /** Open contracts posted where a place is that nobody has taken: best-paying first, then the earliest due */
-  private open(place: number): Contract[] {
+  openAt(place: number): Contract[] {
     const out = [];
     for (const k of this.contracts.values())
       if (!k.outcome && k.seller === null && k.place === place && k.due > this.host.time) out.push(k);
@@ -432,19 +437,35 @@ export class Market {
     k.escrow = 0;
     k.depositHeld = 0;
     this.stats.contracts[k.outcome]++;
+    this.parties.get(k.buyer)?.delete(k);
+    if (k.seller !== null) {
+      this.parties.get(k.seller)?.delete(k);
+      const r = this.record(k.seller);
+      if (k.outcome === 'kept') r.kept++; else r.broken++;
+      this.records.set(k.seller, r);
+    }
     if (k.seller !== null) this.host.note('contract', k.seller, `contract ${k.id} for ${k.units} ${k.good}: ${k.outcome} (${k.delivered} delivered)`);
   }
 
   /** A drone's record as a seller on contracts: kept and broken */
   record(drone: number): { kept: number; broken: number } {
-    let kept = 0, broken = 0;
-    for (const k of this.contracts.values()) if (k.seller === drone) { if (k.outcome === 'kept') kept++; else if (k.outcome === 'broken') broken++; }
-    return { kept, broken };
+    return { ...(this.records.get(drone) ?? { kept: 0, broken: 0 }) };
+  }
+
+  /** A drone's open contracts, as buyer or seller */
+  contractsOf(drone: number): Iterable<Contract> {
+    return this.parties.get(drone)?.values() ?? [];
+  }
+
+  private join(drone: number, k: Contract): void {
+    let set = this.parties.get(drone);
+    if (!set) this.parties.set(drone, set = new Set());
+    set.add(k);
   }
 
   /** Open contracts where a place is that nobody has taken, best-paying first; not whose they are */
   contractsAt(place: number, viewer?: number): { good: Good; units: number; price: number; deposit: number; dueIn: number; mine: boolean; id?: number }[] {
-    return this.open(place).map(k => {
+    return this.openAt(place).map(k => {
       const v: { good: Good; units: number; price: number; deposit: number; dueIn: number; mine: boolean; id?: number } =
         { good: k.good, units: k.units, price: credits(k.cents), deposit: credits(k.deposit), dueIn: (k.due - this.host.time) / 1440, mine: k.buyer === viewer };
       if (v.mine) v.id = k.id;
