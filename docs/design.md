@@ -209,7 +209,7 @@ A run is a race against its length. Scoring has two parts, both shown live and a
 | **Reach** | Bodies with a station or a working drone |
 | **Variety** | Distinct goods made |
 
-The **total score** is the milestones' points plus each record's points. The scorecard shows where they came from, so a player can aim at one record or at all of them. Leaderboards compare runs of the same scenario and length.
+The **total score** is the milestones' points plus each record's points. The scorecard shows where they came from, so a player can aim at one record or at all of them. Leaderboards compare runs of the same scenario and length; with no server, they are kept in the player's browser, or made by loading everyone's cards into one browser (a class tournament, as in Advolition).
 
 ## Scenarios
 
@@ -224,9 +224,18 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 ## How it's built
 
 - **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **fleet worker** (the player's program, sandboxed as Advolition's `sandbox.ts` does: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
-- **Each round,** the engine sends the fleet worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. This is the benchmark's `js-workers-await` with a 10-tick window: about 0.5 µs a decision at 10,000 drones, and 6 µs at 100.
+- **Each round,** the engine sends the fleet worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. Measured end to end (#5): about 5 µs a decision at 1,000 to 10,000 drones, and 21 µs at 100.
 - The engine posts **chart data** to the page a few times a second, not every round.
-- Written in TypeScript, like Advolition; no server; hosted as a static site.
+- Written in TypeScript, like Advolition.
+
+### Hosting, saving and sharing: no server
+
+Like Advolition, the whole game runs in the player's browser, and is hosted on **GitHub Pages** as a static site (#11). There is no server, no account and nothing stored anywhere but the player's own browser and files.
+
+- **Fleet cards.** A fleet's program is saved and shared as a **card image**, in Advolition's format (`Code/src/cards.ts`): a picture of the fleet on the front, and its complete code packed into the image, with error correction so it survives being shared. Anyone can load the image in the workshop and read the code before running it. A fleet can also be saved and loaded as a `.js` file.
+- **In the browser.** The workshop remembers the player's fleets, and the results of their runs, in the browser's local storage, as Advolition's workshop does. Clearing the browser loses them; cards and files are the way to keep them.
+- **Runs are reproduced, not uploaded.** A run is set by its seed, scenario, length and card, and the engine is deterministic, so anyone with the card gets the same game and the same score. A score can be checked by running the card again, so there is nothing to send anywhere.
+- **Shared memory on GitHub Pages.** Naming the drone in an endless loop needs shared memory, which browsers only allow on cross-origin isolated pages. GitHub Pages can't send the headers for that, so the game will add them with a small service worker (the usual workaround), or else say "a drone" instead.
 
 ## Balance
 
