@@ -15,7 +15,9 @@ Which scripting language can run thousands of company drones in a browser fast e
 
 | Name | What it is |
 |---|---|
-| `js` | Plain JavaScript generators: the baseline, and the floor |
+| `js` | Plain JavaScript generators, in the engine's own thread: the baseline, and the floor |
+| `js-workers-await` | JavaScript as a player would write it, `await me.mine()`, one Web Worker (or Node worker thread) per company (`runtimes/company-worker.js`) |
+| `js-workers-generator` | The same with generators: `yield me.mine()` |
 | `lua-host` | Lua 5.4 compiled to WebAssembly with our own C host (`lua-host/host.c`): one state per company, a coroutine per drone, the batch passed in WebAssembly memory, one call per batch |
 | `lua-host-metered` | The same with an instruction count hook every 1,000 instructions (for fuel or a time limit) |
 | `lua-host-jslj` | The same, built with Emscripten's older JavaScript-based setjmp/longjmp |
@@ -70,6 +72,39 @@ Intel Xeon 2.3 GHz (4 cores; the benchmark uses one), Node 22.23 and headless Ch
 6. **Sandboxing favours Lua.** The Lua host opens only base, coroutine, table, string and math, with a memory cap per company. Pyodide's Python can reach the whole browser through its `js` module, which matters when players load each other's cards.
 7. **Memory is no limit.** About 1.2 KB a drone: 100,000 drones fit in about 120 MB.
 
+## JavaScript in a worker per company
+
+Player code can't run in the engine's own thread: it has to be sandboxed. Advolition gives each robot its own Web Worker with network and storage removed (`Code/src/sandbox.ts`). Frontiers would give each company a worker. Each round, the engine posts every company's batch at once and waits for all the replies, so the companies run side by side on separate cores.
+
+Microseconds per decision; `window` is how many ticks of finished actions are woken together (1 = every tick).
+
+| Runtime (Chromium) | 100 drones, window 1 | 100 drones, window 10 | 10,000 drones, window 1 | 10,000 drones, window 10 | start-up |
+|---|---|---|---|---|---|
+| js-workers-await, light | 30.9 | 9.8 | 1.04 | 0.31 | 15–25 ms |
+| js-workers-await, medium | 27.9 | 8.2 | 0.94 | 0.40 | |
+| js-workers-generator, light | 20.0 | 9.4 | 0.76 | 0.25 | 15–30 ms |
+| js-workers-generator, medium | 22.7 | 9.0 | 0.80 | 0.36 | |
+| lua-host, light | 2.12 | 1.27 | 0.54 | 0.43 | 5–25 ms |
+| lua-host, medium | 3.84 | 2.68 | 1.82 | 1.91 | |
+
+Node gives the same picture (`node run.js js-workers-await js-workers-generator lua-host --window=10`).
+
+- **With many drones, JavaScript in workers is the fastest sandboxed option.** With 10,000 drones and a 10-tick window it takes 0.25–0.40 us a decision against Lua's 0.43–1.91. Thinking costs it almost nothing (the JIT compiles it), and the four companies run on separate cores.
+- **With few drones, the trip to each worker dominates.** A round trip to a worker costs about 20–40 us whatever the batch size. At 100 drones that is 8–30 us a decision, against Lua's 1.3–3.8. It's still over 30,000 decisions a second, 300 per drone a second, so small economies aren't held back either. Windows of a few ticks cut it by three.
+- **`await` costs about 30% more than generators** (a promise per action), and that's invisible next to the trips to the workers.
+
+### Mistakes in JavaScript drone programs (`node checks.js`)
+
+| Mistake | What the player is told |
+|---|---|
+| `me.mine()` without `await`, then another action | drone 1: it started an action before its last one finished: is an await missing? |
+| `await` on something that isn't an action | drone 1 is waiting for something that is not an action |
+| An endless loop | company 1 stopped: its drones took longer than 500 ms to decide (an endless loop?) |
+| The drone's function returns | drone 1's program ended |
+| An error (`me.cargo.size += 1`) | drone 1: Cannot read properties of undefined (reading 'size') |
+
+The endless loop is the one real loss: the only way to stop JavaScript is to stop its worker, so **the whole company is lost**, all its drones with it. The Lua host could stop the one drone and carry on. JavaScript also can't cap a company's memory.
+
 ## What that means for the game's speed
 
 At about 500,000 medium decisions a second, an economy of 10,000 drones gets 50 decisions per drone a real second. If a typical action (a mining run, a short trip) takes a game hour, the simulation runs at about 2 game days a real second on one core, before the engine's own work (markets, events, charts) is added. Running companies in separate Web Workers could use more cores, but trades between companies then cross workers, so this should wait until it is needed.
@@ -81,9 +116,12 @@ cd bench
 npm install
 node run.js                        # every runtime in Node (several minutes)
 node run.js lua-host python --quick
+node run.js js-workers-await lua-host --window=10
+node checks.js                     # how mistakes in JavaScript drones are caught
 node scale.js 100000 1             # 100,000 drones, medium thinking
 node serve.js                      # then open http://localhost:8080/
 node browser-run.cjs '?quick'      # or headless, with Playwright installed
+node browser-run.cjs '?runtimes=js-workers-await,lua-host&window=10'
 ```
 
 Rebuilding the Lua host needs [Emscripten](https://emscripten.org): `lua-host/build.sh`. The built `luahost.mjs` and `luahost.wasm` are committed, so the benchmark runs without it.
