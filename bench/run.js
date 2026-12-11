@@ -33,13 +33,14 @@ const makers = { js: () => js.create(), 'lua-wasm': () => wasmoon.create(), 'lua
 const args = process.argv.slice(2);
 const quick = args.includes('--quick');
 const window = +(args.find(a => a.startsWith('--window='))?.slice(9) ?? 1);
+const companies = +(args.find(a => a.startsWith('--companies='))?.slice(12) ?? 4);
 const chosen = args.filter(a => !a.startsWith('--'));
 const runtimes = chosen.length ? chosen : Object.keys(makers);
 
 const cases = [];
 for (const drones of quick ? [1000] : [100, 1000, 10000])
   for (const [think, queries] of [[0, 0], [0, 4], [1, 0], [1, 4]])
-    cases.push({ drones, think, queries, batched: true, window });
+    cases.push({ drones, think, queries, batched: true, window, companies });
 if (window === 1 && !args.includes('--no-unbatched')) for (const drones of [1000]) cases.push({ drones, think: 0, queries: 0, batched: false });
 
 const rows = [];

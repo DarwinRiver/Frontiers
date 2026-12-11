@@ -93,6 +93,18 @@ Node gives the same picture (`node run.js js-workers-await js-workers-generator 
 - **With few drones, the trip to each worker dominates.** A round trip to a worker costs about 20–40 us whatever the batch size. At 100 drones that is 8–30 us a decision, against Lua's 1.3–3.8. It's still over 30,000 decisions a second, 300 per drone a second, so small economies aren't held back either. Windows of a few ticks cut it by three.
 - **`await` costs about 30% more than generators** (a promise per action), and that's invisible next to the trips to the workers.
 
+### One company per game (`--companies=1`)
+
+With one company, everything goes to one worker: batches are four times bigger, but nothing runs side by side. Node, microseconds per decision, light / medium:
+
+| | 100 drones, window 10 | 1,000 drones, window 10 | 10,000 drones, window 10 |
+|---|---|---|---|
+| js-workers-await | 5.7 / 5.8 | 0.88 / 0.90 | 0.51 / 0.52 |
+| lua-host | 1.07 / 2.30 | 0.62 / 1.95 | 0.62 / 2.21 |
+| js (engine and program in one thread) | 0.41 / 0.71 | 0.12 / 0.15 | 0.13 / 0.19 |
+
+With no other company to protect, the engine could run in the same worker as the player's program (the `js` row): 3 to 40 times faster again. The cost is that a program could then change the engine, and so its own score.
+
 ### Mistakes in JavaScript drone programs (`node checks.js`)
 
 | Mistake | What the player is told |
