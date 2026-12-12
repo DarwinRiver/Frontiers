@@ -302,14 +302,21 @@ export class Sim {
     if (!Number.isInteger(to) || !this.world.bodies[to]) return { why: `there is no place ${to}` };
     if (to === d.place) return { why: 'it is already there' };
     const au = distance(this.world, d.place!, to);
+    // A worn engine (or hull) is slower; fuel is the same
+    const minutes = Math.round(Math.max(RULES.minTripMinutes, au / RULES.auPerDay * MINUTES_A_DAY) / speed);
+    // A drone can't set off on a trip that would wear out its hull or engine on the way
+    const hours = minutes / 60, trip = `a trip of ${Math.ceil(hours)} hours`;
+    const hullLeft = d.hull * RULES.hullLifeHours;
+    const engineLeft = Math.max(...d.modules.filter(m => m.type === 'engine').map(m => m.condition)) * RULES.moduleLifeHours;
+    if (hours >= Math.min(hullLeft, engineLeft)) {
+      return { why: `its ${hullLeft <= engineLeft ? 'hull' : 'engine'} would wear out before it got there (${trip})` };
+    }
     const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu));
     if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
     d.fuel -= fuel;
     d.destination = to;
     d.from = d.place;
     this.leave(d);
-    // A worn engine (or hull) is slower; fuel is the same
-    const minutes = Math.round(Math.max(RULES.minTripMinutes, au / RULES.auPerDay * MINUTES_A_DAY) / speed);
     d.departed = this.time;
     d.arrives = this.time + minutes;
     return { minutes, wears: 'engine', pending: { result: { ok: true }, finish: (): Result => {

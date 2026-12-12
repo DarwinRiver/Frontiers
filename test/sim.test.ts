@@ -274,6 +274,23 @@ test('hulls wear with use: a drone slows down, and at 0 it can trade and launch 
   assert.ok(act({ type: 'launch', identity: 'heir', credits: 100 }).ok, 'and launch its successor');
 });
 
+test("a drone won't set off on a trip its hull or engine can't last", () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
+  const t = byIdentity(sim, 'transporter');
+  const act = solo(sim, t);
+  const to = sim.world.bodies.find(b => b.id !== sim.world.arrival && b.parent === undefined)!.id;
+  t.hull = 0.001;
+  const r = act({ type: 'travel', to }) as { ok: boolean; why?: string };
+  assert.equal(r.ok, false);
+  assert.match(r.why!, /^its hull would wear out before it got there \(a trip of \d+ hours\)$/);
+  assert.equal(t.place, sim.world.arrival, 'it stays put');
+  t.hull = 1;
+  for (const m of t.modules) if (m.type === 'engine') m.condition = 0.001;
+  assert.match((act({ type: 'travel', to }) as { why?: string }).why!, /^its engine would wear out/);
+  for (const m of t.modules) if (m.type === 'engine') m.condition = 1;
+  assert.ok(act({ type: 'travel', to }).ok, 'a sound drone goes');
+});
+
 test('an assembler makes modules, and wears as it works', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
   const a = byIdentity(sim, 'assembler');
