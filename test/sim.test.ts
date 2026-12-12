@@ -247,7 +247,7 @@ test('a worn module is replaced by fitting a new one; modules can be taken out',
 });
 
 test('hulls wear with use: a drone slows down, and at 0 it can trade and launch but not work', () => {
-  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
   const r = byIdentity(sim, 'refiner');
   const act = solo(sim, r);
   r.add('ice', 20);
@@ -285,7 +285,7 @@ test('an assembler makes modules, and wears as it works', () => {
 });
 
 test('a dormant drone wakes when its market turns favourable, or when its time is up', () => {
-  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
   const t = byIdentity(sim, 'transporter'), r = byIdentity(sim, 'refiner');
   for (const w of sim.nextRound()) if (w.drone !== t && w.drone !== r) sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
   sim.act(t.id, { type: 'wait', minutes: 30 * 1440, until: { buy: 'fuel', max: 3 } });
@@ -319,4 +319,32 @@ test('a dormant drone wakes when its market turns favourable, or when its time i
   assert.ok(sim.time - t0 >= 600 && sim.time - t0 < 610, 'woken in the round its time was up');
   sim.act(t.id, { type: 'wait', minutes: 60, until: { sell: 'gold' } as never });
   assert.deepEqual(next(t).result, { ok: false, why: '"gold" isn\'t a good' });
+});
+
+test('solar storms damage modules where drones are, wake waiting drones, and repeat with the seed', () => {
+  const play = () => {
+    const sim = new Sim({ seed: 'storms', scenario: FIRST_LANDING, days: 60, shocks: { everyDays: 5, damage: [0.1, 0.4], hit: 1 } });
+    const woke: number[] = [];
+    while (!sim.over) for (const w of sim.nextRound()) {
+      if (w.result.ok && w.result.woke === 'storm') woke.push(w.drone.id);
+      sim.act(w.drone.id, { type: 'wait', minutes: 100 * 1440 });
+    }
+    return { sim, woke };
+  };
+  const { sim, woke } = play();
+  const storms = sim.events.filter(e => e.kind === 'storm');
+  assert.ok(sim.stats.storms >= 8 && sim.stats.storms <= 12, `the first on day 5, then about one every 5 days: ${sim.stats.storms}`);
+  assert.ok(sim.events.find(e => e.kind === 'storm')!.time === 5 * 1440, 'none before day 5');
+  assert.equal(storms.length, sim.stats.storms);
+  assert.ok(storms.every(e => /struck .*: \d+ modules damaged/.test(e.text)));
+  // Every drone stayed home, so every storm struck it all and woke all six
+  assert.equal(woke.length, 6 * sim.stats.storms);
+  const d = sim.drones[1];
+  assert.ok(d.modules.filter(m => m.type === 'mining bot').every(m => m.condition < 1), 'its modules were damaged');
+  assert.ok(d.modules.filter(m => m.type === 'cargo pod').every(m => m.condition === 1), 'cargo pods are spared');
+  assert.equal(d.hull, 1, 'waiting wore nothing: only storms hit');
+  assert.deepEqual(play().sim.events, sim.events, 'the same seed, the same storms');
+  const calm = new Sim({ seed: 'storms', scenario: FIRST_LANDING, days: 60, shocks: null });
+  while (!calm.over) for (const w of calm.nextRound()) calm.act(w.drone.id, { type: 'wait', minutes: 100 * 1440 });
+  assert.equal(calm.stats.storms, 0);
 });

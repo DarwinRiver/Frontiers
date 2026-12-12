@@ -39,7 +39,13 @@ const retired = new Set();         // drones that have launched their successor
 async function drone(me) {
   const role = me.identity.split(':')[0];
   while (true) {
-    if (retired.has(me.id)) { await me.wait(24 * 30); continue; }
+    if (retired.has(me.id)) {
+      // Retired: it keeps everything it holds on offer, so nothing useful is lost
+      const unsold = Object.keys(me.cargo).find(g => PRICE[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
+      if (unsold) await me.offer(unsold, PRICE[unsold]);
+      else await me.wait(24);
+      continue;
+    }
     if (await outfit(me, role)) continue;
     if (await invest(me, role)) continue;
     if (await upkeep(me)) continue;
@@ -103,6 +109,11 @@ async function outfit(me, role) {
   const want = {};
   for (const m of MODULES[role]) want[m] = (want[m] ?? 0) + 1;
   const missing = Object.keys(want).find(m => (fitted[m] ?? 0) < want[m]);
+  // Cargo pods are a bonus: it fits one if it can, but works without
+  if (missing === 'cargo pod') {
+    if (me.has('cargo pod') > 0) { await me.install('cargo pod'); return true; }
+    return buyUpTo(me, 'cargo pod', 1, PRICE['cargo pod']);
+  }
   if (missing) {
     if (me.has(missing) > 0) { await me.install(missing); return true; }
     if (await buyUpTo(me, missing, 1, PRICE[missing])) return true;

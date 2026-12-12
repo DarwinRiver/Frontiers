@@ -1,4 +1,4 @@
-# Frontiers design spec (draft 5)
+# Frontiers design spec (draft 6)
 
 Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). Settled by the project lead:
 
@@ -33,7 +33,7 @@ A handful of drones, your fleet, arrive at an unexplored star system with nothin
 
 - **Teach programming.** It follows on from Advolition: the same language, cards, editor and style of lessons, then functions, identities and jobs, shared state, planning and prices.
 - **Show economics at work.** Specialization, trade, prices allocating scarce goods, money circulating in a closed economy, the value of information, supply chains, technology, depreciation, and bootstrapping an economy from nothing.
-- **A good watch.** A run should tell a story: the first survey, the first fuel made, the first new drone, a shortage, a stall when money piles up in one place, a leap up the tech tree.
+- **A good watch.** A run should tell a story: the first survey, the first fuel made, the first new drone, a shortage, a solar storm, a stall when money piles up in one place, a leap up the tech tree.
 - **Repeatable.** The same program, seed and length always give the same run, so a change can be tested fairly (as Advolition's Test against does).
 
 ## The world
@@ -104,6 +104,7 @@ Recipes and quantities live in one data file.
 - **Wear: modules.** A module's condition starts at 1 and is how well it works: a mining bot at 0.6 mines 60% as much a run, and a refinery at 0.6 takes longer for a batch. Each hour of work takes 1/400 off (an engine: each hour of travel). **Wear comes only from use**: an idle module doesn't wear. Cargo pods don't wear. A worn module isn't repaired: it is **replaced** with a new one, bought from an assembler and fitted with `me.install`. When to replace one is the player's choice: a worn module still works, slowly.
 - **Wear: hulls.** A hull wears too, 1/2,000 for each hour of actions its drone takes, and everything its drone does (mining, making, travelling, surveying) is scaled by its condition. Only use wears it: waiting doesn't. A hull can't be replaced, so **drones must launch new drones to keep the colony going**. A drone whose hull is worn out can still trade and launch, so it can spend what it holds, but it can't work or travel.
 - **Dormancy.** A drone can wait, dormant, for a favourable market: `await me.wait(hours, { buy: 'fuel', max: 3 })` sleeps until another drone where it is offers fuel at 3 or less that it can pay for and has room for, or until the hours are up; `{ sell: 'ferrite', min: 1 }` waits for a bid for a good it holds. It resolves with `woke: 'market'` or `woke: 'time'`. Nothing wears while it sleeps, and the engine checks sleepers only where something has happened.
+- **Solar storms.** The first strikes on day 10, then one every 5 to 15 days at random (the scenario sets this; all from the seed, so runs repeat). A storm strikes one place where drones are, most likely the colony's busiest. Each fitted module there (cargo pods are spared) has an even chance of losing 5–25% of its condition, and drones waiting there wake with `woke: 'storm'`. Modules in holds are safe, so a spare kept in the hold is insurance. Storms keep a colony that has stalled from freezing for good: damaged modules have to be replaced, which puts money moving again. A colony that lets its last working assembler module break can't make another.
 - These make every drone a lasting customer of the assemblers, so money that flows down the supply chain to the miners comes back up (#6).
 - **Fuel.** Travel burns fuel by distance. A drone with an empty tank is stranded until another drone brings fuel and sells it some.
 - **Credits, goods and surveys** are the drone's own. A new drone gets its starting credits from the drone that launches it (the one exception to "no gifts": a launcher funds what it launches). Everything else it needs, it buys.
@@ -268,4 +269,4 @@ Then: tier 2 and 3 goods and modules, stations, market reports, shocks, more sce
 
 1. **Milestone points.** How fast should a milestone's points fall: straight down over the run, or halving every tenth?
 2. **Run lengths.** Should leaderboards use a few fixed lengths (30, 90, 365 game days), so runs can be compared?
-3. **A stalled colony stays stalled.** With wear only from use, a colony whose money is spread too thin for anyone to launch a drone stops, and nothing ever restarts it: idle drones need nothing. A program has to keep money moving, for example by cutting prices as the colony grows (the money supply is fixed). Is that the lesson we want, or should something (shocks, slow decay of goods in holds) keep a stalled colony from freezing?
+3. **Storm strength.** Storms make replacements necessary, but they only restart a colony whose drones still have credits where they're needed. Are a storm every 10 days and 5–25% damage to half the modules the right levels? Tune when the starter card (#10) plays well.

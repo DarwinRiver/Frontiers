@@ -10,7 +10,8 @@ import { Drone, type Survey } from './drone.ts';
 import { DueHeap } from './heap.ts';
 import { Market } from './market.ts';
 import { distance, generateWorld, settle, type World } from './world.ts';
-import type { Scenario } from './scenario.ts';
+import type { Scenario, Shocks } from './scenario.ts';
+import { Rng } from './rng.ts';
 
 export type Action =
   | { type: 'travel'; to: number }
@@ -53,7 +54,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke';
+  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm';
   text: string;
 }
 
@@ -62,6 +63,7 @@ export interface Stats {
   made: Record<string, number>;
   launched: number;
   surveys: number;
+  storms: number;
 }
 
 interface Pending {
@@ -69,6 +71,8 @@ interface Pending {
   seq?: number;
   /** A wait that the market can end early */
   until?: WakeWhen;
+  /** A wait (a storm wakes it) */
+  waiting?: boolean;
   /** The result if nothing changes before it ends */
   result: Result;
   /** Effects at the end; returns the result (it may differ, e.g. an emptied deposit) */
@@ -82,6 +86,8 @@ export interface SimOptions {
   days?: number;
   /** Minutes of finished actions woken together in one round */
   window?: number;
+  /** Solar storms, in place of the scenario's (null: none) */
+  shocks?: Shocks | null;
 }
 
 const fail = (why: string): Result => ({ ok: false, why });
@@ -101,7 +107,7 @@ export class Sim {
   /** The drones at each place (not travelling) */
   private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
-  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0 };
+  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0 };
   readonly market: Market = new Market(this);
 
   private due = new DueHeap();
@@ -113,12 +119,19 @@ export class Sim {
   private sleepers = new Map<number, Set<Drone>>();
   /** Places where something happened since sleepers there were last checked */
   private stirred = new Set<number>();
+  readonly shocks: Shocks | null;
+  private stormRng: Rng;
+  /** When the next storm strikes */
+  private nextStorm = Infinity;
 
-  constructor({ seed, scenario, days = scenario.days, window = 10 }: SimOptions) {
+  constructor({ seed, scenario, days = scenario.days, window = 10, shocks = scenario.shocks ?? null }: SimOptions) {
     this.world = generateWorld(seed);
     this.scenario = scenario;
     this.end = days * MINUTES_A_DAY;
     this.window = window;
+    this.shocks = shocks;
+    this.stormRng = new Rng(`${seed}:storms`);
+    if (shocks) this.nextStorm = Math.round(shocks.everyDays * MINUTES_A_DAY);
     const arrival = this.world.bodies[this.world.arrival];
     // The arrival body has been surveyed; every starting drone knows it, but
     // nobody made that survey, so nobody may sell it
@@ -130,7 +143,10 @@ export class Sim {
   }
 
   /** Whether the run has ended */
-  get over(): boolean { const next = this.next(); return !next || next.time > this.end; }
+  get over(): boolean { return this.firstDue() > this.end; }
+
+  /** When the next thing happens: an action ends or a storm strikes */
+  private firstDue(): number { return Math.min(this.next()?.time ?? Infinity, this.nextStorm); }
 
   /** The next live entry in the queue, dropping stale ones (drones woken early) */
   private next() {
@@ -150,12 +166,25 @@ export class Sim {
    * their results. Returns an empty list when the run is over.
    */
   nextRound(): Wake[] {
+    // A round with only a storm in it wakes no one: go on to the next
+    for (;;) {
+      const wakes = this.round();
+      if (wakes.length > 0 || this.over) return wakes;
+    }
+  }
+
+  private round(): Wake[] {
     if (this.awake.size > 0) throw new Error(`drone ${[...this.awake][0]} was woken but given no action`);
     this.rouse();
-    const first = this.next();
-    if (!first || first.time > this.end) return [];
-    const until = Math.min(first.time + this.window - 1, this.end);
+    const first = this.firstDue();
+    if (first > this.end) return [];
+    const until = Math.min(first + this.window - 1, this.end);
     this.market.settleDue(until);
+    while (this.nextStorm <= until) {
+      this.time = Math.max(this.time, this.nextStorm);
+      this.storm();
+      this.nextStorm = this.stormAfter(this.time);
+    }
     const wakes: Wake[] = [];
     for (let due = this.next(); due && due.time <= until; due = this.next()) {
       const { time, drone: id } = this.due.pop()!;
@@ -383,7 +412,7 @@ export class Sim {
       if (limit !== undefined && !(typeof limit === 'number' && limit >= 0)) return { why: `${side === 'buy' ? 'max' : 'min'} must be a price, 0 or more` };
       until = side === 'buy' ? { buy: w.buy as Good, max: limit as number | undefined } : { sell: w.sell as Good, min: limit as number | undefined };
     }
-    return { minutes: Math.round(minutes), pending: { result: { ok: true, woke: 'time' }, until } };
+    return { minutes: Math.round(minutes), pending: { result: { ok: true, woke: 'time' }, until, waiting: true } };
   }
 
   /**
@@ -413,6 +442,41 @@ export class Sim {
     if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - RULES.podHold) return { why: 'its hold is too full to lose a cargo pod' };
     d.modules.splice(d.modules.indexOf(worn), 1);
     return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: type, condition: worn.condition } } };
+  }
+
+  /** The time of the storm after `time`: half to one and a half times everyDays later */
+  private stormAfter(time: number): number {
+    const days = this.stormRng.range(0.5, 1.5) * this.shocks!.everyDays;
+    return time + Math.max(1, Math.round(days * MINUTES_A_DAY));
+  }
+
+  /** A solar storm strikes one place where drones are: modules are damaged, and waiting drones wake */
+  private storm(): void {
+    const places: [number, number][] = [];
+    let total = 0;
+    for (const [place, set] of this.here) if (set.size) { places.push([place, set.size]); total += set.size; }
+    if (!total) return;
+    // More drones, more likely: the colony's home is struck most
+    let pick = this.stormRng.next() * total, place = places[0][0];
+    for (const [p, n] of places) { if ((pick -= n) < 0) { place = p; break; } }
+    const { damage: [lo, hi], hit } = this.shocks!;
+    let damaged = 0;
+    for (const d of this.here.get(place)!) {
+      for (const m of d.modules) {
+        if (m.type === 'cargo pod' || m.condition <= 0 || !this.stormRng.chance(hit)) continue;
+        m.condition = Math.max(0, Math.round((m.condition - this.stormRng.range(lo, hi)) * 1e6) / 1e6);
+        damaged++;
+        if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${m.type} is worn out`);
+      }
+      // A waiting drone wakes to see the damage
+      const p = this.pending.get(d.id);
+      if (p?.waiting) {
+        if (p.until) this.sleepers.get(place)?.delete(d);
+        this.schedule(d, 1, { result: { ok: true, woke: 'storm' } });
+      }
+    }
+    this.stats.storms++;
+    this.note('storm', -1, `a solar storm struck ${this.world.bodies[place].name}: ${damaged} modules damaged`);
   }
 
   /** A hull wears for the time its drone spends on actions */
