@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 // The sample fleets the workshop offers, by file name
 const programs = Object.fromEntries([
   ['starter', 'samples/starter.js'], ['lesson1', 'samples/lesson1-one-drone.js'], ['lesson2', 'samples/lesson2-trading.js'],
-  ['growth', 'test/programs/growth.js'], ['bootstrap', 'test/programs/bootstrap.js'],
+  ['bootstrap', 'test/programs/bootstrap.js'],
 ].map(([name, file]) => [name, readFileSync(root + file, 'utf8')]));
 
 const options: BuildOptions = {

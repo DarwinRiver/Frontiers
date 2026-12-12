@@ -176,7 +176,14 @@ export class Sim {
   }
 
   /** Total credits held by all drones, in hundredths (never changes in a closed system) */
-  get moneySupply(): number { return this.drones.reduce((s, d) => s + d.cents, 0) + this.market.held; }
+  get moneySupply(): number {
+    let sum = this.market.held;
+    for (const d of this.drones) sum += d.cents;
+    for (const c of this.launching.values()) sum += c;
+    return sum;
+  }
+  /** Credits on their way to drones being launched, by launcher, in hundredths */
+  readonly launching = new Map<number, number>();
 
   /**
    * Runs the next round: ends every action due in the next `window` minutes
@@ -417,8 +424,11 @@ export class Sim {
     if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
     d.take('hull kit', 1);
     d.cents -= cents;
+    this.launching.set(d.id, (this.launching.get(d.id) ?? 0) + cents);
     const place = d.place!;
     return { minutes: RULES.launchMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const left = this.launching.get(d.id)! - cents;
+      if (left) this.launching.set(d.id, left); else this.launching.delete(d.id);
       const child = this.addDrone(a.identity, place, [], 0, cents);
       // A new drone knows what its launcher knew of where it's launched, but
       // not as its maker: it can't sell that survey

@@ -99,6 +99,18 @@ export interface MarketHost {
   note(kind: 'traded' | 'survey sold' | 'contract', drone: number, text: string): void;
 }
 
+/** A trade at a place: a market trade or a contract delivery */
+export interface TradeRecord {
+  time: number;
+  good: Good;
+  units: number;
+  /** The price a unit, in hundredths */
+  cents: number;
+}
+
+/** How long a place remembers its trades, in game minutes */
+export const HISTORY_MINUTES = 1440;
+
 export interface MarketStats {
   trades: number;
   /** Credits traded, in hundredths (contract deliveries included) */
@@ -128,6 +140,8 @@ export class Market {
   private readonly records = new Map<number, { kept: number; broken: number }>();
   /** Each drone's orders, by id */
   private readonly byDrone = new Map<number, Map<number, Order>>();
+  /** Each place's trades over the last HISTORY_MINUTES, oldest first */
+  private readonly history = new Map<number, TradeRecord[]>();
   private nextOrder = 1;
   private nextContract = 1;
   private host: MarketHost;
@@ -330,6 +344,29 @@ export class Market {
     this.stats.traded[good] = (this.stats.traded[good] ?? 0) + n;
     this.stats.value[good] = (this.stats.value[good] ?? 0) + c * n;
     this.stats.lastPrice[good] = c;
+    this.remember(buyer.place!, good, n, c);
+  }
+
+  private remember(place: number, good: Good, units: number, c: number): void {
+    let list = this.history.get(place);
+    if (!list) this.history.set(place, list = []);
+    list.push({ time: this.host.time, good, units, cents: c });
+    this.prune(list);
+  }
+
+  private prune(list: TradeRecord[]): void {
+    const since = this.host.time - HISTORY_MINUTES;
+    let i = 0;
+    while (i < list.length && list[i].time <= since) i++;
+    if (i) list.splice(0, i);
+  }
+
+  /** A place's trades over the last game day, oldest first */
+  tradesAt(place: number): readonly TradeRecord[] {
+    const list = this.history.get(place);
+    if (!list) return [];
+    this.prune(list);
+    return list;
   }
 
   private pay(from: Drone, to: Drone, c: number): void {
@@ -407,6 +444,7 @@ export class Market {
     this.stats.traded[k.good] = (this.stats.traded[k.good] ?? 0) + m;
     this.stats.value[k.good] = (this.stats.value[k.good] ?? 0) + k.cents * m;
     this.stats.lastPrice[k.good] = k.cents;
+    this.remember(k.place, k.good, m, k.cents);
     if (k.delivered === k.units) this.settle(k);
     return { ok: true, contract: k.id, delivered: m, left: k.units - k.delivered };
   }

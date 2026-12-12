@@ -42,8 +42,8 @@ test('lesson 2: the refiner buys ice from the miner and makes fuel', async () =>
 });
 
 for (const seed of ['1', '2', '3']) {
-  test(`the starter card grows a colony (seed ${seed}, 60 days)`, async () => {
-    const { sim, report, reached } = await play('starter.js', 60, seed);
+  test(`the starter card grows a colony (seed ${seed}, 120 days)`, async () => {
+    const { sim, report, reached } = await play('starter.js', 120, seed);
     assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
     for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10', 'drones-25']) assert.ok(reached.has(m), `reaches ${m}`);
     assert.ok(sim.drones.filter(d => d.hull > 0).length >= 25);

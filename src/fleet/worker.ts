@@ -14,9 +14,15 @@
 // Mistakes are caught and explained: a missing await, waiting for something
 // that is not an action, an error (with its line), a program that ends, a
 // drone acting for another. That drone stops; the others carry on.
+//
+// Drones talk only through the market. Each drone runs its own copy of the
+// program, so variables outside drone(me) are its own; it sees no globals
+// but JavaScript's own (frozen), its own Math (with its own seeded random)
+// and console, and the world (frozen); and everything a round shows it is
+// frozen, so nothing it changes can reach another drone.
 import type { Action, Result } from '../engine/sim.ts';
 import type { Survey } from '../engine/drone.ts';
-import type { BookEntry, ContractEntry, FromWorker, OwnContract, OwnOrder, PlaceView, Round, ToWorker, WakeView, WorldInfo } from './protocol.ts';
+import type { BookEntry, ContractEntry, FromWorker, OwnContract, OwnOrder, PlaceView, Round, ToWorker, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
 
 // ---- The channel to the host, kept before the sandbox removes it ----------
 
@@ -52,19 +58,99 @@ function sandbox(seed: number): void {
     try { delete (o as Record<string, unknown>).locks; } catch { /* fixed */ }
     try { delete (o as Record<string, unknown>).storage; } catch { /* fixed */ }
   }
-  // Repeatable: Math.random is seeded (mulberry32), and Date.now is the game clock
-  let s = seed >>> 0;
-  Math.random = () => {
+  // Repeatable: Date.now is the game clock (each drone's Math.random is seeded: droneMath)
+  Date.now = () => now * 60000;
+  fleetSeed = seed;
+}
+
+let fleetSeed = 0;
+
+/** A drone's own Math: JavaScript's, with a random seeded from the fleet and the drone (mulberry32) */
+function droneMath(id: number): Math {
+  let s = (fleetSeed ^ Math.imul(id + 1, 0x9E3779B1)) >>> 0;
+  const own: Record<string, unknown> = {};
+  for (const name of Object.getOwnPropertyNames(Math)) own[name] = (Math as unknown as Record<string, unknown>)[name];
+  own.random = () => {
     s = (s + 0x6D2B79F5) >>> 0;
     let t = s;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  Date.now = () => now * 60000;
-  // console.log writes to the running drone's log
-  const log = (...args: unknown[]) => { if (running) running.log(...args); };
-  g.console = { log, info: log, warn: log, error: log, debug: log };
+  return Object.freeze(own) as unknown as Math;
+}
+
+/** A drone's own console: everything it logs goes to its log */
+function droneConsole(d: Me | null): Console {
+  const log = (...args: unknown[]) => { d?.log(...args); };
+  return Object.freeze({ log, info: log, warn: log, error: log, debug: log }) as unknown as Console;
+}
+
+/** JavaScript's own built-ins, which every drone may use: frozen, so no drone can leave anything on them */
+const BUILT_INS = ['Object', 'Array', 'Number', 'String', 'Boolean', 'Symbol', 'BigInt', 'JSON', 'Date', 'RegExp',
+  'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError',
+  'EvalError', 'URIError', 'AggregateError', 'Reflect', 'Proxy', 'Intl', 'ArrayBuffer', 'DataView', 'Int8Array',
+  'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'Float32Array',
+  'Float64Array', 'BigInt64Array', 'BigUint64Array', 'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'encodeURI',
+  'decodeURI', 'encodeURIComponent', 'decodeURIComponent', 'structuredClone', 'Infinity', 'NaN', 'undefined'];
+/** Names the program gets as its own: everything else a global would give it is hidden */
+const OWN = ['world', 'console', 'Math'];
+const RESERVED = new Set(['eval', 'arguments', 'await', 'yield', 'let', 'static', 'implements', 'interface', 'package',
+  'private', 'protected', 'public', 'enum', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
+  'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new',
+  'return', 'super', 'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'null', 'true', 'false']);
+
+/** Every global name but the built-ins: the program's copy of each is undefined */
+function hiddenNames(): string[] {
+  const names = new Set<string>(['globalThis', 'self', 'window', 'global', 'Function']);
+  for (let o: object | null = globalThis; o && o !== Object.prototype; o = Object.getPrototypeOf(o))
+    for (const name of Object.getOwnPropertyNames(o)) names.add(name);
+  return [...names].filter(n => /^[A-Za-z_$][\w$]*$/.test(n) && !RESERVED.has(n) && !BUILT_INS.includes(n) && !OWN.includes(n));
+}
+
+/** Freezes an object, what it holds and its prototypes, all the way down */
+function freezeAll(root: unknown): void {
+  const todo: unknown[] = [root];
+  const seen = new Set<unknown>();
+  while (todo.length) {
+    const o = todo.pop();
+    if ((typeof o !== 'object' && typeof o !== 'function') || o === null || seen.has(o)) continue;
+    seen.add(o);
+    Object.freeze(o);
+    todo.push(Object.getPrototypeOf(o));
+    for (const key of Reflect.ownKeys(o)) {
+      const p = Object.getOwnPropertyDescriptor(o, key)!;
+      todo.push(p.value, p.get, p.set);
+    }
+  }
+}
+
+/** Freezes the plain data a round brings (no prototypes to walk) */
+function freezeData(o: unknown): void {
+  if (typeof o !== 'object' || o === null || Object.isFrozen(o)) return;
+  Object.freeze(o);
+  for (const v of Object.values(o)) freezeData(v);
+}
+
+/**
+ * Locks JavaScript down before the program runs: no making code from text
+ * (eval, new Function), and the built-ins frozen
+ */
+function lockdown(): void {
+  const refuse = function () { throw new EvalError('drones can\'t make code from text'); };
+  for (const f of [function () {}, async function () {}, function* () {}, async function* () {}]) {
+    Object.defineProperty(Object.getPrototypeOf(f), 'constructor', { value: refuse, writable: false, configurable: false });
+  }
+  delete (globalThis as Record<string, unknown>).eval;
+  const g = globalThis as Record<string, unknown>;
+  for (const name of BUILT_INS) freezeAll(g[name]);
+  freezeAll(Object.getPrototypeOf(function () {}));
+  freezeAll(Object.getPrototypeOf(async function () {}));
+  freezeAll(Object.getPrototypeOf(function* () {}));
+  freezeAll(Object.getPrototypeOf(async function* () {}));
+  freezeAll(Object.getPrototypeOf([][Symbol.iterator]()));
+  freezeAll(Math);
+  freezeAll(Me);
 }
 
 // ---- Errors, with the program's line --------------------------------------
@@ -139,6 +225,19 @@ class Me {
   bestOffer(good: string): number | null { return this.market(good).find(o => o.side === 'sell')?.price ?? null; }
   /** The highest bid for a good here (by others), or null */
   bestBid(good: string): number | null { return this.market(good).find(o => o.side === 'buy')?.price ?? null; }
+  /** Trades here over the last game day, newest first: { good, units, price, ago } (ago in game minutes). Not who traded. */
+  trades(good?: string): TradeEntry[] {
+    const list = places[this.place]?.trades ?? [];
+    return good === undefined ? list : list.filter(t => t.good === good);
+  }
+  /** A summary of a good's trades here over the last game day, or null if none traded */
+  recent(good: string): { units: number; average: number; low: number; high: number; last: number } | null {
+    const list = this.trades(good);
+    if (!list.length) return null;
+    let units = 0, value = 0, low = Infinity, high = 0;
+    for (const t of list) { units += t.units; value += t.units * t.price; low = Math.min(low, t.price); high = Math.max(high, t.price); }
+    return { units, average: Math.round(value / units * 100) / 100, low, high, last: list[0].price };
+  }
   /** Others' open contracts here that nobody has taken, best-paying first */
   contractsHere(good?: string): ContractEntry[] {
     const list = places[this.place]?.contracts ?? [];
@@ -218,7 +317,10 @@ function opt<T extends object>(a: T): Action {
 // ---- Running a round ------------------------------------------------------
 
 type Program = (me: Me) => unknown;
-let program: Program;
+/** Makes a drone's own copy of the program, and returns its drone function */
+let factory: (...args: unknown[]) => Program | undefined;
+let hidden: undefined[] = [];
+const makeProgram = (d: Me | null) => factory(world, droneConsole(d), droneMath(d?.id ?? -1), ...hidden);
 const drones = new Map<number, Me>();
 let running: Me | null = null;
 let runningCell: Int32Array | null = null;
@@ -253,7 +355,12 @@ function next(): void {
 
 function start(d: Me): void {
   let ran: unknown;
-  try { ran = program(d); }
+  try {
+    // Its own copy of the program: its variables are its own
+    const own = makeProgram(d);
+    if (typeof own !== 'function') return stop(d, 'the program needs a function called drone: async function drone(me) { ... }');
+    ran = own(d);
+  }
   catch (e) { return stop(d, describe(e)); }
   if (!(ran instanceof Promise)) return stop(d, '`drone` must be an async function (async function drone(me) { ... })');
   ran.then(() => stop(d, 'its program ended: drone(me) returned, so it has nothing more to do (a while (true) loop keeps it going)'),
@@ -285,6 +392,7 @@ function watch(): void {
 
 function round(m: Round): void {
   now = m.time;
+  freezeData(m.places);           // shared by the drones there: none may change it for the others
   places = m.places;
   wakes = m.wakes;
   actions = new Array(wakes.length).fill(null);
@@ -300,7 +408,7 @@ function round(m: Round): void {
 function init(m: Extract<ToWorker, { type: 'init' }>): void {
   if (m.running) runningCell = new Int32Array(m.running);
   const bodies = m.world.bodies;
-  world = Object.freeze({
+  world = ({
     ...m.world,
     /** Distance between two places, in AU */
     distance(a: number, b: number): number {
@@ -310,8 +418,9 @@ function init(m: Extract<ToWorker, { type: 'init' }>): void {
     /** Game minutes since arrival */
     now: () => now,
   });
+  freezeData(world);
   // Where the program's lines are in the function made from it
-  try { new Function('\nthrow new Error()')(); }
+  try { new Function('a', '\nthrow new Error()')(); }
   catch (e) {
     const at = (e as Error).stack?.match(/<anonymous>:(\d+):\d+\)?/);
     lineOffset = at ? Number(at[1]) - 2 : 2;
@@ -319,9 +428,12 @@ function init(m: Extract<ToWorker, { type: 'init' }>): void {
   sandbox(m.seed);
   let error: string | undefined;
   try {
-    const made = new Function('world', `"use strict";${m.source}\n;return typeof drone === 'function' ? drone : undefined;`)(world);
-    if (typeof made !== 'function') error = 'the program needs a function called drone: async function drone(me) { ... }';
-    else program = made;
+    const names = hiddenNames();
+    hidden = names.map(() => undefined);
+    factory = new Function(...OWN, ...names, `"use strict";${m.source}\n;return typeof drone === 'function' ? drone : undefined;`) as typeof factory;
+    lockdown();
+    // A first copy, to check the program loads
+    if (typeof makeProgram(null) !== 'function') error = 'the program needs a function called drone: async function drone(me) { ... }';
   } catch (e) {
     error = `the program has an error: ${describe(e)}`;
   }

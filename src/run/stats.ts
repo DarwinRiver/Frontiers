@@ -94,7 +94,7 @@ export class RunStats {
     let drones = 0;
     for (const d of sim.drones) {
       const r = this.role(d.identity);
-      money[r] = (money[r] ?? 0) + d.cents / 100;
+      money[r] = (money[r] ?? 0) + (d.cents + (sim.launching.get(d.id) ?? 0)) / 100;   // with what it's giving a drone it's launching
       if (d.hull > 0) { drones++; byRole[r] = (byRole[r] ?? 0) + 1; }
     }
     const price: Record<string, number> = {};

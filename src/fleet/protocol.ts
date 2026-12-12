@@ -59,9 +59,20 @@ export interface ContractEntry {
   dueIn: number;
 }
 
+/** A trade at a place, as anyone there sees it: not who traded */
+export interface TradeEntry {
+  good: string;
+  units: number;
+  price: number;
+  /** Game minutes since it happened */
+  ago: number;
+}
+
 export interface PlaceView {
   orders: BookEntry[];
   contracts: ContractEntry[];
+  /** Trades there over the last game day, newest first (at most 20 a good) */
+  trades?: TradeEntry[];
 }
 
 /** One of the drone's own orders */
