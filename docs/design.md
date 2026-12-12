@@ -216,6 +216,33 @@ A run is a race against its length. Scoring has two parts, both shown live and a
 
 The **total score** is the milestones' points plus each record's points. The scorecard shows where they came from, so a player can aim at one record or at all of them. Leaderboards compare runs of the same scenario and length; with no server, they are kept in the player's browser, or made by loading everyone's cards into one browser (a class tournament, as in Advolition).
 
+### How points are worked out (built in #8)
+
+- **Milestones** earn their points in full if reached at the start of the run, falling in a straight line to a quarter at the end. They're checked after every round, and each one shows in the event feed as it's reached.
+
+  | Milestone | Points |
+  |---|---|
+  | First fuel refined; first part made; first module made; first survey sold | 50 each |
+  | First new drone; 10 working drones | 100 each |
+  | 25 / 100 / 500 / 1,000 working drones | 150 / 200 / 250 / 300 |
+  | Every body surveyed | 150 |
+  | First station; first Mk II module; first Mk III module | 100 / 200 / 300, once stations and tiers 2 and 3 exist |
+
+- **Records** score 100 points for every doubling: 100 × log2(1 + value ÷ unit), where the unit is about what the starting fleet manages. Doubling the colony is worth the same whether it grows from 6 drones to 12 or from 500 to 1,000, and no single record can swamp the rest.
+
+  | Record | Value | Unit |
+  |---|---|---|
+  | Population | working drones at the end | 6 |
+  | Market volume | credits traded a day, averaged over the last tenth of the run | 100 |
+  | Output | goods made a day, weighted by tier, over the last tenth | 50 |
+  | Knowledge | bodies surveyed besides the arrival body | 1 |
+  | Reach | bodies with a working drone | 1 |
+  | Variety | kinds of goods made | 3 |
+  | Tech level | highest tier made: 100 points a tier | — |
+
+  Market volume and output are measured at the end, so a colony that freezes scores little for them, however busy it was early on.
+- **The scorecard** is shown live on the run screen and is final when the run ends. Each finished run's total and record points are kept in the browser, with the fleet's name and a fingerprint of its code. The scorecard lists earlier runs of the same seed, length and storm setting, best first.
+
 ## Scenarios
 
 A scenario is a seed plus settings: the starting fleet and what it carries, the arrival point, a suggested run length, deposit refill rates, and shocks and when they happen (a deposit runs out, a solar storm damages modules). The first scenarios are a gentle one for learning (ice and ferrite at the arrival body, plenty of fuel) and a harsher one for competition.

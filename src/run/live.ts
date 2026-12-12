@@ -2,6 +2,7 @@
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import type { DroneDetail, DroneRow, Flight, Tick, WorldView } from './protocol.ts';
+import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
 
 const MAX_FLIGHTS = 300, MAX_ROWS = 300, MAX_EVENTS = 200, LOGS_KEPT = 40;
@@ -26,7 +27,9 @@ export class LiveView {
   inspecting: number | null = null;
   filter = '';
 
-  constructor(sim: Sim, stats: RunStats) { this.sim = sim; this.stats = stats; }
+  private scorer: Scorer;
+
+  constructor(sim: Sim, stats: RunStats, scorer: Scorer) { this.sim = sim; this.stats = stats; this.scorer = scorer; }
 
   log(drone: number, time: number, text: string): void {
     let list = this.logs.get(drone);
@@ -68,6 +71,7 @@ export class LiveView {
       },
       table: matching.slice(0, MAX_ROWS).map(d => this.row(d)), tableTotal: matching.length,
       inspect: this.inspecting === null || !sim.drones[this.inspecting] ? null : this.detail(sim.drones[this.inspecting]),
+      score: this.scorer.card(),
       paused,
     };
   }

@@ -36,6 +36,25 @@ input, select { padding: .25em .4em; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; }
 .note { color: var(--muted); font-size: 13px; margin: .25em 0 .6em; }
 .drones-card { grid-column: span 1; }
+.score-card { grid-column: 1 / -1; }
+.score-card .total { font-size: 15px; }
+.score-card #score-total { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.score-card h3 { font-size: 14px; margin: .8em 0 .2em; }
+.score-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2em; }
+@media (max-width: 900px) { .score-cols { grid-template-columns: minmax(0, 1fr); } }
+.milestones { list-style: none; margin: .4em 0 0; padding: 0; font-size: 13px; }
+.milestones li { display: grid; grid-template-columns: 1.4em 1fr auto auto; gap: .6em; padding: .25em 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.milestones .when, .milestones .pts { font-variant-numeric: tabular-nums; text-align: right; }
+.milestones .when { color: var(--muted); }
+.milestones .done .mark { color: #8fd3b2; }
+.milestones .open { color: var(--muted); }
+.milestones .locked { color: var(--muted); opacity: .6; }
+.records { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: .4em; }
+.records th, .records td { text-align: left; padding: .25em .4em .25em 0; border-bottom: 1px solid var(--line); }
+.records th { color: var(--muted); font-weight: 500; }
+.records .n { text-align: right; font-variant-numeric: tabular-nums; }
+.records tr.this td { font-weight: 600; }
+.feed .milestone { color: #9fc4f5; }
 @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .feed { max-height: 360px; } }
 
 /* The map (after Ex Machinis's live map) */
@@ -91,3 +110,7 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .ex-legend { display: flex; flex-wrap: wrap; gap: .4em 1em; font-size: 13px; color: var(--muted); margin-bottom: .4em; }
 .ex-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
 .ex-legend i.ex-line { height: 3px; width: 14px; vertical-align: 3px; }
+.records { table-layout: fixed; }
+.records th.n { width: 4.5em; }
+.records td { white-space: normal; overflow-wrap: anywhere; }
+#results th:first-child { width: 36%; }

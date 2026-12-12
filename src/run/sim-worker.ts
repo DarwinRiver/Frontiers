@@ -7,6 +7,7 @@ import { runFleet } from '../fleet/host.ts';
 import { browserWorker } from './browser.ts';
 import { LiveView, worldView } from './live.ts';
 import type { FromSim, Speed, ToSim } from './protocol.ts';
+import { Scorer } from './score.ts';
 import { RunStats } from './stats.ts';
 
 const scope = self as unknown as { postMessage(m: FromSim): void; onmessage: ((e: MessageEvent<ToSim>) => void) | null };
@@ -44,7 +45,8 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
   try {
     sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, ...(m.storms ? {} : { shocks: null }) });
     const stats = new RunStats(sim);
-    view = new LiveView(sim, stats);
+    const scorer = new Scorer(sim, stats);
+    view = new LiveView(sim, stats, scorer);
     post({ type: 'world', world: worldView(sim) });
     repace();
     tick();
@@ -54,6 +56,7 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
       onLog: line => view!.log(line.drone, line.time, line.text),
       onRound: async s => {
         stats.update();
+        scorer.update();
         // Paused: wait, still answering the page (inspect, filter)
         while (paused) await sleep(50);
         if (speed !== 'max') {
@@ -73,6 +76,7 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
       },
     });
     stats.update();
+    scorer.update();
     tick();
     post({ type: 'done', ended: report.ended, why: report.why, decisions: report.decisions, ms: report.ms,
       stopped: report.stopped.map(s => ({ drone: s.drone, why: s.why })) });

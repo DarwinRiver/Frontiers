@@ -1,5 +1,6 @@
 // Messages between the run screen (the page) and the simulation worker (#7)
 import type { GameEvent } from '../engine/sim.ts';
+import type { Scorecard } from './score.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -64,6 +65,7 @@ export interface Tick {
   /** Drones that match the table's filter (the table shows the first few hundred) */
   tableTotal: number;
   inspect: DroneDetail | null;
+  score: Scorecard;
   paused: boolean;
 }
 

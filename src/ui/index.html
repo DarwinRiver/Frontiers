@@ -45,6 +45,18 @@
       <ol id="feed" class="feed" aria-live="off"></ol>
     </section>
 
+    <section class="card score-card" id="score-card">
+      <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
+      <div class="score-cols">
+        <div><h3>Milestones</h3><p class="note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
+        <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
+          <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+          <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
+          <table id="results" class="records"><thead><tr><th>When</th><th>Fleet</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </section>
+
     <section class="card"><h2>Drones by role</h2><p class="note">Working drones at the end of each day</p>
       <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by role, a day"></div></section>
     <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>

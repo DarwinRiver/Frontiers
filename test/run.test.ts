@@ -5,11 +5,12 @@ import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 import { LiveView } from '../src/run/live.ts';
+import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
 test('the run screen\'s daily rows add up to the engine\'s totals, and ticks send only what changed', async () => {
   const sim = new Sim({ seed: 'screen', scenario: FIRST_LANDING, days: 12 });
-  const stats = new RunStats(sim), view = new LiveView(sim, stats);
+  const stats = new RunStats(sim), view = new LiveView(sim, stats, new Scorer(sim, stats));
   const ticks: ReturnType<LiveView['tick']>[] = [];
   await runFleet(sim, readFileSync(new URL('./programs/growth.js', import.meta.url), 'utf8'), {
     newWorker: nodeWorker, timeLimit: 5000,

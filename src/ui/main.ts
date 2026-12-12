@@ -3,6 +3,7 @@
 // at a time (today's bar hatched), and a drone table with an inspector.
 import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
+import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
@@ -25,6 +26,20 @@ let paused = false;
 let dirty = false;
 const mapState: MapState = { whole: false, picked: null };
 let inspecting: number | null = null;
+/** What this run is, for keeping its result */
+let setup: { seed: string; days: number; storms: boolean; fleet: string; code: string } | null = null;
+let kept = false;
+
+/** A run's result, kept in this browser (no server) */
+interface Result { when: number; seed: string; days: number; storms: boolean; fleet: string; code: string; total: number; records: Record<string, number> }
+const RESULTS = 'frontiers:results', KEEP = 300;
+const results = (): Result[] => { try { return JSON.parse(localStorage.getItem(RESULTS) ?? '[]') as Result[]; } catch { return []; } };
+/** A short fingerprint of a fleet's code, so runs of the same code can be told apart */
+function fingerprint(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 
 // ---- Setup ------------------------------------------------------------------
 
@@ -83,8 +98,11 @@ function start(): void {
   worker.onmessage = e => receive(e.data as FromSim);
   worker.onerror = e => status(`The simulation failed: ${e.message}`);
   const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
-  send({ type: 'start', seed: $<HTMLInputElement>('seed').value || '1', days, source: code.value, speed,
-    storms: $<HTMLInputElement>('storms').checked });
+  setup = { seed: $<HTMLInputElement>('seed').value || '1', days, storms: $<HTMLInputElement>('storms').checked,
+    fleet: program.value, code: fingerprint(code.value) };
+  kept = false;
+  send({ type: 'start', seed: setup.seed, days, source: code.value, speed, storms: setup.storms });
+  showResults(null);
 }
 
 function status(text: string): void { $('status').textContent = text; }
@@ -104,6 +122,7 @@ function receive(m: FromSim): void {
   } else if (m.type === 'done') {
     ($('pause') as HTMLButtonElement).disabled = true;
     const why = m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
+    if (m.ended === 'time' && last) keep(last.score);
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
       (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.');
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
@@ -141,6 +160,7 @@ function render(): void {
   });
   if (!t) return;
   charts(t);
+  scorecard(t.score);
   table(t);
   inspector(t.inspect);
 }
@@ -149,6 +169,7 @@ function tiles(t: Tick | null): void {
   const today = t?.current;
   const items: [string, string][] = [
     [t && world ? dayName(Math.min(Math.floor(t.time / 1440), Math.ceil(world.end / 1440) - 1)) : '–', `of ${world ? Math.round(world.end / 1440) : '–'}`],
+    [num(t?.score.total ?? 0), 'points'],
     [num(t?.totals.drones ?? 6), 'working drones'],
     [num(t?.totals.launched ?? 0), 'launched'],
     [num(today?.trades ?? 0), 'trades today'],
@@ -284,4 +305,74 @@ function inspector(d: DroneDetail | null): void {
     <h3>Surveys it knows</h3><ul>${d.surveys.map(s => `<li>${esc(s.place)}${s.mine ? ' (its own: it may sell it)' : ''}</li>`).join('') || '<li>none</li>'}</ul>
     <h3>Its log</h3><div class="logs">${d.logs.map(l => `${dayName(Math.floor(l.time / 1440))}: ${esc(l.text)}`).join('<br>') || 'Nothing logged (console.log in its program).'}</div>
     <h3>Its events</h3><ul>${d.events.map(e => `<li>${dayName(Math.floor(e.time / 1440))}: ${esc(e.text)}</li>`).join('') || '<li>none yet</li>'}</ul>`;
+}
+
+// ---- Score ------------------------------------------------------------------
+
+function scorecard(card: Scorecard): void {
+  $('score-total').textContent = num(card.total);
+  $('score-state').textContent = card.final ? 'final' : 'so far';
+  $('milestones').replaceChildren(...card.milestones.map(m => {
+    const li = document.createElement('li');
+    const done = m.time !== undefined;
+    li.className = m.locked ? 'locked' : done ? 'done' : 'open';
+    const cells = [done ? '✓' : m.locked ? '–' : '○', m.name,
+      done ? dayName(Math.floor(m.time! / 1440)) : m.locked ?? '',
+      done ? `+${num(m.points)}` : m.locked ? '' : `up to ${num(m.max)}`];
+    li.replaceChildren(...cells.map((text, i) => {
+      const span = document.createElement('span');
+      span.className = ['mark', 'name', 'when', 'pts'][i];
+      span.textContent = text;
+      return span;
+    }));
+    return li;
+  }));
+  $('records').querySelector('tbody')!.replaceChildren(...card.records.map(r => {
+    const tr = document.createElement('tr');
+    tr.title = r.how;
+    for (const [text, cls] of [[r.name, ''], [r.shown, ''], [num(r.points), 'n']]) {
+      const td = document.createElement('td');
+      td.textContent = text; if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    return tr;
+  }));
+}
+
+/** Keeps a finished run's result in this browser */
+function keep(card: Scorecard): void {
+  if (!setup || kept) return;
+  kept = true;
+  const r: Result = { when: Date.now(), ...setup, total: card.total,
+    records: Object.fromEntries(card.records.map(x => [x.id, x.points])) };
+  const all = [...results(), r].slice(-KEEP);
+  try { localStorage.setItem(RESULTS, JSON.stringify(all)); } catch { /* storage full or off: the result just isn't kept */ }
+  showResults(r);
+}
+
+/** Earlier runs of the same seed, length and storms, best first */
+function showResults(now: Result | null): void {
+  if (!setup) return;
+  const s = setup;
+  const same = results().filter(r => r.seed === s.seed && r.days === s.days && r.storms === s.storms)
+    .sort((a, b) => b.total - a.total);
+  const rank = now ? same.findIndex(r => r.when === now.when) : -1;
+  $('results-note').textContent = same.length
+    ? `Seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
+      (now ? `; this run places ${same.filter(r => r.total > now.total).length + 1}` +
+        (same.filter(r => r.total === now.total).length > 1 ? ' (tied).' : '.') : '.')
+    : `No earlier runs of seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'} in this browser.`;
+  const shown = same.slice(0, 8);
+  if (rank >= 8) shown.push(same[rank]);
+  $('results').querySelector('tbody')!.replaceChildren(...shown.map(r => {
+    const tr = document.createElement('tr');
+    if (now && r.when === now.when) tr.className = 'this';
+    const when = new Date(r.when).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    for (const [text, cls] of [[when, ''], [`${r.fleet} (${r.code.slice(0, 4)})`, ''], [num(r.total), 'n']]) {
+      const td = document.createElement('td');
+      td.textContent = text; if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    return tr;
+  }));
 }

@@ -54,7 +54,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm';
+  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm' | 'milestone';
   text: string;
 }
 

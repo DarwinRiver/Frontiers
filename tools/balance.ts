@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim, type Good } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
+import { Scorer } from '../src/run/score.ts';
+import { RunStats } from '../src/run/stats.ts';
 
 const args = process.argv.slice(2);
 const file = args[0] ?? new URL('../test/programs/growth.js', import.meta.url).pathname;
@@ -26,6 +28,7 @@ for (const seed of seeds) {
     home.deposits.map(d => `${d.ore} ${d.reserve} (+${d.refillPerDay}/day)`).join(', '));
   console.log(`${pad('day', 4)} ${pad('working', 7)} ${pad('launch', 6)}  ${pad('trades/d', 8)} ${pad('cr/day', 7)}  prices ${GOODS.map(g => pad(g.slice(0, 5), 6)).join('')}  ` +
     `${pad('home ice', 8)} ${pad('ferrite', 7)}  money by role`);
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
   let next = every, lastTrades = 0, lastVolume = 0, lastDay = 0;
   const report = (day: number) => {
     const m = sim.market.stats;
@@ -45,7 +48,7 @@ for (const seed of seeds) {
   };
   const r = await runFleet(sim, source, {
     newWorker: nodeWorker, timeLimit: 10000,
-    onRound: () => { while (sim.time >= next * 1440) { report(next); next += every; } },
+    onRound: () => { stats.update(); scorer.update(); while (sim.time >= next * 1440) { report(next); next += every; } },
   });
   if (lastDay < days) report(days);
   const stranded = sim.drones.filter(d => d.fuel === 0 && d.place !== sim.world.arrival).length;
@@ -54,5 +57,10 @@ for (const seed of seeds) {
     `${r.stopped.length} drones stopped; ${stranded} stranded away from home without fuel`);
   console.log(`made: ${made}`);
   console.log(`surveys: ${sim.stats.surveys} made, ${sim.market.stats.surveysSold} sold; money supply ${(sim.moneySupply / 100).toFixed(0)}`);
+  stats.update(); scorer.update();
+  const card = scorer.card();
+  const day = (t: number) => `day ${(t / 1440 + 1).toFixed(0)}`;
+  console.log(`score: ${card.total}; milestones ` + card.milestones.filter(m => m.time !== undefined).map(m => `${m.id} ${m.points} (${day(m.time!)})`).join(', '));
+  console.log('  records ' + card.records.map(x => `${x.id} ${x.points} (${x.shown})`).join(', '));
   for (const s of r.stopped.slice(0, 3)) console.log(`  stopped: drone ${s.drone} on day ${(s.time / 1440).toFixed(1)}: ${s.why}`);
 }
