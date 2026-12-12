@@ -23,6 +23,8 @@ export interface RunOptions {
   onRound?: (sim: Sim) => void | Promise<void>;
   /** Most log lines kept */
   maxLogs?: number;
+  /** Called with each line a drone logs (console.log) */
+  onLog?: (line: LogLine) => void;
 }
 
 export interface LogLine { time: number; drone: number; text: string }
@@ -42,7 +44,7 @@ export interface RunReport {
 }
 
 export async function runFleet(sim: Sim, source: string, options: RunOptions): Promise<RunReport> {
-  const { newWorker, timeLimit = 2000, onRound, maxLogs = 10000 } = options;
+  const { newWorker, timeLimit = 2000, onRound, maxLogs = 10000, onLog } = options;
   const started = performance.now();
   const report: RunReport = { ended: 'time', rounds: 0, decisions: 0, stopped: [], logs: [], ms: 0 };
   const worker = newWorker();
@@ -93,7 +95,11 @@ export async function runFleet(sim: Sim, source: string, options: RunOptions): P
           report.stopped.push({ drone, time: sim.time, why });
           sim.note('stopped', drone, `drone ${drone} stopped: ${why}`);
         }
-        for (const [drone, text] of reply.logs) if (report.logs.length < maxLogs) report.logs.push({ time: sim.time, drone, text });
+        for (const [drone, text] of reply.logs) {
+          const line = { time: sim.time, drone, text };
+          if (report.logs.length < maxLogs) report.logs.push(line);
+          onLog?.(line);
+        }
         live.forEach((w, i) => {
           const a = reply.actions[i];
           sim.act(w.drone.id, a && !stopped.has(w.drone.id) ? a : idle());

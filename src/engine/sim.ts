@@ -92,6 +92,21 @@ export interface SimOptions {
 
 const fail = (why: string): Result => ({ ok: false, why });
 
+/** An action in a few words, for the run screen */
+function describe(a: Action, sim: Sim): string {
+  switch (a.type) {
+    case 'travel': return `travel to ${sim.world.bodies[a.to]?.name ?? a.to}`;
+    case 'mine': return `mine ${a.ore}`;
+    case 'make': return `make ${a.recipe}`;
+    case 'launch': return `launch ${a.identity}`;
+    case 'install': return `fit ${a.module}`;
+    case 'remove': return `remove ${a.module}`;
+    case 'wait': return a.until ? 'dormant' : 'wait';
+    case 'offer': case 'bid': case 'buy': case 'sell': return `${a.type} ${a.good}`;
+    default: return a.type;
+  }
+}
+
 /** An action that started (its length, its end, and the modules it works), or why it couldn't */
 type Started = { minutes: number; pending: Pending; wears?: ModuleType } | { why: string };
 const MINUTES_A_DAY = 1440;
@@ -109,6 +124,8 @@ export class Sim {
   readonly events: GameEvent[] = [];
   readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0 };
   readonly market: Market = new Market(this);
+  /** Places some drone has surveyed (the arrival body from the start) */
+  readonly surveyed = new Set<number>();
 
   private due = new DueHeap();
   private seq = 0;
@@ -136,6 +153,7 @@ export class Sim {
     // The arrival body has been surveyed; every starting drone knows it, but
     // nobody made that survey, so nobody may sell it
     const known: Survey = this.surveyOf(arrival.id, null);
+    this.surveyed.add(arrival.id);
     for (const s of scenario.fleet) {
       const d = this.addDrone(s.identity, arrival.id, s.modules, s.fuel, Math.round(s.credits * 100));
       d.knowledge.set(arrival.id, known);
@@ -207,6 +225,7 @@ export class Sim {
     // Whatever a drone does may change the market where it is
     if (d.place !== null) this.stirred.add(d.place);
     const started = this.start(d, action);
+    d.doing = 'why' in started ? 'failed' : describe(action, this);
     if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
     if (started.wears) this.wear(d, started.wears, started.minutes);
     if (action.type !== 'wait') this.wearHull(d, started.minutes);
@@ -287,11 +306,14 @@ export class Sim {
     if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
     d.fuel -= fuel;
     d.destination = to;
+    d.from = d.place;
     this.leave(d);
     // A worn engine (or hull) is slower; fuel is the same
     const minutes = Math.round(Math.max(RULES.minTripMinutes, au / RULES.auPerDay * MINUTES_A_DAY) / speed);
+    d.departed = this.time;
+    d.arrives = this.time + minutes;
     return { minutes, wears: 'engine', pending: { result: { ok: true }, finish: (): Result => {
-      this.arrive(d, to); d.destination = null;
+      this.arrive(d, to); d.destination = null; d.from = null;
       return { ok: true, place: to, fuelUsed: fuel };
     } } };
   }
@@ -315,6 +337,7 @@ export class Sim {
       const s = this.surveyOf(place, d.id);
       d.knowledge.set(place, s);
       this.stats.surveys++;
+      this.surveyed.add(place);
       this.event(d, 'surveyed', `drone ${d.id} surveyed ${this.world.bodies[place].name}: ${s.deposits.map(x => x.ore).join(', ') || 'nothing to mine'}`);
       return { ok: true, place, deposits: s.deposits };
     } } };

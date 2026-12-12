@@ -1,0 +1,93 @@
+/* The run screen (#7): dark panels in the look of Ex Machinis's charts */
+:root {
+  --bg: #12141b; --panel: #1d2029; --line: #2c303c; --text: #e9e9ef; --muted: #a3a6b2; --axis: #828590; --accent: #3987e5;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 16px; margin: 0; }
+button, input, select, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--axis); border-radius: 4px; }
+button { padding: .3em .8em; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+input, select { padding: .25em .4em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75em 1.5em; padding: .75em 1em; border-bottom: 1px solid var(--line); }
+.setup, .run-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .9em; }
+.setup label { display: flex; align-items: center; gap: .4em; color: var(--muted); }
+.check { display: inline-flex; align-items: center; gap: .35em; color: var(--muted); }
+.speeds { display: inline-flex; gap: .25em; }
+.code-box { margin: .5em 1em; }
+.code-box summary { cursor: pointer; color: var(--muted); }
+.code-box textarea { width: 100%; height: 22em; margin-top: .5em; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: .6em; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .75em; padding: 1em 1em .5em; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .6em .8em; }
+.tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .k { color: var(--muted); font-size: 13px; }
+.progress { height: 4px; margin: 0 1em; background: var(--line); border-radius: 2px; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--accent); }
+.status { margin: .4em 1em 0; color: var(--muted); font-size: 14px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1em; padding: 1em; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .9em 1em; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; }
+.note { color: var(--muted); font-size: 13px; margin: .25em 0 .6em; }
+.drones-card { grid-column: span 1; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .feed { max-height: 360px; } }
+
+/* The map (after Ex Machinis's live map) */
+.map { margin-top: .6em; }
+.live-map { width: 100%; height: auto; display: block; background: radial-gradient(circle at 50% 50%, #131a30 0%, #0a0e1a 70%);
+  border: 1px solid #263052; border-radius: 10px; aspect-ratio: 1; }
+.live-map .orbit { fill: none; stroke: #263052; }
+.live-map .flight { fill: none; stroke: #4cc9f0; stroke-linecap: round; opacity: .8; }
+.live-map .drone { fill: #ffb547; }
+.live-map text { fill: #c3c9d8; font-family: inherit; pointer-events: none; }
+.live-map .count { fill: #ffb547; font-weight: 700; }
+.live-map .body { cursor: pointer; }
+.live-map .body.picked > circle:first-of-type { stroke: #e6e9f2; stroke-width: .4%; }
+
+/* The event feed */
+.feed { list-style: none; margin: .5em 0 0; padding: 0; max-height: min(640px, 44vw); overflow-y: auto; font-size: 13px; }
+.feed li { padding: .25em 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 5.5em 1fr; gap: .5em; }
+.feed time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.feed .storm { color: #e0a43a; }
+.feed .launched { color: #8fd3b2; }
+.feed .stopped, .feed .broke { color: #e66767; }
+
+/* The drone table and inspector */
+.table-wrap { max-height: 420px; overflow: auto; margin-top: .6em; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: .25em .5em; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+.n { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.picked { background: #262a36; }
+.inspect-card dl { display: grid; grid-template-columns: max-content 1fr; gap: .2em 1em; font-size: 13px; margin: .6em 0; }
+.inspect-card dt { color: var(--muted); }
+.inspect-card dd { margin: 0; }
+.inspect-card h3 { font-size: 14px; margin: .9em 0 .3em; }
+.inspect-card ul { margin: 0; padding-left: 1.2em; font-size: 13px; }
+.meter { display: inline-block; width: 70px; height: 7px; background: var(--line); border-radius: 4px; vertical-align: middle; margin-right: .4em; overflow: hidden; }
+.meter i { display: block; height: 100%; background: #199e70; }
+.meter i.low { background: #c98500; }
+.meter i.out { background: #e66767; }
+.logs { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; max-height: 180px; overflow: auto; background: #151821; padding: .4em .6em; border-radius: 4px; }
+
+/* Charts (Ex Machinis's kit) */
+.ex-tip { position: fixed; z-index: 1000; pointer-events: none; background: #0b0f1a; color: #e9e9ef; border: 1px solid #828590;
+  border-radius: 4px; padding: .3em .6em; font-size: 13px; line-height: 1.5; max-width: min(320px, calc(100vw - 24px)); }
+.ex-tip div:first-child { font-weight: 600; }
+.ex-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.ex-chart { position: relative; width: 100%; min-height: 200px; }
+.ex-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ex-chart text { fill: var(--muted); font-size: 12px; font-family: inherit; }
+.ex-chart text.ex-strong { fill: var(--text); }
+.ex-chart text.ex-mark { font-size: 11px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.ex-none { color: var(--muted); font-size: 14px; margin: .25em 0; }
+.ex-legend { display: flex; flex-wrap: wrap; gap: .4em 1em; font-size: 13px; color: var(--muted); margin-bottom: .4em; }
+.ex-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+.ex-legend i.ex-line { height: 3px; width: 14px; vertical-align: 3px; }

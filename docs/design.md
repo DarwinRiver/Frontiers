@@ -224,13 +224,14 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 
 - **Workshop:** load a card, read and edit its code (Advolition's editor), pick a scenario and the run's length, run.
 - **The run:** a map of the system with drones moving, bodies shaded by how well they're surveyed, stations and trade routes drawn; charts of population, output, prices, market volume, where the money is, tech level, stocks and deposits; an event feed ("first survey sold: Comet 3, 40 credits", "first drone built", "drone 41 stranded without fuel", "the refiner has run out of credits", "Mk II mining bot working"); a drone inspector with its log and what it knows; the milestones and records. Speed: pause, 1× up to maximum.
+  - *Built so far (#7):* the map (orbits, bodies dimmed until surveyed, drones as dots, flights as dashed arcs; click a body to list its drones), the event feed, six charts (drones by role, market volume, prices, where the money is, output, ore left) with solar storms marked, a filterable drone table and an inspector with each drone's modules, surveys, log and events. Speeds: pause, 0.1, 1 and 10 game days a second, and Max. The page redraws a few times a second as the run goes. Trade routes, stations, the tech-level chart and the milestones come with tier 2 and scoring (#8). The charts follow Ex Machinis's chart code and palette.
 - **Results:** the final scorecard, compared with your earlier runs on the same scenario and length.
 
 ## How it's built
 
 - **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **fleet worker** (the player's program, sandboxed as Advolition's `sandbox.ts` does: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
 - **Each round,** the engine sends the fleet worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. Measured end to end (#5): about 5 µs a decision at 1,000 to 10,000 drones, and 21 µs at 100.
-- The engine posts **chart data** to the page a few times a second, not every round.
+- The simulation worker posts **chart data** to the page five times a second, not every round: one row per finished game day, today's partial row, and only the events, flights and table rows that changed. It paces the run to the chosen speed, or yields between rounds at Max so pause and speed changes still get through.
 - Written in TypeScript, like Advolition.
 
 ### Hosting, saving and sharing: no server

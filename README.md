@@ -15,6 +15,15 @@ npm install
 npm test                           # the engine's and the fleet worker's tests
 npm run check                      # type check
 node tools/engine-speed.ts 10000   # engine speed with 10,000 drones
-node tools/fleet-speed.ts 10000  # engine, messages and program together
+node tools/fleet-speed.ts 10000    # engine, messages and program together
 node tools/balance.ts             # play test/programs/growth.js for 90 days and report
 ```
+
+To watch a run in the browser:
+
+```bash
+npm run build    # bundles the run screen into site/ (add -- --watch to rebuild on change)
+npm run serve    # serves site/ at http://localhost:8080 with the headers it needs
+```
+
+The page, the simulation and the fleet's program each run on their own thread (`src/ui/`, `src/run/`, `src/fleet/`).

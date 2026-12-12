@@ -106,6 +106,8 @@ export interface MarketStats {
   traded: Record<string, number>;
   /** The last price each good traded at, in hundredths */
   lastPrice: Record<string, number>;
+  /** Credits paid for each good, in hundredths (with traded: the average price) */
+  value: Record<string, number>;
   surveysSold: number;
   contracts: Record<Outcome | 'posted', number>;
 }
@@ -119,7 +121,7 @@ const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInt
 export class Market {
   readonly orders = new Map<number, Order>();
   readonly contracts = new Map<number, Contract>();
-  readonly stats: MarketStats = { trades: 0, volume: 0, traded: {}, lastPrice: {}, surveysSold: 0,
+  readonly stats: MarketStats = { trades: 0, volume: 0, traded: {}, lastPrice: {}, value: {}, surveysSold: 0,
     contracts: { posted: 0, kept: 0, broken: 0, expired: 0, cancelled: 0 } };
   /** Each drone's open contracts (as buyer or seller), and its record as a seller */
   private readonly parties = new Map<number, Set<Contract>>();
@@ -326,6 +328,7 @@ export class Market {
     this.pay(buyer, seller, c * n);
     this.stats.trades++;
     this.stats.traded[good] = (this.stats.traded[good] ?? 0) + n;
+    this.stats.value[good] = (this.stats.value[good] ?? 0) + c * n;
     this.stats.lastPrice[good] = c;
   }
 
@@ -402,6 +405,7 @@ export class Market {
     d.cents += k.cents * m;
     this.stats.volume += k.cents * m;
     this.stats.traded[k.good] = (this.stats.traded[k.good] ?? 0) + m;
+    this.stats.value[k.good] = (this.stats.value[k.good] ?? 0) + k.cents * m;
     this.stats.lastPrice[k.good] = k.cents;
     if (k.delivered === k.units) this.settle(k);
     return { ok: true, contract: k.id, delivered: m, left: k.units - k.delivered };

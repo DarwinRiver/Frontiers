@@ -27,6 +27,12 @@ export class Drone {
   place: number | null;
   /** Where it's going, while travelling */
   destination: number | null = null;
+  /** While travelling: where from, and when it left and arrives (game minutes) */
+  from: number | null = null;
+  departed = 0;
+  arrives = 0;
+  /** What it's doing now, in a few words ('mine ferrite', 'wait') */
+  doing = 'arriving';
   modules: InstalledModule[];
   cargo = new Map<Good, number>();
   fuel: number;
