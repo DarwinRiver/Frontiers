@@ -20,6 +20,7 @@ export type Action =
   | { type: 'make'; recipe: string; batches?: number }
   | { type: 'build'; identity: string; modules: ModuleType[]; credits?: number; fuel?: number }
   | { type: 'wait'; minutes: number }
+  | { type: 'repair'; module?: ModuleType }
   // Trading (market.ts)
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
@@ -41,7 +42,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'built' | 'traded' | 'survey sold' | 'contract' | 'stopped';
+  kind: 'surveyed' | 'built' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke';
   text: string;
 }
 
@@ -70,8 +71,8 @@ export interface SimOptions {
 
 const fail = (why: string): Result => ({ ok: false, why });
 
-/** An action that started (its length and its end), or why it couldn't */
-type Started = { minutes: number; pending: Pending } | { why: string };
+/** An action that started (its length, its end, and the modules it works), or why it couldn't */
+type Started = { minutes: number; pending: Pending; wears?: ModuleType } | { why: string };
 const MINUTES_A_DAY = 1440;
 
 export class Sim {
@@ -132,6 +133,7 @@ export class Sim {
       this.time = time;
       const p = this.pending.get(id)!;
       this.pending.delete(id);
+      this.age(this.drones[id]);
       const result = p.finish ? p.finish() : p.result;
       wakes.push({ drone: this.drones[id], result });
       this.awake.add(id);
@@ -146,6 +148,7 @@ export class Sim {
     const d = this.drones[id];
     const started = this.start(d, action);
     if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
+    if (started.wears) this.wear(d, started.wears, started.minutes);
     this.schedule(d, started.minutes, started.pending);
   }
 
@@ -159,6 +162,7 @@ export class Sim {
       case 'mine': return this.mine(d, a.ore);
       case 'make': return this.make(d, a.recipe, a.batches ?? 1);
       case 'build': return this.build(d, a);
+      case 'repair': return this.repair(d, a.module);
       case 'wait': {
         if (!(a.minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
         return { minutes: Math.round(a.minutes), pending: { result: { ok: true } } };
@@ -188,7 +192,7 @@ export class Sim {
     d.destination = to;
     this.leave(d);
     const minutes = Math.max(RULES.minTripMinutes, Math.round(au / RULES.auPerDay * MINUTES_A_DAY));
-    return { minutes, pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes, wears: 'engine', pending: { result: { ok: true }, finish: (): Result => {
       this.arrive(d, to); d.destination = null;
       return { ok: true, place: to, fuelUsed: fuel };
     } } };
@@ -208,7 +212,7 @@ export class Sim {
     const scanners = d.count('scanner');
     if (scanners === 0) return { why: 'it has no scanner' };
     const place = d.place!;
-    return { minutes: Math.round(RULES.surveyMinutes / scanners), pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes: Math.round(RULES.surveyMinutes / scanners), wears: 'scanner', pending: { result: { ok: true }, finish: (): Result => {
       const s = this.surveyOf(place, d.id);
       d.knowledge.set(place, s);
       this.stats.surveys++;
@@ -226,7 +230,7 @@ export class Sim {
     if (!known) return { why: 'it has no survey of this place: survey it or buy a survey' };
     if (!known.deposits.some(x => x.ore === ore)) return { why: `its survey of this place shows no ${ore}` };
     if (d.holdFree < GOODS[ore].bulk) return { why: 'its hold is full' };
-    return { minutes: RULES.mineMinutes, pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes: RULES.mineMinutes, wears: 'mining bot', pending: { result: { ok: true }, finish: (): Result => {
       const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore)!;
       settle(deposit, this.time);
       const amount = Math.min(deposit.abundance * bots, Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
@@ -256,7 +260,7 @@ export class Sim {
     let out = 0;
     for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) out += GOODS[g].bulk * n * batches;
     d.reserved += out;
-    return { minutes: Math.max(1, Math.round(r.hours * 60 * batches / modules)), pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes: Math.max(1, Math.round(r.hours * 60 * batches / modules)), wears: r.module, pending: { result: { ok: true }, finish: (): Result => {
       d.reserved -= out;
       const made: Partial<Record<Good, number>> = {};
       for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) {
@@ -292,7 +296,7 @@ export class Sim {
     d.cents -= cents;
     const place = d.place!;
     const modules = [...a.modules];
-    return { minutes: RULES.buildMinutes, pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes: RULES.buildMinutes, wears: 'assembler', pending: { result: { ok: true }, finish: (): Result => {
       const child = this.addDrone(a.identity, place, modules, fuel, cents);
       // A new drone knows what its builder knew of where it's built, but not
       // as its maker: it can't sell that survey
@@ -302,6 +306,46 @@ export class Sim {
       this.event(d, 'built', `drone ${d.id} built drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
       return { ok: true, drone: child.id };
     } } };
+  }
+
+  /**
+   * Repairs a module with a repair kit from the hold: the most worn module of
+   * the type asked (or of any type), restored to new
+   */
+  private repair(d: Drone, type?: ModuleType): Started {
+    if (type !== undefined && !isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
+    const worn = d.modules.filter(m => (type === undefined || m.type === type) && m.condition < 1)
+      .sort((a, b) => a.condition - b.condition)[0];
+    if (!worn) return { why: type === undefined ? 'none of its modules is worn' : `it has no worn ${type}` };
+    if (d.has('repair kit') < 1) return { why: 'it has no repair kit in its hold' };
+    d.take('repair kit', 1);
+    return { minutes: RULES.repairMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const before = worn.condition;
+      worn.condition = 1;
+      return { ok: true, module: worn.type, condition: 1, was: before };
+    } } };
+  }
+
+  /** Modules age with time, working or not (cargo pods don't): brought up to now when a drone wakes */
+  private age(d: Drone): void {
+    const loss = (this.time - d.agedAt) / MINUTES_A_DAY / RULES.moduleLifeDays;
+    d.agedAt = this.time;
+    if (loss <= 0) return;
+    for (const m of d.modules) {
+      if (m.type === 'cargo pod' || m.condition <= 0) continue;
+      m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
+      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${m.type} wore out with age`);
+    }
+  }
+
+  /** Every working module of a type wears for the time it works */
+  private wear(d: Drone, type: ModuleType, minutes: number): void {
+    const loss = minutes / 60 / RULES.moduleLifeHours;
+    for (const m of d.modules) {
+      if (m.type !== type || m.condition <= 0) continue;
+      m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
+      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} wore out`);
+    }
   }
 
   /** A market action takes effect at once, and a minute of the drone's time */
@@ -319,6 +363,7 @@ export class Sim {
 
   private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
     const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
+    d.agedAt = this.time;
     this.drones.push(d);
     this.arrive(d, place);
     // A new drone wakes at once, to be given its first action

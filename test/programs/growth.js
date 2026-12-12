@@ -1,9 +1,10 @@
 // A fleet that keeps growing: the balance check's player (#6). Every drone
-// sells what it makes at a price it adjusts to its stock, and buys what it
-// needs when the price is below what its output is worth. The assembler
+// sells what it makes at a fixed price, its inputs' cost plus a margin, and
+// buys what it needs whenever it can pay. The assembler
 // builds whichever kind of drone the market lacks most. Miners whose home
 // deposit runs low fly to richer ones they have surveys of and bring the ore
-// home to sell.
+// home to sell. Modules wear: every drone buys repair kits, which the
+// assemblers make and sell, and that is what pays for new drones.
 
 const HOME = world.arrival;
 const MODULES = {
@@ -15,17 +16,19 @@ const MODULES = {
 };
 // What each kind of new drone takes, in plates and circuits
 const PARTS = { hull: [10, 2], engine: [4, 2], scanner: [1, 3], 'mining bot': [4, 1], refinery: [4, 2], fabricator: [3, 3], assembler: [5, 4], 'cargo pod': [4, 0] };
-const START_PRICE = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, circuit: 10, survey: 30 };
-const NEW_DRONE = { credits: 40, fuel: 20 };
+// Cost plus a margin: 20 ferrite make 10 metal, 2 metal a plate, 3 a circuit, 2 plates and a circuit a kit
+const PRICE = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, circuit: 10, 'repair kit': 40, survey: 30 };
+const NEW_DRONE = { credits: 100, fuel: 20 };
+/** An assembler builds only from credits above this: the rest buys parts for repair kits */
+const RESERVE = 300;
 
 // The program's own records (shared by all its drones)
 const census = { miner: 1, refiner: 1, manufacturer: 1, assembler: 1, explorer: 1, transporter: 1 };
-const prices = new Map();          // drone id -> { good: price }
-const lastPriced = new Map();      // drone id -> { good: time }
 
 async function drone(me) {
   const role = me.identity.split(':')[0];
   while (true) {
+    if (await upkeep(me)) continue;
     if (role === 'miner') await miner(me);
     else if (role === 'refiner') await refiner(me);
     else if (role === 'manufacturer') await manufacturer(me);
@@ -37,27 +40,12 @@ async function drone(me) {
 
 // ---- Prices -----------------------------------------------------------------
 
-function priceOf(me, good) {
-  let p = prices.get(me.id);
-  if (!p) prices.set(me.id, p = {});
-  return p[good] ?? (p[good] = START_PRICE[good]);
-}
+const priceOf = (me, good) => PRICE[good];
 
-/** Offers a good, at most every 3 hours repricing it: down when stock piles up, up when it sells out */
-async function sellAtMarket(me, good, target) {
-  const times = lastPriced.get(me.id) ?? {};
-  lastPriced.set(me.id, times);
-  const order = me.orders.find(o => o.side === 'sell' && o.good === good);
-  if (order && me.time - (times[good] ?? 0) < 180) return false;
-  let p = priceOf(me, good);
-  const stock = me.has(good);
-  if (stock > target) p *= 0.95;
-  else if (stock < target / 3) p *= 1.05;
-  p = Math.max(0.05, Math.round(p * 100) / 100);
-  prices.get(me.id)[good] = p;
-  times[good] = me.time;
-  if (order && order.price === p) return false;
-  await me.offer(good, p);
+/** Keeps a good on offer at its price; returns whether that took an action */
+async function sellAtMarket(me, good) {
+  if (me.orders.some(o => o.side === 'sell' && o.good === good)) return false;
+  await me.offer(good, PRICE[good]);
   return true;
 }
 
@@ -71,12 +59,32 @@ async function buyUpTo(me, good, n, max) {
 }
 
 async function refuelFor(me, trip) {
+  const engine = me.modules.find(m => m.type === 'engine');
+  if (engine && engine.condition < 0.3) {
+    if (me.has('repair kit') > 0) { await me.repair('engine'); return false; }
+    await buyUpTo(me, 'repair kit', 1, PRICE['repair kit']);
+    return false;
+  }
   const need = Math.ceil(world.distance(me.place, trip) * world.rules.fuelPerAu) * 2 + 4;
   if (me.fuel >= need) return true;
   if (me.place !== HOME) return me.fuel >= need / 2;
-  if (me.has('fuel') < need - me.fuel) await buyUpTo(me, 'fuel', need - me.fuel - me.has('fuel'), 20);
+  if (me.has('fuel') < need - me.fuel) await buyUpTo(me, 'fuel', need - me.fuel - me.has('fuel'), PRICE.fuel);
   if (me.has('fuel') > 0) await me.refuel();
   return me.fuel >= need;
+}
+
+// ---- Upkeep -----------------------------------------------------------------
+
+/** Repairs a module it works with that is badly worn, buying a kit at home if need be (engines only for drones that travel) */
+async function upkeep(me) {
+  const travels = me.identity === 'explorer' || me.place !== HOME;
+  const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < 0.2)
+    .sort((a, b) => a.condition - b.condition)[0];
+  if (!worn) return false;
+  if (me.has('repair kit') > 0) { await me.repair(worn.type); return true; }
+  if (me.place !== HOME) return false;
+  // A broken module earns nothing: pay up to half its credits for a kit
+  return buyUpTo(me, 'repair kit', 1, PRICE['repair kit']);
 }
 
 // ---- Jobs -------------------------------------------------------------------
@@ -85,9 +93,8 @@ const homeDeposit = (me, ore) => me.knows(HOME)?.deposits.find(d => d.ore === or
 const ranOut = new Map();          // drone id -> { ore: time it found the ore gone }
 
 async function miner(me) {
-  // What to mine: whichever ore sells for more (ice first, for the first fuel)
-  const ore = me.has('ice') < 20 && me.identity === 'miner' ? 'ice'
-    : (me.bestBid('ice') ?? priceOf(me, 'ice')) > (me.bestBid('ferrite') ?? priceOf(me, 'ferrite')) * 1.5 ? 'ice' : 'ferrite';
+  // Keep some ice for fuel on hand; the rest of the hold is ferrite
+  const ore = me.has('ice') < 30 ? 'ice' : 'ferrite';
   const full = me.holdFree < 20;
   if (me.place !== HOME) {
     if (full) { await me.travel(HOME); return; }
@@ -95,7 +102,7 @@ async function miner(me) {
     if (!r.ok) await me.travel(HOME);
     return;
   }
-  for (const good of ['ice', 'ferrite']) if (me.has(good) > 0) if (await sellAtMarket(me, good, 60)) return;
+  for (const good of ['ice', 'ferrite']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (full) { await me.wait(1); return; }
   const out = ranOut.get(me.id)?.[ore];
   if (out === undefined || me.time - out > 2880) {
@@ -117,22 +124,20 @@ async function miner(me) {
 }
 
 async function refiner(me) {
-  for (const good of ['fuel', 'metal']) if (me.has(good) > 0) if (await sellAtMarket(me, good, 40)) return;
-  const fuelValue = priceOf(me, 'fuel'), metalValue = priceOf(me, 'metal');
+  for (const good of ['fuel', 'metal']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (me.has('water') >= 10) { await me.make('fuel', Math.floor(me.has('water') / 10)); return; }
   if (me.has('ice') >= 10 && me.has('fuel') < 60) { await me.make('water', Math.floor(Math.min(me.has('ice'), 60) / 10)); return; }
   if (me.has('ferrite') >= 20) { await me.make('metal', Math.min(4, Math.floor(me.has('ferrite') / 20))); return; }
-  if (me.has('fuel') < 40 && await buyUpTo(me, 'ice', 30, fuelValue * 0.8)) return;
-  if (me.has('metal') < 60 && await buyUpTo(me, 'ferrite', 80, metalValue / 2 * 0.8)) return;
+  if (me.has('fuel') < 40 && await buyUpTo(me, 'ice', 30, PRICE.ice)) return;
+  if (me.has('metal') < 60 && await buyUpTo(me, 'ferrite', 80, PRICE.ferrite)) return;
   await me.wait(1);
 }
 
 async function manufacturer(me) {
-  for (const good of ['plate', 'circuit']) if (me.has(good) > 0) if (await sellAtMarket(me, good, 20)) return;
+  for (const good of ['plate', 'circuit']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (me.has('circuit') < 10 && me.has('metal') >= 3) { await me.make('circuit', Math.min(5, Math.floor(me.has('metal') / 3))); return; }
   if (me.has('plate') < 30 && me.has('metal') >= 2) { await me.make('plate', Math.min(15, Math.floor(me.has('metal') / 2))); return; }
-  const value = Math.min(priceOf(me, 'plate') / 2, priceOf(me, 'circuit') / 3) * 0.8;
-  if (await buyUpTo(me, 'metal', 40, value)) return;
+  if (await buyUpTo(me, 'metal', 40, PRICE.metal)) return;
   await me.wait(1);
 }
 
@@ -149,6 +154,14 @@ function lacking(me) {
 const plans = new Map();           // assembler id -> the kind of drone it is building
 
 async function assembler(me) {
+  // Repair kits first: every drone needs them, and they are what it earns from
+  if (me.has('repair kit') > 0 && await sellAtMarket(me, 'repair kit')) return;
+  if (me.has('repair kit') < 4 && me.has('plate') >= 2 && me.has('circuit') >= 1) { await me.make('repair kit', Math.min(4, Math.floor(me.has('plate') / 2), me.has('circuit'))); return; }
+  if (me.has('repair kit') < 4) {
+    if (me.has('circuit') < 1 && await buyUpTo(me, 'circuit', 4, PRICE.circuit)) return;
+    if (me.has('plate') < 2 && await buyUpTo(me, 'plate', 8, PRICE.plate)) return;
+  }
+  if (me.credits < RESERVE) { await me.wait(2); return; }
   let plan = plans.get(me.id);
   if (!plan) plans.set(me.id, plan = lacking(me));
   const parts = ['hull', ...MODULES[plan]];
@@ -157,7 +170,7 @@ async function assembler(me) {
   const missing = Object.keys(have).filter(p => me.has(p) < have[p]);
   if (!missing.length) {
     if (me.has('fuel') < NEW_DRONE.fuel) {
-      if (!await buyUpTo(me, 'fuel', NEW_DRONE.fuel - me.has('fuel'), 20)) await me.wait(1);
+      if (!await buyUpTo(me, 'fuel', NEW_DRONE.fuel - me.has('fuel'), PRICE.fuel)) await me.wait(1);
       return;
     }
     const r = await me.build(plan, MODULES[plan], Math.min(NEW_DRONE.credits, me.credits), NEW_DRONE.fuel);
@@ -169,15 +182,15 @@ async function assembler(me) {
   const [plates, circuits] = PARTS[next];
   if (me.has('plate') >= plates && me.has('circuit') >= circuits) { await me.make(next); return; }
   // Buy parts at up to what a drone's worth of them has been costing
-  if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), 40)) return;
-  if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), 30)) return;
+  if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), PRICE.circuit)) return;
+  if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), PRICE.plate)) return;
   await me.wait(1);
 }
 
 async function explorer(me) {
   for (const s of me.madeSurveys) {
     if (me.place !== HOME) break;
-    if (!me.orders.some(o => o.good === 'survey' && o.place === s.place)) { await me.offerSurvey(s.place, START_PRICE.survey); return; }
+    if (!me.orders.some(o => o.good === 'survey' && o.place === s.place)) { await me.offerSurvey(s.place, PRICE.survey); return; }
   }
   const next = world.bodies.filter(b => !me.knows(b.id) && b.kind !== 'gas giant')
     .sort((a, b) => world.distance(me.place, a.id) - world.distance(me.place, b.id))[0];

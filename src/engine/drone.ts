@@ -5,7 +5,7 @@ import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts'
 export interface InstalledModule {
   type: ModuleType;
   mk: number;
-  /** 1 when new; wear will lower it (later) */
+  /** 1 when new; each hour of use takes some off (RULES.moduleLifeHours), and at 0 it stops working */
   condition: number;
 }
 
@@ -33,6 +33,8 @@ export class Drone {
   cents: number;
   /** Hold space set aside for what an action under way will produce */
   reserved = 0;
+  /** The game minute its modules were last aged to */
+  agedAt = 0;
   /** Surveys it knows, by place: made or bought */
   knowledge = new Map<number, Survey>();
 

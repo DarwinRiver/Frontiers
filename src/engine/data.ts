@@ -8,6 +8,7 @@ export type Good =
   | Ore
   | 'metal' | 'water' | 'fuel'
   | 'plate' | 'circuit'
+  | 'repair kit'
   | 'hull'
   | ModuleType;
 
@@ -31,6 +32,7 @@ export const GOODS: Readonly<Record<Good, GoodInfo>> = {
   fuel: { tier: 1, bulk: 1, kind: 'refined' },
   plate: { tier: 1, bulk: 1, kind: 'part' },
   circuit: { tier: 1, bulk: 1, kind: 'part' },
+  'repair kit': { tier: 1, bulk: 1, kind: 'part' },
   hull: module(30),
   engine: module(), scanner: module(), 'mining bot': module(), refinery: module(),
   fabricator: module(), assembler: module(), 'cargo pod': module(),
@@ -68,6 +70,8 @@ export const RECIPES: Readonly<Record<string, Recipe>> = Object.fromEntries([
   recipe('fabricator', 'assembler', { plate: 3, circuit: 3 }, { fabricator: 1 }, 4),
   recipe('assembler', 'assembler', { plate: 5, circuit: 4 }, { assembler: 1 }, 6),
   recipe('cargo pod', 'assembler', { plate: 4 }, { 'cargo pod': 1 }, 2),
+  // Upkeep: a kit repairs one module (see RULES.moduleLifeHours)
+  recipe('repair kit', 'assembler', { plate: 2, circuit: 1 }, { 'repair kit': 1 }, 1),
 ].map(r => [r.name, r]));
 
 /** Hulls, tanks, speeds and rates (Mk I) */
@@ -93,6 +97,20 @@ export const RULES = {
   /** What a failed action costs, so a drone can't fail for free in a loop */
   failMinutes: 1,
   identityLength: 64,
+  /**
+   * Wear: hours of work a module lasts from new (an engine: hours of
+   * travel). Each hour of use takes 1/moduleLifeHours off its condition; at
+   * 0 it stops working until repaired. Cargo pods don't wear.
+   */
+  moduleLifeHours: 400,
+  /**
+   * Aging: days a module lasts doing nothing. Every module but a cargo pod
+   * also loses 1/moduleLifeDays a day, working or not, so every drone needs
+   * repairs sooner or later, and the credits it holds come back into use.
+   */
+  moduleLifeDays: 60,
+  /** Repairing a module with a repair kit, which restores it to new */
+  repairMinutes: 30,
 } as const;
 
 /** Hold space a drone has, from its cargo pods */

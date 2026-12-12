@@ -155,6 +155,8 @@ class Me {
   mine(ore: string) { return this._act({ type: 'mine', ore } as Action); }
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
   build(identity: string, modules: string[], credits = 0, fuel = 0) { return this._act({ type: 'build', identity, modules, credits, fuel } as Action); }
+  /** Repairs its most worn module (of a type, if given) with a repair kit from its hold */
+  repair(module?: string) { return this._act(opt({ type: 'repair', module } as { type: 'repair'; module?: string })); }
   wait(hours = 1) { return this._act({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)) }); }
   offer(good: string, price: number, keep = 0) { return this._act({ type: 'offer', good, price, keep } as Action); }
   bid(good: string, price: number, want: number) { return this._act({ type: 'bid', good, price, want } as Action); }

@@ -71,8 +71,8 @@ Goods come in tiers. The first playable version (MVP) has tiers 1 and 2 and the 
 
 | Tier | Ores | Refined | Parts | Equipment it unlocks |
 |---|---|---|---|---|
-| 1 | **Ferrite**, **Ice** | **Metal**, **Water**, **Fuel** | **Plate**, **Circuit** | **Hull**, Mk I modules: **engine**, **scanner**, **mining bot**, **refinery**, **fabricator**, **assembler**, **cargo pod** |
-| 2 | **Silicate**, **Carbonite** | **Silicon**, **Polymer** | **Chip**, **Tank**, **Bearing** | **Station frame**, **repair kit**, Mk II modules |
+| 1 | **Ferrite**, **Ice** | **Metal**, **Water**, **Fuel** | **Plate**, **Circuit**, **repair kit** | **Hull**, Mk I modules: **engine**, **scanner**, **mining bot**, **refinery**, **fabricator**, **assembler**, **cargo pod** |
+| 2 | **Silicate**, **Carbonite** | **Silicon**, **Polymer** | **Chip**, **Tank**, **Bearing** | **Station frame**, Mk II modules |
 | 3 | Rare ores (found in few places) | Alloys, ceramics | Processors, drives | Mk III modules, a bigger hull |
 
 - **Better modules, same jobs.** A Mk II mining bot mines more a run than a Mk I; a Mk II engine burns less fuel; a Mk II cargo pod holds more; a Mk II scanner surveys faster and farther. Making a Mk II module needs tier-2 parts, so the colony must find tier-2 ores, refine them and make the parts first.
@@ -100,7 +100,7 @@ Recipes and quantities live in one data file.
   Four slots, with an engine in one, means no drone can do everything. **Specialization and trade come from the slots.**
 - **Refitting.** A drone at an assembler can have modules taken out and others put in (`me.install`, `me.remove`; the assembler's owner may charge for it). A miner can become a hauler, or move up to Mk II modules.
 - **Identity and function.** Each drone is launched with an **identity**: a short text its builder chooses (up to 64 characters), fixed for life, beside the number the engine gives it (`me.id`). The game gives an identity no meaning. A program can use it to encode a drone's first function (`'miner'`), a plan (`'miner:ice:comet-3'`) or anything else, but what the drone actually does is whatever the program decides, and can change at any time. Whether a drone can *do* a job depends on its modules.
-- **Wear.** Each use takes a little off a module's condition. At zero it breaks. A repair kit restores it.
+- **Wear and age.** A module's condition starts at 1. Each hour of work takes 1/400 off (an engine: each hour of travel), and every module also ages by 1/60 a day, working or not. At 0 it stops working until repaired. Cargo pods don't wear. `me.repair(module)` uses a **repair kit** to restore the most worn module (of that type) to new, in 30 minutes. Assemblers make kits from 2 plates and a circuit and sell them like any good; that is how they charge for repairs, and with anonymous best-price trading. Wear and age make every drone a lasting customer of the assemblers, so money that flows down the supply chain to the miners comes back up (#6).
 - **Fuel.** Travel burns fuel by distance. A drone with an empty tank is stranded until another drone brings fuel and sells it some.
 - **Credits, goods and surveys** are the drone's own. A new drone gets its starting credits from whoever builds it (the one exception to "no gifts": a builder funds what it builds).
 
@@ -162,7 +162,7 @@ The six starting drones are launched with the identities `'explorer'`, `'miner'`
 
 Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 
-- **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.build(identity, modules, credits, fuel)`, `me.wait(hours)`; later `me.install(module)`, `me.remove(module)`, `me.repair(module)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
+- **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.build(identity, modules, credits, fuel)`, `me.repair(module)`, `me.wait(hours)`; later `me.install(module)` and `me.remove(module)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
 - **Trading** is also awaited: `me.offer(good, price, keep)` and `me.bid(good, price, want)` post standing orders; `me.buy(good, n, max)` and `me.sell(good, n, min)` trade at the best prices where it is; `me.cancel(order)`; and contracts with `me.contract(good, units, price, days, deposit)`, `me.take(good, min)`, `me.deliver(contract, n)` and `me.cancelContract(contract)`. Surveys are offered with `me.offerSurvey(place, price)` and bought with `me.buySurvey(place, max)`.
 - **Looking around doesn't take time.** About itself: `me.id`, `me.identity`, `me.place`, `me.time` (game minutes) and `me.day`, `me.fuel`, `me.credits`, `me.hold`, `me.holdFree`, `me.cargo` and `me.has(good)`, `me.modules`, `me.record` (contracts kept and broken), `me.orders` and `me.contracts` (its own), `me.knows(place)` (its survey, or null), `me.surveys` and `me.madeSurveys` (the ones it may sell). Where it is: `me.market(good)` (others' orders, best first, not whose), `me.bestOffer(good)`, `me.bestBid(good)`, `me.contractsHere(good)`. The system: `world.bodies`, `world.arrival`, `world.distance(a, b)`, `world.goods`, `world.recipes`, `world.rules`, `world.days`. All are read from the data each round brings, with no call to the engine. `me.log(...)` (and `console.log`) writes to the drone's log.
 - **Drones share the program's variables.** They run in one worker, so a global list of jobs is shared by all of them. That's allowed, and part of what is taught: shared state and its pitfalls. But it can't move what the engine keeps per drone: **credits, goods and surveys move only by trade.**
@@ -251,17 +251,18 @@ Ex Machinis's lessons ([economy playbook](https://github.com/Ludocia/ExMachinis/
 ## The first playable version (MVP)
 
 - The system generator with the tier-1 and tier-2 ores and 4–6 bodies.
-- Tier-1 goods and Mk I modules, the six starting drones, identities, build and refit.
+- Tier-1 goods and Mk I modules, the six starting drones, identities, build and refit, wear and repair.
 - Surveys: scanners, per-drone knowledge, and selling surveys (by their maker only).
 - Order books and trading.
 - The fleet worker with the program interface and its error messages.
 - Charts, an event feed, the milestones and records, and a run length chosen at the start.
 - A starter card and two lessons.
 
-Then: tier 2 and 3 goods and modules, stations, wear and repair, market reports, shocks, more scenarios, cards, lessons and a class leaderboard.
+Then: tier 2 and 3 goods and modules, stations, market reports, shocks, more scenarios, cards, lessons and a class leaderboard.
 
 ## Open questions
 
 1. **Refit fees.** Must refits go through an assembler drone (a service it can charge for), or can a drone with an assembler refit itself?
 2. **Milestone points.** How fast should a milestone's points fall: straight down over the run, or halving every tenth?
 3. **Run lengths.** Should leaderboards use a few fixed lengths (30, 90, 365 game days), so runs can be compared?
+4. **Who may launch a drone.** Today only a drone with an assembler can build. The balance check (#6) found that savings pile up with the miners and refiners while the assembler, the only drone that can invest, is the poorest. Should any drone be able to launch a drone from a hull and modules it has bought (an assembler still makes them)?

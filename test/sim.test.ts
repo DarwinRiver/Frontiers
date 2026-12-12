@@ -191,3 +191,61 @@ test('rounds wake together the drones whose actions end within the window', () =
   assert.equal(wakes.length, 4);
   assert.equal(sim.time, 78);
 });
+
+/** Wakes the fleet, sends every drone but `d` away for good, and returns `do`: `d` acts and its result comes back */
+function solo(sim: Sim, d: Drone) {
+  for (const w of sim.nextRound()) if (w.drone !== d) sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
+  return (a: Action) => {
+    sim.act(d.id, a);
+    for (;;) for (const w of sim.nextRound()) if (w.drone === d) return w.result;
+  };
+}
+
+test('modules wear with use, stop at 0, and a repair kit restores them', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
+  const miner = byIdentity(sim, 'miner');
+  const act = solo(sim, miner);
+  const bots = () => miner.modules.filter(m => m.type === 'mining bot').map(m => m.condition);
+  assert.ok(act({ type: 'mine', ore: 'ferrite' }).ok);
+  const aged = miner.agedAt / 1440 / 60;          // 60 days' life doing nothing
+  for (const c of bots()) assert.ok(Math.abs(c - (1 - 1 / 400 - aged)) < 1e-5, `an hour of mining: 1/400 off each bot, and its age (${c})`);
+  assert.equal(miner.modules.find(m => m.type === 'cargo pod')!.condition, 1, 'pods don\'t wear');
+  assert.ok(Math.abs(miner.modules.find(m => m.type === 'engine')!.condition - (1 - aged)) < 1e-5, 'an idle engine only ages');
+  // Worn out: the run under way finishes, then the bots stop working
+  for (const m of miner.modules) if (m.type === 'mining bot') m.condition = 0.001;
+  assert.ok(act({ type: 'mine', ore: 'ferrite' }).ok);
+  assert.deepEqual(bots(), [0, 0]);
+  assert.ok(sim.events.some(e => e.kind === 'broke' && e.drone === miner.id));
+  assert.deepEqual(act({ type: 'mine', ore: 'ferrite' }), { ok: false, why: 'it has no mining bot' });
+  // Repairing needs a kit; each kit restores the most worn module to new
+  assert.deepEqual(act({ type: 'repair' }), { ok: false, why: 'it has no repair kit in its hold' });
+  miner.add('repair kit', 1);
+  assert.deepEqual(act({ type: 'repair', module: 'mining bot' }), { ok: true, module: 'mining bot', condition: 1, was: 0 });
+  assert.deepEqual(bots().sort(), [0, 1]);
+  assert.equal(miner.has('repair kit'), 0);
+  assert.ok(act({ type: 'mine', ore: 'ferrite' }).ok, 'mining again with one bot');
+  assert.deepEqual(act({ type: 'repair', module: 'scanner' }), { ok: false, why: 'it has no worn scanner' });
+});
+
+test('an assembler makes repair kits from plates and circuits, and wears as it works', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
+  const a = byIdentity(sim, 'assembler');
+  const act = solo(sim, a);
+  a.add('plate', 4); a.add('circuit', 2);
+  assert.ok(act({ type: 'make', recipe: 'repair kit', batches: 2 }).ok);
+  assert.equal(a.has('repair kit'), 2);
+  assert.ok(Math.abs(a.modules.find(m => m.type === 'assembler')!.condition - (1 - 2 / 400 - a.agedAt / 1440 / 60)) < 1e-5);
+});
+
+test('modules age even when idle, and wear out in 60 days', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
+  const t = byIdentity(sim, 'transporter');
+  const act = solo(sim, t);
+  act({ type: 'wait', minutes: 30 * 1440 });
+  const engine = t.modules.find(m => m.type === 'engine')!;
+  assert.ok(Math.abs(engine.condition - (1 - t.agedAt / 1440 / 60)) < 1e-5);
+  assert.ok(t.modules.filter(m => m.type === 'cargo pod').every(m => m.condition === 1), 'cargo pods don\'t age');
+  act({ type: 'wait', minutes: 31 * 1440 });
+  assert.equal(engine.condition, 0);
+  assert.ok(sim.events.some(e => e.kind === 'broke' && /with age/.test(e.text)));
+});
