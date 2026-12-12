@@ -33,6 +33,8 @@ export interface DroneState {
   hold: number;
   holdFree: number;
   cargo: Record<string, number>;
+  /** The hull's condition: 1 new, 0 worn out (everything it does is scaled by it) */
+  hull: number;
   /** Left out when unchanged since it last woke */
   modules?: InstalledModule[];
   record?: { kept: number; broken: number };

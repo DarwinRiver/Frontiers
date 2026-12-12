@@ -5,7 +5,7 @@ import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts'
 export interface InstalledModule {
   type: ModuleType;
   mk: number;
-  /** 1 when new; each hour of use takes some off (RULES.moduleLifeHours), and at 0 it stops working */
+  /** 1 when new: how well it works. Wear and age take it down to 0 (RULES.moduleLifeHours, moduleLifeDays) */
   condition: number;
 }
 
@@ -33,7 +33,9 @@ export class Drone {
   cents: number;
   /** Hold space set aside for what an action under way will produce */
   reserved = 0;
-  /** The game minute its modules were last aged to */
+  /** The hull's condition: 1 when new, down to 0 with age (RULES.hullLifeDays); everything it does is scaled by it */
+  hull = 1;
+  /** The game minute its hull and modules were last aged to */
   agedAt = 0;
   /** Surveys it knows, by place: made or bought */
   knowledge = new Map<number, Survey>();
@@ -47,7 +49,20 @@ export class Drone {
     this.cents = cents;
   }
 
-  count(type: ModuleType): number { return this.modules.filter(m => m.type === type && m.condition > 0).length; }
+  /** How many modules of a type it has fitted, worn or not */
+  count(type: ModuleType): number { return this.modules.filter(m => m.type === type).length; }
+  /** What its modules of a type can do together, in new modules' worth, scaled by its hull */
+  power(type: ModuleType): number {
+    let sum = 0;
+    for (const m of this.modules) if (m.type === type) sum += m.condition;
+    return sum * this.hull;
+  }
+  /** Its best module of a type, scaled by its hull (an engine: how fast it travels) */
+  best(type: ModuleType): number {
+    let top = 0;
+    for (const m of this.modules) if (m.type === type) top = Math.max(top, m.condition);
+    return top * this.hull;
+  }
   has(good: Good): number { return this.cargo.get(good) ?? 0; }
   get hold(): number { return holdFor(this.modules.map(m => m.type)); }
   get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }

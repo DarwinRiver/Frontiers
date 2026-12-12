@@ -107,6 +107,7 @@ class Me {
   hold = 0;
   holdFree = 0;
   cargo: Record<string, number> = {};
+  hull = 1;
   modules: NonNullable<WakeView['state']['modules']> = [];
   record = { kept: 0, broken: 0 };
   /** Its own orders and open contracts */
@@ -155,8 +156,10 @@ class Me {
   mine(ore: string) { return this._act({ type: 'mine', ore } as Action); }
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
   build(identity: string, modules: string[], credits = 0, fuel = 0) { return this._act({ type: 'build', identity, modules, credits, fuel } as Action); }
-  /** Repairs its most worn module (of a type, if given) with a repair kit from its hold */
-  repair(module?: string) { return this._act(opt({ type: 'repair', module } as { type: 'repair'; module?: string })); }
+  /** Fits a module from its hold: into a free slot, or in place of its most worn one of that type (scrapped) */
+  install(module: string) { return this._act({ type: 'install', module } as Action); }
+  /** Takes out (and scraps) its most worn module of a type */
+  remove(module: string) { return this._act({ type: 'remove', module } as Action); }
   wait(hours = 1) { return this._act({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)) }); }
   offer(good: string, price: number, keep = 0) { return this._act({ type: 'offer', good, price, keep } as Action); }
   bid(good: string, price: number, want: number) { return this._act({ type: 'bid', good, price, want } as Action); }

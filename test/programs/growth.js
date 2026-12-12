@@ -3,8 +3,9 @@
 // buys what it needs whenever it can pay. The assembler
 // builds whichever kind of drone the market lacks most. Miners whose home
 // deposit runs low fly to richer ones they have surveys of and bring the ore
-// home to sell. Modules wear: every drone buys repair kits, which the
-// assemblers make and sell, and that is what pays for new drones.
+// home to sell. Modules wear and hulls age: every drone buys new modules
+// from the assemblers to replace worn ones, and that is what pays for the
+// new drones that replace old ones.
 
 const HOME = world.arrival;
 const MODULES = {
@@ -16,10 +17,14 @@ const MODULES = {
 };
 // What each kind of new drone takes, in plates and circuits
 const PARTS = { hull: [10, 2], engine: [4, 2], scanner: [1, 3], 'mining bot': [4, 1], refinery: [4, 2], fabricator: [3, 3], assembler: [5, 4], 'cargo pod': [4, 0] };
-// Cost plus a margin: 20 ferrite make 10 metal, 2 metal a plate, 3 a circuit, 2 plates and a circuit a kit
-const PRICE = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, circuit: 10, 'repair kit': 40, survey: 30 };
+// Cost plus a margin: 20 ferrite make 10 metal, 2 metal a plate, 3 a circuit
+const PRICE = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, circuit: 10, survey: 30,
+  // Equipment: its plates and circuits plus a margin
+  hull: 110, engine: 60, scanner: 45, 'mining bot': 50, refinery: 60, fabricator: 65, assembler: 90, 'cargo pod': 35 };
+/** A module is replaced when it works at less than this */
+const WORN = 0.4;
 const NEW_DRONE = { credits: 100, fuel: 20 };
-/** An assembler builds only from credits above this: the rest buys parts for repair kits */
+/** An assembler builds only from credits above this: the rest buys parts for replacement modules */
 const RESERVE = 300;
 
 // The program's own records (shared by all its drones)
@@ -60,9 +65,9 @@ async function buyUpTo(me, good, n, max) {
 
 async function refuelFor(me, trip) {
   const engine = me.modules.find(m => m.type === 'engine');
-  if (engine && engine.condition < 0.3) {
-    if (me.has('repair kit') > 0) { await me.repair('engine'); return false; }
-    await buyUpTo(me, 'repair kit', 1, PRICE['repair kit']);
+  if (engine && engine.condition < WORN) {
+    if (me.has('engine') > 0) await me.install('engine');
+    else await buyUpTo(me, 'engine', 1, PRICE.engine);
     return false;
   }
   const need = Math.ceil(world.distance(me.place, trip) * world.rules.fuelPerAu) * 2 + 4;
@@ -75,16 +80,15 @@ async function refuelFor(me, trip) {
 
 // ---- Upkeep -----------------------------------------------------------------
 
-/** Repairs a module it works with that is badly worn, buying a kit at home if need be (engines only for drones that travel) */
+/** Replaces a module it works with that is badly worn, buying a new one at home (engines only for drones that travel) */
 async function upkeep(me) {
   const travels = me.identity === 'explorer' || me.place !== HOME;
-  const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < 0.2)
+  const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < WORN)
     .sort((a, b) => a.condition - b.condition)[0];
   if (!worn) return false;
-  if (me.has('repair kit') > 0) { await me.repair(worn.type); return true; }
+  if (me.has(worn.type) > 0) { await me.install(worn.type); return true; }
   if (me.place !== HOME) return false;
-  // A broken module earns nothing: pay up to half its credits for a kit
-  return buyUpTo(me, 'repair kit', 1, PRICE['repair kit']);
+  return buyUpTo(me, worn.type, 1, PRICE[worn.type]);
 }
 
 // ---- Jobs -------------------------------------------------------------------
@@ -153,13 +157,21 @@ function lacking(me) {
 
 const plans = new Map();           // assembler id -> the kind of drone it is building
 
+/** Module types the colony's drones work with, to keep one of each for sale */
+const IN_USE = ['mining bot', 'refinery', 'fabricator', 'engine', 'scanner', 'assembler'];
+
 async function assembler(me) {
-  // Repair kits first: every drone needs them, and they are what it earns from
-  if (me.has('repair kit') > 0 && await sellAtMarket(me, 'repair kit')) return;
-  if (me.has('repair kit') < 4 && me.has('plate') >= 2 && me.has('circuit') >= 1) { await me.make('repair kit', Math.min(4, Math.floor(me.has('plate') / 2), me.has('circuit'))); return; }
-  if (me.has('repair kit') < 4) {
-    if (me.has('circuit') < 1 && await buyUpTo(me, 'circuit', 4, PRICE.circuit)) return;
-    if (me.has('plate') < 2 && await buyUpTo(me, 'plate', 8, PRICE.plate)) return;
+  // A spare assembler module first, kept for itself: once its own wears
+  // out, only another assembler could make one
+  const spare = me.has('assembler') > 0 ? 1 : 0;
+  // Replacement modules next: every drone needs them, and they are what it earns from
+  for (const m of IN_USE) if (me.has(m) > (m === 'assembler' ? 1 : 0)) if (await sellAtMarket(me, m)) return;
+  const short = !spare ? 'assembler' : IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1) && (m !== 'assembler' || census.assembler > 1));
+  if (short) {
+    const [plates, circuits] = PARTS[short];
+    if (me.has('plate') >= plates && me.has('circuit') >= circuits) { await me.make(short); return; }
+    if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), PRICE.circuit)) return;
+    if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), PRICE.plate)) return;
   }
   if (me.credits < RESERVE) { await me.wait(2); return; }
   let plan = plans.get(me.id);
@@ -201,6 +213,14 @@ async function explorer(me) {
     await me.travel(HOME);
     return;
   }
-  if (me.place === HOME && !await refuelFor(me, next.id)) { await me.wait(6); return; }
+  if (me.place === HOME) {
+    const engine = me.modules.find(m => m.type === 'engine');
+    if (engine.condition < 0.7) {
+      if (me.has('engine') > 0) await me.install('engine');
+      else if (!await buyUpTo(me, 'engine', 1, PRICE.engine)) await me.wait(6);
+      return;
+    }
+    if (!await refuelFor(me, next.id)) { await me.wait(6); return; }
+  }
   if ((await me.travel(next.id)).ok) await me.survey();
 }

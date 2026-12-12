@@ -94,7 +94,7 @@ export function roundMessage(sim: Sim, wakes: Wake[], sent: Sent): Round {
 function state(sim: Sim, d: Drone): WakeView['state'] {
   return {
     id: d.id, identity: d.identity, place: d.place!, time: sim.time, fuel: d.fuel, credits: credits(d.cents),
-    hold: d.hold, holdFree: d.holdFree, cargo: Object.fromEntries(d.cargo),
+    hold: d.hold, holdFree: d.holdFree, cargo: Object.fromEntries(d.cargo), hull: d.hull,
   };
 }
 

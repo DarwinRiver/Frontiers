@@ -11,8 +11,8 @@ import type { World } from '../engine/world.ts';
  */
 export const NOT_YET_USED: readonly Good[] = ['silicate', 'carbonite'];
 
-/** What a good is finally for: burned as fuel, used up in repairs, or built into a drone */
-const ENDS: readonly Good[] = ['fuel', 'repair kit', 'hull', ...MODULE_TYPES];
+/** What a good is finally for: burned as fuel, or built or fitted into a drone */
+const ENDS: readonly Good[] = ['fuel', 'hull', ...MODULE_TYPES];
 
 const recipesUsing = (g: Good): Recipe[] => Object.values(RECIPES).filter(r => (r.inputs[g] ?? 0) > 0);
 const recipeFor = (g: Good): Recipe | undefined => Object.values(RECIPES).find(r => (r.outputs[g] ?? 0) > 0);

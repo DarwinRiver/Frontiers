@@ -20,7 +20,8 @@ export type Action =
   | { type: 'make'; recipe: string; batches?: number }
   | { type: 'build'; identity: string; modules: ModuleType[]; credits?: number; fuel?: number }
   | { type: 'wait'; minutes: number }
-  | { type: 'repair'; module?: ModuleType }
+  | { type: 'install'; module: ModuleType }
+  | { type: 'remove'; module: ModuleType }
   // Trading (market.ts)
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
@@ -162,7 +163,8 @@ export class Sim {
       case 'mine': return this.mine(d, a.ore);
       case 'make': return this.make(d, a.recipe, a.batches ?? 1);
       case 'build': return this.build(d, a);
-      case 'repair': return this.repair(d, a.module);
+      case 'install': return this.install(d, a.module);
+      case 'remove': return this.remove(d, a.module);
       case 'wait': {
         if (!(a.minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
         return { minutes: Math.round(a.minutes), pending: { result: { ok: true } } };
@@ -183,6 +185,8 @@ export class Sim {
 
   private travel(d: Drone, to: number): Started {
     if (d.count('engine') === 0) return { why: 'it has no engine' };
+    const speed = d.best('engine');
+    if (speed <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its engine is worn out' };
     if (!Number.isInteger(to) || !this.world.bodies[to]) return { why: `there is no place ${to}` };
     if (to === d.place) return { why: 'it is already there' };
     const au = distance(this.world, d.place!, to);
@@ -191,7 +195,8 @@ export class Sim {
     d.fuel -= fuel;
     d.destination = to;
     this.leave(d);
-    const minutes = Math.max(RULES.minTripMinutes, Math.round(au / RULES.auPerDay * MINUTES_A_DAY));
+    // A worn engine (or hull) is slower; fuel is the same
+    const minutes = Math.round(Math.max(RULES.minTripMinutes, au / RULES.auPerDay * MINUTES_A_DAY) / speed);
     return { minutes, wears: 'engine', pending: { result: { ok: true }, finish: (): Result => {
       this.arrive(d, to); d.destination = null;
       return { ok: true, place: to, fuelUsed: fuel };
@@ -209,8 +214,9 @@ export class Sim {
   }
 
   private survey(d: Drone): Started {
-    const scanners = d.count('scanner');
-    if (scanners === 0) return { why: 'it has no scanner' };
+    if (d.count('scanner') === 0) return { why: 'it has no scanner' };
+    const scanners = d.power('scanner');
+    if (scanners <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its scanners are worn out' };
     const place = d.place!;
     return { minutes: Math.round(RULES.surveyMinutes / scanners), wears: 'scanner', pending: { result: { ok: true }, finish: (): Result => {
       const s = this.surveyOf(place, d.id);
@@ -222,8 +228,9 @@ export class Sim {
   }
 
   private mine(d: Drone, ore: Ore): Started {
-    const bots = d.count('mining bot');
-    if (bots === 0) return { why: 'it has no mining bot' };
+    if (d.count('mining bot') === 0) return { why: 'it has no mining bot' };
+    const bots = d.power('mining bot');
+    if (bots <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its mining bots are worn out' };
     if (!(ORES as readonly string[]).includes(ore)) return { why: `${JSON.stringify(ore)} isn't an ore (${ORES.join(', ')})` };
     const place = d.place!;
     const known = d.knowledge.get(place);
@@ -233,7 +240,7 @@ export class Sim {
     return { minutes: RULES.mineMinutes, wears: 'mining bot', pending: { result: { ok: true }, finish: (): Result => {
       const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore)!;
       settle(deposit, this.time);
-      const amount = Math.min(deposit.abundance * bots, Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
+      const amount = Math.min(Math.round(deposit.abundance * bots), Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
       if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : 'its hold is full');
       deposit.reserve -= amount;
       d.add(ore, amount);
@@ -246,8 +253,9 @@ export class Sim {
     const r = Object.hasOwn(RECIPES, name) ? RECIPES[name] : undefined;
     if (!r) return { why: `there is no recipe called ${JSON.stringify(name)}` };
     if (!Number.isInteger(batches) || batches < 1) return { why: 'batches must be a whole number, at least 1' };
-    const modules = d.count(r.module);
-    if (modules === 0) return { why: `making ${name} needs a ${r.module}` };
+    if (d.count(r.module) === 0) return { why: `making ${name} needs a ${r.module}` };
+    const modules = d.power(r.module);
+    if (modules <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : `its ${r.module} is worn out` };
     let room = 0;
     for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) {
       if (d.has(g) < n * batches) return { why: `not enough ${g}: needs ${n * batches}, has ${d.has(g)}` };
@@ -274,6 +282,8 @@ export class Sim {
 
   private build(d: Drone, a: Extract<Action, { type: 'build' }>): Started {
     if (d.count('assembler') === 0) return { why: 'building a drone needs an assembler' };
+    const assembly = d.power('assembler');
+    if (assembly <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its assembler is worn out' };
     if (typeof a.identity !== 'string' || a.identity.length > RULES.identityLength)
       return { why: `the identity must be text of at most ${RULES.identityLength} characters` };
     if (!Array.isArray(a.modules) || a.modules.length > RULES.slots)
@@ -296,7 +306,7 @@ export class Sim {
     d.cents -= cents;
     const place = d.place!;
     const modules = [...a.modules];
-    return { minutes: RULES.buildMinutes, wears: 'assembler', pending: { result: { ok: true }, finish: (): Result => {
+    return { minutes: Math.round(RULES.buildMinutes / Math.min(1, assembly)), wears: 'assembler', pending: { result: { ok: true }, finish: (): Result => {
       const child = this.addDrone(a.identity, place, modules, fuel, cents);
       // A new drone knows what its builder knew of where it's built, but not
       // as its maker: it can't sell that survey
@@ -309,32 +319,48 @@ export class Sim {
   }
 
   /**
-   * Repairs a module with a repair kit from the hold: the most worn module of
-   * the type asked (or of any type), restored to new
+   * Fits a module from the hold: into a free slot, or in place of the most
+   * worn module of the same type, which is scrapped
    */
-  private repair(d: Drone, type?: ModuleType): Started {
-    if (type !== undefined && !isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
-    const worn = d.modules.filter(m => (type === undefined || m.type === type) && m.condition < 1)
-      .sort((a, b) => a.condition - b.condition)[0];
-    if (!worn) return { why: type === undefined ? 'none of its modules is worn' : `it has no worn ${type}` };
-    if (d.has('repair kit') < 1) return { why: 'it has no repair kit in its hold' };
-    d.take('repair kit', 1);
-    return { minutes: RULES.repairMinutes, pending: { result: { ok: true }, finish: (): Result => {
-      const before = worn.condition;
-      worn.condition = 1;
-      return { ok: true, module: worn.type, condition: 1, was: before };
+  private install(d: Drone, type: ModuleType): Started {
+    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
+    if (d.has(type) < 1) return { why: `it has no ${type} in its hold` };
+    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+    if (d.modules.length >= RULES.slots && !worn) return { why: `its ${RULES.slots} slots are full: remove a module first` };
+    d.take(type, 1);
+    return { minutes: RULES.installMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const fresh = { type, mk: 1, condition: 1 };
+      if (d.modules.length < RULES.slots) { d.modules.push(fresh); return { ok: true, module: type, replaced: null }; }
+      const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+      d.modules[d.modules.indexOf(old)] = fresh;
+      return { ok: true, module: type, replaced: old.condition };
     } } };
   }
 
-  /** Modules age with time, working or not (cargo pods don't): brought up to now when a drone wakes */
+  /** Takes out (and scraps) the most worn module of a type */
+  private remove(d: Drone, type: ModuleType): Started {
+    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
+    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+    if (!worn) return { why: `it has no ${type}` };
+    if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - RULES.podHold) return { why: 'its hold is too full to lose a cargo pod' };
+    d.modules.splice(d.modules.indexOf(worn), 1);
+    return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: type, condition: worn.condition } } };
+  }
+
+  /** Hulls and modules age with time, working or not (cargo pods don't): brought up to now when a drone wakes */
   private age(d: Drone): void {
-    const loss = (this.time - d.agedAt) / MINUTES_A_DAY / RULES.moduleLifeDays;
+    const days = (this.time - d.agedAt) / MINUTES_A_DAY;
     d.agedAt = this.time;
-    if (loss <= 0) return;
+    if (days <= 0) return;
+    if (d.hull > 0) {
+      d.hull = Math.max(0, Math.round((d.hull - days / RULES.hullLifeDays) * 1e6) / 1e6);
+      if (d.hull === 0) this.event(d, 'broke', `drone ${d.id}'s hull is worn out: it can still trade, but no longer work or travel`);
+    }
+    const loss = days / RULES.moduleLifeDays;
     for (const m of d.modules) {
       if (m.type === 'cargo pod' || m.condition <= 0) continue;
       m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
-      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${m.type} wore out with age`);
+      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${m.type} is worn out`);
     }
   }
 
@@ -344,7 +370,7 @@ export class Sim {
     for (const m of d.modules) {
       if (m.type !== type || m.condition <= 0) continue;
       m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
-      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} wore out`);
+      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} is worn out`);
     }
   }
 
