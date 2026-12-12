@@ -1,0 +1,100 @@
+// The browser smoke test (#11): builds nothing, serves site/ and drives it in
+// Chromium twice, once as `npm run serve` serves it (with the isolation
+// headers) and once as GitHub Pages does (under /Frontiers/, without them, so
+// the service worker has to isolate the page). Each time it checks that the
+// page is isolated, a card saves and loads back with the same code, a short
+// run finishes with a score, and an endless loop is stopped naming its drone.
+// npm run build && npm run smoke
+import { chromium, type Page } from 'playwright';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serve } from './serve.ts';
+
+const LOOP = `// @name Loop
+async function drone(me) {
+  if (me.id === 2) for (;;) {}
+  while (true) await me.wait(1);
+}
+`;
+
+let failed = 0;
+function check(ok: unknown, what: string): void {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failed++;
+}
+
+const code = (p: Page) => p.evaluate(() => document.querySelector<HTMLTextAreaElement>('.code-input')!.value);
+const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
+  p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout });
+
+async function run(mode: 'headers' | 'pages', port: number): Promise<void> {
+  const pages = mode === 'pages';
+  const base = pages ? '/Frontiers/' : '/';
+  const server = await serve({ port, base, isolate: !pages });
+  const browser = await chromium.launch();
+  const dir = mkdtempSync(join(tmpdir(), 'frontiers-smoke-'));
+  try {
+    const context = await browser.newContext({ acceptDownloads: true });
+    const p = await context.newPage();
+    const errors: string[] = [];
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    p.on('pageerror', e => errors.push(e.message));
+    console.log(`\n${pages ? 'As GitHub Pages serves it (no headers; the service worker isolates the page)' : 'With the isolation headers'}:`);
+
+    await p.goto(`http://localhost:${port}${base}`);
+    // Without headers, the service worker reloads the page once
+    await p.waitForFunction(() => crossOriginIsolated, null, { timeout: 15000 }).catch(() => undefined);
+    await p.waitForSelector('.code-input');
+    check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
+    check(await p.textContent('#fleet-name') === 'Growth', 'the workshop opens with the Growth sample');
+
+    // A card saves and loads back
+    const original = await code(p);
+    const [download] = await Promise.all([p.waitForEvent('download'), p.click('#save-card')]);
+    const card = join(dir, download.suggestedFilename());
+    await download.saveAs(card);
+    await p.selectOption('#sample', 'bootstrap');
+    check(await p.textContent('#fleet-name') === 'Bootstrap', 'a sample loads');
+    await p.setInputFiles('#file', card);
+    await p.waitForFunction(() => /Loaded the card|:/.test(document.querySelector('#checks')!.textContent ?? ''), null, { timeout: 30000 });
+    check(await code(p) === original, `the saved card (${download.suggestedFilename()}) loads back with the same code`);
+
+    // A short run at full speed
+    await p.fill('#days', '20');
+    await p.click('text=Max');
+    await p.click('#start');
+    await statusIs(p, /The run is over/);
+    const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
+    const milestones = await p.locator('#milestones li.done').count();
+    check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
+    check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');
+
+    // An endless loop stops the fleet, naming the drone (this needs shared memory)
+    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await p.fill('.code-input', LOOP);
+    await p.dispatchEvent('.code-input', 'input');
+    await p.click('#start');
+    await statusIs(p, /The fleet was stopped/);
+    const status = (await p.textContent('#status')) ?? '';
+    check(/drone 2 took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
+
+    // A syntax error stops a run before it starts
+    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await p.fill('.code-input', 'async function drone(me) {');
+    await p.dispatchEvent('.code-input', 'input');
+    await p.click('#start');
+    check(/Fix the code first/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');
+
+    check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+  } finally {
+    await browser.close();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+await run('headers', 8091);
+await run('pages', 8092);
+console.log(failed ? `\n${failed} checks failed` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

@@ -24,6 +24,10 @@ To watch a run in the browser:
 ```bash
 npm run build    # bundles the run screen into site/ (add -- --watch to rebuild on change)
 npm run serve    # serves site/ at http://localhost:8080 with the headers it needs
+npm run serve -- --pages   # or as GitHub Pages serves it, at http://localhost:8080/Frontiers/
+npm run smoke    # drives the built game in Chromium both ways (needs Playwright's Chromium)
 ```
+
+GitHub Actions runs the type check, the tests, the build and the smoke test on every push and pull request (`.github/workflows/ci.yml`), and publishes `main` to GitHub Pages (`pages.yml`). Pages can't send the headers the game needs to share memory between its threads, so `src/ui/coi.js` adds them with a service worker.
 
 The page has the workshop (write, load and save fleets as cards) and the run screen. The page, the simulation and the fleet's program each run on their own thread (`src/ui/`, `src/run/`, `src/fleet/`); cards are in `src/cards/`.

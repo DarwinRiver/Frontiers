@@ -20,6 +20,6 @@ const options: BuildOptions = {
   logLevel: 'info',
 };
 
-for (const f of ['index.html', 'style.css']) copyFileSync(root + 'src/ui/' + f, out + f);
+for (const f of ['index.html', 'style.css', 'coi.js']) copyFileSync(root + 'src/ui/' + f, out + f);
 if (process.argv.includes('--watch')) await (await context(options)).watch();
 else await build(options);
