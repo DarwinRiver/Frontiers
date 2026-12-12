@@ -155,12 +155,20 @@ class Me {
   survey() { return this._act({ type: 'survey' }); }
   mine(ore: string) { return this._act({ type: 'mine', ore } as Action); }
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
-  build(identity: string, modules: string[], credits = 0, fuel = 0) { return this._act({ type: 'build', identity, modules, credits, fuel } as Action); }
+  /** Launches a new drone from a hull kit in its hold, giving it credits: it starts with empty slots and an empty tank */
+  launch(identity: string, credits = 0) { return this._act({ type: 'launch', identity, credits }); }
   /** Fits a module from its hold: into a free slot, or in place of its most worn one of that type (scrapped) */
   install(module: string) { return this._act({ type: 'install', module } as Action); }
   /** Takes out (and scraps) its most worn module of a type */
   remove(module: string) { return this._act({ type: 'remove', module } as Action); }
-  wait(hours = 1) { return this._act({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)) }); }
+  /**
+   * Waits, dormant (nothing wears), for some hours, or until the market here
+   * offers a good at `max` or less ({ buy: 'fuel', max: 3 }) or bids for one
+   * at `min` or more ({ sell: 'ferrite', min: 1 }). Resolves with woke: 'time' or 'market'.
+   */
+  wait(hours = 1, until?: { buy: string; max?: number } | { sell: string; min?: number }) {
+    return this._act(opt({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)), until }) as Action);
+  }
   offer(good: string, price: number, keep = 0) { return this._act({ type: 'offer', good, price, keep } as Action); }
   bid(good: string, price: number, want: number) { return this._act({ type: 'bid', good, price, want } as Action); }
   cancel(order: number) { return this._act({ type: 'cancel', order }); }

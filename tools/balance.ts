@@ -1,6 +1,6 @@
 // The playing balance check (#6): runs a fleet program through a whole game
 // and reports how the colony did, every few days: working drones (hull not
-// worn out), drones built, trade, prices, where the money is, and what is
+// worn out), drones launched, trade, prices, where the money is, and what is
 // running out.
 // node tools/balance.ts [program.js] [days] [seeds...]
 import { readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ for (const seed of seeds) {
   const home = sim.world.bodies[sim.world.arrival];
   console.log(`\nSeed ${seed}: ${sim.world.star}, ${sim.world.bodies.length} bodies; arrival ${home.name}: ` +
     home.deposits.map(d => `${d.ore} ${d.reserve} (+${d.refillPerDay}/day)`).join(', '));
-  console.log(`${pad('day', 4)} ${pad('working', 7)} ${pad('built', 5)}  ${pad('trades/d', 8)} ${pad('cr/day', 7)}  prices ${GOODS.map(g => pad(g.slice(0, 5), 6)).join('')}  ` +
+  console.log(`${pad('day', 4)} ${pad('working', 7)} ${pad('launch', 6)}  ${pad('trades/d', 8)} ${pad('cr/day', 7)}  prices ${GOODS.map(g => pad(g.slice(0, 5), 6)).join('')}  ` +
     `${pad('home ice', 8)} ${pad('ferrite', 7)}  money by role`);
   let next = every, lastTrades = 0, lastVolume = 0, lastDay = 0;
   const report = (day: number) => {
@@ -37,7 +37,7 @@ for (const seed of seeds) {
     }
     const reserve = (ore: string) => Math.round(home.deposits.find(d => d.ore === ore)?.reserve ?? 0);
     const working = sim.drones.filter(d => d.hull > 0).length;
-    console.log(`${pad(day, 4)} ${pad(working, 7)} ${pad(sim.stats.built, 5)}  ${pad(((m.trades - lastTrades) / span).toFixed(0), 8)} ` +
+    console.log(`${pad(day, 4)} ${pad(working, 7)} ${pad(sim.stats.launched, 6)}  ${pad(((m.trades - lastTrades) / span).toFixed(0), 8)} ` +
       `${pad(((m.volume - lastVolume) / 100 / span).toFixed(0), 7)}  prices ${GOODS.map(g => pad(m.lastPrice[g] !== undefined ? (m.lastPrice[g] / 100).toFixed(2) : '-', 6)).join('')}  ` +
       `${pad(reserve('ice'), 8)} ${pad(reserve('ferrite'), 7)}  ` +
       [...byRole].sort((a, b) => b[1] - a[1]).map(([r, c]) => `${r} ${count.get(r)}:${c.toFixed(0)}`).join(' '));

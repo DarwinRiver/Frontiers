@@ -1,8 +1,8 @@
 // The six starting drones trade their way to a new drone: a fleet program
 // as a player writes it. The start of the starter card (#10).
 
-const need = { hull: { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
-let built = 0;
+const need = { 'hull kit': { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
+let launched = 0;
 
 async function drone(me) {
   const job = jobs[me.identity.split(':')[0]] ?? jobs.miner;
@@ -11,6 +11,12 @@ async function drone(me) {
 
 const jobs = {
   async miner(me) {
+    // A new drone starts empty: it buys its own modules from the assembler and fits them
+    for (const m of ['engine', 'mining bot']) {
+      if (me.modules.some(x => x.type === m)) continue;
+      if (!me.has(m)) return (await me.buy(m, 1)).ok ? undefined : me.wait(1);
+      return me.install(m);
+    }
     if (!me.orders.some(o => o.good === 'ferrite')) await me.offer('ferrite', 1);
     if (!me.orders.some(o => o.good === 'ice')) await me.offer('ice', 1);
     // A miner built later buys a survey of somewhere new, if one is for sale
@@ -44,12 +50,15 @@ const jobs = {
   },
 
   async assembler(me) {
-    if (built === 0 && me.has('hull') && me.has('engine') && me.has('mining bot')) {
-      const r = await me.build('miner:2', ['engine', 'mining bot'], 100);
-      if (r.ok) built++;
+    if (launched === 0 && me.has('hull kit') && me.has('engine') && me.has('mining bot')) {
+      // It sells the new miner its modules, then launches it with credits to buy them
+      await me.offer('engine', 30);
+      await me.offer('mining bot', 30);
+      const r = await me.launch('miner:2', 200);
+      if (r.ok) launched++;
       return;
     }
-    if (built > 0) return me.wait(24);
+    if (launched > 0) return me.wait(24);
     const todo = Object.keys(need).filter(g => !me.has(g));
     const ready = todo.find(g => me.has('plate') >= need[g].plate && me.has('circuit') >= need[g].circuit);
     if (ready) return me.make(ready);

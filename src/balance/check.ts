@@ -12,7 +12,7 @@ import type { World } from '../engine/world.ts';
 export const NOT_YET_USED: readonly Good[] = ['silicate', 'carbonite'];
 
 /** What a good is finally for: burned as fuel, or built or fitted into a drone */
-const ENDS: readonly Good[] = ['fuel', 'hull', ...MODULE_TYPES];
+const ENDS: readonly Good[] = ['fuel', 'hull kit', ...MODULE_TYPES];
 
 const recipesUsing = (g: Good): Recipe[] => Object.values(RECIPES).filter(r => (r.inputs[g] ?? 0) > 0);
 const recipeFor = (g: Good): Recipe | undefined => Object.values(RECIPES).find(r => (r.outputs[g] ?? 0) > 0);
@@ -82,13 +82,13 @@ export interface ScenarioCheck {
 }
 
 /**
- * Can the starting fleet make its first fuel and its first new drone (a hull,
- * an engine and a mining bot) with what it carries and knows: the modules, the
+ * Can the starting fleet make its first fuel and its first new drone (a hull
+ * kit, an engine and a mining bot) with what it carries and knows: the modules, the
  * ore in the arrival body's survey, and holds big enough for each batch?
  */
 export function checkScenario(scenario: Scenario, world: World, firstDrone: ModuleType[] = ['engine', 'mining bot']): ScenarioCheck {
   const problems: string[] = [];
-  const goods: Partial<Record<Good, number>> = { hull: 1 };
+  const goods: Partial<Record<Good, number>> = { 'hull kit': 1 };
   for (const m of firstDrone) goods[m] = (goods[m] ?? 0) + 1;
   const fuelBill = billOf({ fuel: 10 }), droneBill = billOf(goods);
   const count = (m: ModuleType) => scenario.fleet.reduce((s, d) => s + d.modules.filter(x => x === m).length, 0);
@@ -104,21 +104,18 @@ export function checkScenario(scenario: Scenario, world: World, firstDrone: Modu
     for (const m of Object.keys(bill.hours) as ModuleType[])
       if (count(m) === 0) problems.push(`the ${label} needs a ${m}, and no starting drone has one`);
   }
-  if (count('assembler') === 0) problems.push('no starting drone can build (an assembler)');
 
   // Each batch must fit in the hold of a drone with the module that makes it
-  for (const name of new Set([...Object.keys(fuelBill.batches), ...Object.keys(droneBill.batches), 'hull'])) {
+  for (const name of new Set([...Object.keys(fuelBill.batches), ...Object.keys(droneBill.batches), 'hull kit'])) {
     const r = RECIPES[name];
     let bulk = 0;
     for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) bulk += GOODS[g].bulk * n;
     const holds = scenario.fleet.filter(d => d.modules.includes(r.module)).map(d => holdFor(d.modules));
     if (holds.length && Math.max(...holds) < bulk) problems.push(`a batch of ${name} takes ${bulk} of hold; the biggest ${r.module} drone holds ${Math.max(...holds)}`);
   }
-  // The builder must hold the hull and the new drone's modules
-  let parts = GOODS.hull.bulk;
-  for (const m of firstDrone) parts += GOODS[m].bulk;
-  const builders = scenario.fleet.filter(d => d.modules.includes('assembler')).map(d => holdFor(d.modules));
-  if (builders.length && Math.max(...builders) < parts) problems.push(`the first drone's hull and modules take ${parts} of hold; the builder holds ${Math.max(...builders)}`);
+  // The assembler must have room for a finished hull kit
+  const assemblers = scenario.fleet.filter(d => d.modules.includes('assembler')).map(d => holdFor(d.modules));
+  if (assemblers.length && Math.max(...assemblers) < GOODS['hull kit'].bulk) problems.push(`a hull kit takes ${GOODS['hull kit'].bulk} of hold; the assembler holds ${Math.max(...assemblers)}`);
   if (firstDrone.length > RULES.slots) problems.push(`a drone takes at most ${RULES.slots} modules`);
 
   // Time: each module kind's hours over the fleet's modules of that kind, plus mining
@@ -129,10 +126,12 @@ export function checkScenario(scenario: Scenario, world: World, firstDrone: Modu
   for (const bill of [fuelBill, droneBill]) for (const n of Object.values(bill.ores)) ore += n!;
   const rate = arrival.deposits.reduce((s, d) => Math.min(s, d.abundance), Infinity) * Math.max(1, count('mining bot'));
   both['mining bot'] = ore / rate * (RULES.mineMinutes / 60) * Math.max(1, count('mining bot'));
+  // Then launching it and fitting its modules
+  const launch = (RULES.launchMinutes + firstDrone.length * RULES.installMinutes) / 60;
   const steps = (Object.entries(both) as [ModuleType, number][]).map(([m, h]) => h / Math.max(1, count(m)));
   return {
     problems, firstFuel: fuelBill, firstDrone: droneBill,
-    hoursAtBest: Math.max(...steps) + RULES.buildMinutes / 60,
-    hoursInSeries: steps.reduce((s, h) => s + h, 0) + RULES.buildMinutes / 60,
+    hoursAtBest: Math.max(...steps) + launch,
+    hoursInSeries: steps.reduce((s, h) => s + h, 0) + launch,
   };
 }

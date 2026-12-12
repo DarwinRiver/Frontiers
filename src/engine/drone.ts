@@ -5,7 +5,7 @@ import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts'
 export interface InstalledModule {
   type: ModuleType;
   mk: number;
-  /** 1 when new: how well it works. Wear and age take it down to 0 (RULES.moduleLifeHours, moduleLifeDays) */
+  /** 1 when new: how well it works. Use wears it down to 0 (RULES.moduleLifeHours) */
   condition: number;
 }
 
@@ -21,7 +21,7 @@ export interface Survey {
 
 export class Drone {
   readonly id: number;
-  /** Chosen by its builder, fixed for life; the game gives it no meaning */
+  /** Chosen by its launcher, fixed for life; the game gives it no meaning */
   readonly identity: string;
   /** Where it is; null while travelling */
   place: number | null;
@@ -33,10 +33,8 @@ export class Drone {
   cents: number;
   /** Hold space set aside for what an action under way will produce */
   reserved = 0;
-  /** The hull's condition: 1 when new, down to 0 with age (RULES.hullLifeDays); everything it does is scaled by it */
+  /** The hull's condition: 1 when new, worn down to 0 by use (RULES.hullLifeHours); everything it does is scaled by it */
   hull = 1;
-  /** The game minute its hull and modules were last aged to */
-  agedAt = 0;
   /** Surveys it knows, by place: made or bought */
   knowledge = new Map<number, Survey>();
 

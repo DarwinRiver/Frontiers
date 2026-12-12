@@ -8,7 +8,7 @@ export type Good =
   | Ore
   | 'metal' | 'water' | 'fuel'
   | 'plate' | 'circuit'
-  | 'hull'
+  | 'hull kit'
   | ModuleType;
 
 export const ORES: readonly Ore[] = ['ferrite', 'ice', 'silicate', 'carbonite'];
@@ -31,7 +31,7 @@ export const GOODS: Readonly<Record<Good, GoodInfo>> = {
   fuel: { tier: 1, bulk: 1, kind: 'refined' },
   plate: { tier: 1, bulk: 1, kind: 'part' },
   circuit: { tier: 1, bulk: 1, kind: 'part' },
-  hull: module(30),
+  'hull kit': module(30),
   engine: module(), scanner: module(), 'mining bot': module(), refinery: module(),
   fabricator: module(), assembler: module(), 'cargo pod': module(),
 };
@@ -60,7 +60,7 @@ export const RECIPES: Readonly<Record<string, Recipe>> = Object.fromEntries([
   recipe('plate', 'fabricator', { metal: 2 }, { plate: 1 }, 0.25),
   recipe('circuit', 'fabricator', { metal: 3 }, { circuit: 1 }, 0.5),
   // Equipment
-  recipe('hull', 'assembler', { plate: 10, circuit: 2 }, { hull: 1 }, 8),
+  recipe('hull kit', 'assembler', { plate: 10, circuit: 2 }, { 'hull kit': 1 }, 8),
   recipe('engine', 'assembler', { plate: 4, circuit: 2 }, { engine: 1 }, 4),
   recipe('scanner', 'assembler', { plate: 1, circuit: 3 }, { scanner: 1 }, 4),
   recipe('mining bot', 'assembler', { plate: 4, circuit: 1 }, { 'mining bot': 1 }, 4),
@@ -85,8 +85,12 @@ export const RULES = {
   mineMinutes: 60,
   /** One survey with one scanner */
   surveyMinutes: 6 * 60,
-  /** Building a drone from a hull and its modules */
-  buildMinutes: 24 * 60,
+  /**
+   * Launching a new drone from a hull kit in the hold. Any drone can; the new
+   * drone starts with empty slots and an empty tank, and buys its own
+   * modules and fuel on the market with the credits its launcher gives it.
+   */
+  launchMinutes: 60,
   refuelMinutes: 10,
   /** Posting, cancelling or filling an order, and each contract step */
   tradeMinutes: 1,
@@ -96,18 +100,18 @@ export const RULES = {
   /**
    * Wear: a module's condition starts at 1 and is how well it works (a
    * mining bot at 0.6 mines 60% as much). Each hour of work takes
-   * 1/moduleLifeHours off (an engine: each hour of travel), and every module
-   * also ages 1/moduleLifeDays a day, working or not. Cargo pods don't wear.
+   * 1/moduleLifeHours off (an engine: each hour of travel). Wear comes only
+   * from use: an idle or dormant module doesn't wear. Cargo pods don't wear.
    * A worn module is replaced with a new one (install).
    */
   moduleLifeHours: 400,
-  moduleLifeDays: 60,
   /**
-   * A hull ages too, 1/hullLifeDays a day, and everything its drone does is
-   * scaled by its condition. It can't be replaced: drones must build new
-   * drones to keep the colony going. At 0 a drone can still trade, but not work.
+   * A hull wears 1/hullLifeHours for each hour of actions its drone takes
+   * (waiting doesn't count), and everything its drone does is scaled by its
+   * condition. It can't be replaced: drones must launch new drones to keep
+   * the colony going. At 0 a drone can still trade and launch, but not work.
    */
-  hullLifeDays: 120,
+  hullLifeHours: 2000,
   /** Fitting a module from the hold (or taking one out) */
   installMinutes: 60,
 } as const;

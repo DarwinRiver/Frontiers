@@ -97,32 +97,33 @@ test('make checks its module and inputs, and refines ice into fuel', () => {
   assert.equal(r2.has('water'), 0);
 });
 
-test('build checks what it needs, funds the new drone and keeps money fixed', () => {
+test('any drone launches a new drone from a hull kit and funds it; money stays fixed', () => {
   const sim = new Sim({ seed: 6, scenario: FIRST_LANDING });
-  const assembler = byIdentity(sim, 'assembler');
-  step(sim, d => d === assembler ? { type: 'build', identity: 'miner:2', modules: ['engine', 'mining bot'] } : undefined);
-  const [w] = step(sim, () => undefined).filter(x => x.drone === assembler);
-  assert.deepEqual(w.result, { ok: false, why: 'it has no hull in its hold' });
+  const miner = byIdentity(sim, 'miner');
+  step(sim, d => d === miner ? { type: 'launch', identity: 'miner:2' } : undefined);
+  const [w] = step(sim, () => undefined).filter(x => x.drone === miner);
+  assert.deepEqual(w.result, { ok: false, why: 'it has no hull kit in its hold' });
 
   const fresh = new Sim({ seed: 6, scenario: FIRST_LANDING });
-  const a = byIdentity(fresh, 'assembler');
-  for (const g of ['hull', 'engine', 'mining bot', 'fuel'] as const) a.add(g, g === 'fuel' ? 20 : 1);
+  const m = byIdentity(fresh, 'miner');            // no assembler needed to launch
+  m.add('hull kit', 1);
   const supply = fresh.moneySupply;
-  let built: Drone | undefined;
-  step(fresh, d => d === a ? { type: 'build', identity: 'miner:2', modules: ['engine', 'mining bot'], credits: 250.5, fuel: 20 } : undefined);
-  while (!built && !fresh.over) step(fresh, (d, wk) => {
-    if (wk.result.ok && wk.result.started && d.identity === 'miner:2') built = d;
+  let born: Drone | undefined;
+  step(fresh, d => d === m ? { type: 'launch', identity: 'miner:2', credits: 250.5 } : undefined);
+  while (!born && !fresh.over) step(fresh, (d, wk) => {
+    if (wk.result.ok && wk.result.started && d.identity === 'miner:2') born = d;
     return undefined;
   });
-  assert.ok(built, 'a new drone woke');
-  assert.equal(built!.identity, 'miner:2');
-  assert.deepEqual(built!.modules.map(m => m.type), ['engine', 'mining bot']);
-  assert.equal(built!.fuel, 20);
-  assert.equal(built!.cents, 25050);
-  assert.equal(a.cents, 100000 - 25050);
+  assert.ok(born, 'a new drone woke');
+  assert.equal(born!.identity, 'miner:2');
+  assert.deepEqual(born!.modules, [], 'it starts with empty slots');
+  assert.equal(born!.fuel, 0, 'and an empty tank');
+  assert.equal(born!.cents, 25050);
+  assert.equal(m.cents, 100000 - 25050);
   assert.equal(fresh.moneySupply, supply, 'no credits made or lost');
-  assert.equal(a.has('hull'), 0);
-  assert.ok(built!.knowledge.has(fresh.world.arrival));
+  assert.equal(m.has('hull kit'), 0);
+  assert.ok(born!.knowledge.has(fresh.world.arrival));
+  assert.ok(fresh.events.some(e => e.kind === 'launched'));
 });
 
 test('one drone with every module can take ore all the way to a new drone', () => {
@@ -131,10 +132,10 @@ test('one drone with every module can take ore all the way to a new drone', () =
     fleet: [{ identity: 'factory', modules: ['mining bot', 'refinery', 'fabricator', 'assembler'], fuel: 0, credits: 100 }] };
   const sim = new Sim({ seed: 7, scenario: factory });
   const d = sim.drones[0];
-  const want = { hull: 1, engine: 1, 'mining bot': 1 } as const;
+  const want = { 'hull kit': 1, engine: 1, 'mining bot': 1 } as const;
   const plan = (x: Drone): Action | undefined => {
     if (x !== d) return undefined;
-    if (d.has('hull') && d.has('engine') && d.has('mining bot')) return { type: 'build', identity: 'miner', modules: ['engine', 'mining bot'] };
+    if (d.has('hull kit') && d.has('engine') && d.has('mining bot')) return { type: 'launch', identity: 'miner' };
     for (const g of Object.keys(want) as (keyof typeof want)[]) {
       if (d.has(g)) continue;
       const r = RECIPES[g];
@@ -153,12 +154,12 @@ test('one drone with every module can take ore all the way to a new drone', () =
     if (x !== d && w.result.ok && w.result.started) { child = x; return undefined; }
     return plan(x);
   });
-  assert.ok(child, 'a new drone was built');
+  assert.ok(child, 'a new drone was launched');
   assert.equal(child!.identity, 'miner');
   const days = sim.time / 1440;
   assert.ok(days < 10, `took ${days.toFixed(1)} days`);
   console.log(`  ore to a new drone, one drone doing everything: ${days.toFixed(1)} game days`);
-  assert.equal(sim.stats.built, 1);
+  assert.equal(sim.stats.launched, 1);
 });
 
 test('the same seed and the same decisions give the same run', () => {
@@ -201,17 +202,16 @@ function solo(sim: Sim, d: Drone) {
   };
 }
 
-test('modules wear with use and age, and work as well as their condition', () => {
+test('modules wear only with use, and work as well as their condition', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
   const miner = byIdentity(sim, 'miner');
   const act = solo(sim, miner);
   const bots = () => miner.modules.filter(m => m.type === 'mining bot').map(m => m.condition);
   const abundance = sim.world.bodies[sim.world.arrival].deposits.find(d => d.ore === 'ferrite')!.abundance;
   assert.ok(act({ type: 'mine', ore: 'ferrite' }).ok);
-  const aged = miner.agedAt / 1440 / 60;          // 60 days' life doing nothing
-  for (const c of bots()) assert.ok(Math.abs(c - (1 - 1 / 400 - aged)) < 1e-5, `an hour of mining: 1/400 off each bot, and its age (${c})`);
+  for (const c of bots()) assert.ok(Math.abs(c - (1 - 1 / 400)) < 1e-9, `an hour of mining: 1/400 off each bot (${c})`);
   assert.equal(miner.modules.find(m => m.type === 'cargo pod')!.condition, 1, 'pods don\'t wear');
-  assert.ok(Math.abs(miner.modules.find(m => m.type === 'engine')!.condition - (1 - aged)) < 1e-5, 'an idle engine only ages');
+  assert.equal(miner.modules.find(m => m.type === 'engine')!.condition, 1, 'an idle engine doesn\'t wear');
   // Half worn: half as much a run
   for (const m of miner.modules) if (m.type === 'mining bot') m.condition = 0.5;
   miner.hull = 1;
@@ -246,25 +246,32 @@ test('a worn module is replaced by fitting a new one; modules can be taken out',
   assert.deepEqual(act({ type: 'remove', module: 'cargo pod' }), { ok: false, why: 'its hold is too full to lose a cargo pod' });
 });
 
-test('hulls age: a drone slows down, and at 0 it can trade but not work', () => {
+test('hulls wear with use: a drone slows down, and at 0 it can trade and launch but not work', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
   const r = byIdentity(sim, 'refiner');
   const act = solo(sim, r);
   r.add('ice', 20);
   const fresh = act({ type: 'make', recipe: 'water', batches: 2 });
   assert.ok(fresh.ok);
+  assert.ok(Math.abs(r.hull - (1 - 0.5 / 2000)) < 1e-9, 'half an hour of work: 1/4000 off the hull');
   const t0 = sim.time;
   r.hull = 0.5;
   for (const m of r.modules) m.condition = 1;
   r.add('ice', 20);
   act({ type: 'make', recipe: 'water', batches: 2 });
   assert.ok(sim.time - t0 > 55, 'half a hull: twice as long (30 minutes for two refineries, now about 60)');
-  act({ type: 'wait', minutes: 61 * 1440 });
+  const hull = r.hull;
+  act({ type: 'wait', minutes: 20 * 1440 });
+  assert.equal(r.hull, hull, 'twenty days dormant wear nothing');
+  r.hull = 5e-6;
+  assert.ok(act({ type: 'offer', good: 'water', price: 2 }).ok);     // a minute of action: 1/120000 off
   assert.equal(r.hull, 0);
   assert.ok(sim.events.some(e => /hull is worn out/.test(e.text)));
   r.add('ice', 10);
   assert.deepEqual(act({ type: 'make', recipe: 'water' }), { ok: false, why: 'its hull is worn out' });
   assert.ok(act({ type: 'offer', good: 'water', price: 1 }).ok, 'it can still trade');
+  r.add('hull kit', 1);
+  assert.ok(act({ type: 'launch', identity: 'heir', credits: 100 }).ok, 'and launch its successor');
 });
 
 test('an assembler makes modules, and wears as it works', () => {
@@ -274,18 +281,42 @@ test('an assembler makes modules, and wears as it works', () => {
   a.add('plate', 4); a.add('circuit', 1);
   assert.ok(act({ type: 'make', recipe: 'mining bot' }).ok);
   assert.equal(a.has('mining bot'), 1);
-  assert.ok(a.modules.find(m => m.type === 'assembler')!.condition < 1 - 4 / 400);
+  assert.ok(Math.abs(a.modules.find(m => m.type === 'assembler')!.condition - (1 - 4 / 400)) < 1e-9, 'four hours of work');
 });
 
-test('modules age even when idle, and wear out in 60 days', () => {
+test('a dormant drone wakes when its market turns favourable, or when its time is up', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING });
-  const t = byIdentity(sim, 'transporter');
-  const act = solo(sim, t);
-  act({ type: 'wait', minutes: 30 * 1440 });
-  const engine = t.modules.find(m => m.type === 'engine')!;
-  assert.ok(Math.abs(engine.condition - (1 - t.agedAt / 1440 / 60)) < 1e-5);
-  assert.ok(t.modules.filter(m => m.type === 'cargo pod').every(m => m.condition === 1), 'cargo pods don\'t age');
-  act({ type: 'wait', minutes: 31 * 1440 });
-  assert.equal(engine.condition, 0);
-  assert.ok(sim.events.some(e => e.kind === 'broke' && /engine is worn out/.test(e.text)));
+  const t = byIdentity(sim, 'transporter'), r = byIdentity(sim, 'refiner');
+  for (const w of sim.nextRound()) if (w.drone !== t && w.drone !== r) sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
+  sim.act(t.id, { type: 'wait', minutes: 30 * 1440, until: { buy: 'fuel', max: 3 } });
+  r.add('fuel', 10);
+  sim.act(r.id, { type: 'offer', good: 'fuel', price: 5 });      // too dear: t sleeps on
+  // The next wake of t or r (the other drones sleep for good)
+  const woke = new Map<Drone, Wake>();
+  const next = (d: Drone) => {
+    while (!woke.has(d)) for (const w of sim.nextRound()) {
+      if (w.drone === t || w.drone === r) woke.set(w.drone, w);
+      else sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
+    }
+    const w = woke.get(d)!; woke.delete(d); return w;
+  };
+  const w1 = next(r);
+  assert.ok(w1.result.ok);
+  const posted = sim.time;
+  sim.act(r.id, { type: 'offer', good: 'fuel', price: 3 });
+  next(r);
+  sim.act(r.id, { type: 'wait', minutes: 1e6 });
+  const w3 = next(t);
+  assert.deepEqual(w3.result, { ok: true, woke: 'market' });
+  assert.ok(sim.time - posted <= 20, 'it woke within a round of the price falling');
+  // Its own orders don't wake it, and without a match it sleeps until its time is up
+  t.add('ice', 5);
+  sim.act(t.id, { type: 'offer', good: 'ice', price: 1 });
+  next(t);
+  const t0 = sim.time;
+  sim.act(t.id, { type: 'wait', minutes: 600, until: { sell: 'ice' } });
+  assert.deepEqual(next(t).result, { ok: true, woke: 'time' });
+  assert.ok(sim.time - t0 >= 600 && sim.time - t0 < 610, 'woken in the round its time was up');
+  sim.act(t.id, { type: 'wait', minutes: 60, until: { sell: 'gold' } as never });
+  assert.deepEqual(next(t).result, { ok: false, why: '"gold" isn\'t a good' });
 });

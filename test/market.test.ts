@@ -258,7 +258,7 @@ test('the six starting drones trade their way to a new drone', () => {
   const here = (d: Drone) => m.ordersAt(d.place!, d.id).filter(o => !o.mine);
   const selling = (d: Drone, good: Good) => here(d).some(o => o.side === 'sell' && o.good === good);
   const wait = (minutes = 30): Action => ({ type: 'wait', minutes });
-  const need = { hull: { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
+  const need = { 'hull kit': { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
 
   function* miner(d: Drone): Script {
     yield { type: 'offer', good: 'ferrite', price: 1 };
@@ -294,9 +294,12 @@ test('the six starting drones trade their way to a new drone', () => {
   }
   function* assembler(d: Drone): Script {
     for (;;) {
-      if (d.has('hull') && d.has('engine') && d.has('mining bot')) {
-        yield { type: 'build', identity: 'miner', modules: ['engine', 'mining bot'], credits: 100 };
-        return;
+      if (d.has('hull kit') && d.has('engine') && d.has('mining bot')) {
+        // It sells the new drone its modules: the new drone buys its own
+        yield { type: 'offer', good: 'engine', price: 30 };
+        yield { type: 'offer', good: 'mining bot', price: 30 };
+        yield { type: 'launch', identity: 'miner', credits: 200 };
+        for (;;) yield wait(600);
       }
       const todo = (Object.keys(need) as (keyof typeof need)[]).filter(g => !d.has(g));
       const ready = todo.find(g => d.has('plate') >= need[g].plate && d.has('circuit') >= need[g].circuit);
@@ -323,6 +326,10 @@ test('the six starting drones trade their way to a new drone', () => {
     for (;;) yield wait(600);
   }
   function* newMiner(d: Drone): Script {
+    for (const m of ['engine', 'mining bot'] as const) {
+      yield { type: 'buy', good: m, n: 1 };
+      yield { type: 'install', module: m };
+    }
     for (;;) {
       const survey = here(d).find(o => o.good === 'survey' && !d.knowledge.has(o.place!));
       if (survey) yield { type: 'buy survey', place: survey.place! };
@@ -332,17 +339,18 @@ test('the six starting drones trade their way to a new drone', () => {
   const scripts: Record<string, (d: Drone) => Script> = { miner, refiner, manufacturer, assembler, transporter, explorer };
   let builtAt = 0;
   play(sim, d => (d.id < 6 ? scripts[d.identity] : newMiner)(d), () => {
-    if (!builtAt && sim.stats.built > 0) builtAt = sim.time;
+    if (!builtAt && sim.stats.launched > 0) builtAt = sim.time;
     return builtAt > 0 && sim.market.stats.surveysSold > 0;
   });
-  assert.ok(builtAt, 'a new drone was built');
+  assert.ok(builtAt, 'a new drone was launched');
   const days = builtAt / 1440;
   console.log(`  six drones trading: first new drone in ${days.toFixed(1)} game days, ${m.stats.trades} trades, ` +
     `${(m.stats.volume / 100).toFixed(2)} credits traded`);
   assert.ok(days < 20, `took ${days.toFixed(1)} days`);
   const child = sim.drones[6];
   assert.equal(child.identity, 'miner');
-  assert.equal(child.cents, 10000 - 2000, 'its builder gave it 100 credits; it paid 20 for the survey');
+  assert.deepEqual(child.modules.map(m => m.type), ['engine', 'mining bot'], 'it bought and fitted its own modules');
+  assert.equal(child.cents, 20000 - 3000 - 3000 - 2000, 'its launcher gave it 200 credits; it paid 30 for each module and 20 for the survey');
   assert.ok(m.stats.trades > 10);
   assert.equal(m.stats.surveysSold, 1, 'the new miner bought the explorer\'s survey');
   assert.ok(sim.drones.find(d => d.identity === 'transporter')!.has('fuel') > 0, 'the refiner sold fuel into the transporter\'s bid');

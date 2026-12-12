@@ -1,4 +1,4 @@
-# Frontiers design spec (draft 4)
+# Frontiers design spec (draft 5)
 
 Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). Settled by the project lead:
 
@@ -7,7 +7,7 @@ Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). 
 - The player starts with **a few drones, each equipped for a different part of the economy**.
 - **No gifts:** goods and credits move between drones only by trade.
 - **Money is a fixed supply**, used to distribute scarce resources.
-- **Each drone is launched with an identity**, which can encode its first function. What a drone actually does is decided by the player's code, and can change; new drones get their identity and modules from their builder. Capabilities improve as more advanced goods are made.
+- **Each drone is launched with an identity**, which can encode its first function. What a drone actually does is decided by the player's code, and can change; new drones get their identity and starting credits from the drone that launches them, and buy their own modules and fuel. Capabilities improve as more advanced goods are made.
 - **A run has a fixed length**, which the player sets at the start. It is a race: how far can a program advance an economy in that time?
 - **Information is traded, and strictly copyrighted.** Explorer drones survey places and sell what they find. A survey covers every mineable deposit at a place, and only the drone that made it can sell it.
 - **Programs are scored on achievements:** market volume, drone population, tech level and more.
@@ -22,7 +22,7 @@ A handful of drones, your fleet, arrive at an unexplored star system with nothin
 
 1. You write one JavaScript program: your fleet. Load it as a card at the start, choose how long the run lasts, and it can't be changed once the run begins.
 2. Six drones arrive in a new, randomly generated system: an **explorer**, a **miner**, a **refiner**, a **manufacturer**, an **assembler** and a **transporter**, each carrying only its own equipment, fuel and credits.
-3. Every drone runs your program, and has an **identity** it was launched with. Your code decides from that, and from what's going on, what the drone does, and can change its mind. Drones explore, mine, refine, make parts and equipment, move goods, and build new drones and stations with whatever identity and modules you choose.
+3. Every drone runs your program, and has an **identity** it was launched with. Your code decides from that, and from what's going on, what the drone does, and can change its mind. Drones explore, mine, refine, make parts and equipment, move goods, and launch new drones (and later stations) from hull kits, with whatever identity you choose.
 4. **Drones, not the fleet, hold credits, goods and knowledge.** Goods and credits pass between drones only by trade. A survey of a place can be sold too, but only by the drone that made it.
 5. **The system is closed.** The credits the first drones bring are all the money there will ever be. Prices decide who gets what is scarce.
 6. **Better goods make better equipment.** Advanced modules mine faster, refine more, fly farther and carry more, so climbing the tech tree speeds up everything else.
@@ -71,7 +71,7 @@ Goods come in tiers. The first playable version (MVP) has tiers 1 and 2 and the 
 
 | Tier | Ores | Refined | Parts | Equipment it unlocks |
 |---|---|---|---|---|
-| 1 | **Ferrite**, **Ice** | **Metal**, **Water**, **Fuel** | **Plate**, **Circuit** | **Hull**, Mk I modules: **engine**, **scanner**, **mining bot**, **refinery**, **fabricator**, **assembler**, **cargo pod** |
+| 1 | **Ferrite**, **Ice** | **Metal**, **Water**, **Fuel** | **Plate**, **Circuit** | **Hull kit**, Mk I modules: **engine**, **scanner**, **mining bot**, **refinery**, **fabricator**, **assembler**, **cargo pod** |
 | 2 | **Silicate**, **Carbonite** | **Silicon**, **Polymer** | **Chip**, **Tank**, **Bearing** | **Station frame**, Mk II modules |
 | 3 | Rare ores (found in few places) | Alloys, ceramics | Processors, drives | Mk III modules, a bigger hull |
 
@@ -84,7 +84,7 @@ Recipes and quantities live in one data file.
 ## Drones and stations
 
 - **A drone hull** has 4 module slots, a hold of 100 units and a fuel tank of 50.
-- **A station frame** (tier 2) has 8 module slots and a hold of 1,000, but it can't take an engine. A station is built where its builder is and stays there: a depot, a mine head, a factory, a shipyard. **Stations are the colony's infrastructure**, and its fixed marketplaces.
+- **A station frame** (tier 2) has 8 module slots and a hold of 1,000, but it can't take an engine. A station is launched where its launcher is and stays there: a depot, a mine head, a factory, a shipyard. **Stations are the colony's infrastructure**, and its fixed marketplaces.
 - **Modules** decide what a drone or station can do:
 
   | Module | Lets it |
@@ -94,17 +94,19 @@ Recipes and quantities live in one data file.
   | Mining bot | mine |
   | Refinery | refine |
   | Fabricator | make parts |
-  | Assembler | make equipment, build drones and stations, install modules |
+  | Assembler | make equipment: modules and hull kits |
   | Cargo pod | carry more |
 
   Four slots, with an engine in one, means no drone can do everything. **Specialization and trade come from the slots.**
 - **Refitting.** A drone fits a module from its hold with `me.install(module)`: into a free slot, or in place of its most worn module of that type, which is scrapped. `me.remove(module)` takes one out (and scraps it). Each takes an hour. A miner can become a hauler, or move up to Mk II modules. Assemblers earn by making the modules and selling them.
-- **Identity and function.** Each drone is launched with an **identity**: a short text its builder chooses (up to 64 characters), fixed for life, beside the number the engine gives it (`me.id`). The game gives an identity no meaning. A program can use it to encode a drone's first function (`'miner'`), a plan (`'miner:ice:comet-3'`) or anything else, but what the drone actually does is whatever the program decides, and can change at any time. Whether a drone can *do* a job depends on its modules.
-- **Wear and age: modules.** A module's condition starts at 1 and is how well it works: a mining bot at 0.6 mines 60% as much a run, and a refinery at 0.6 takes longer for a batch. Each hour of work takes 1/400 off (an engine: each hour of travel), and every module also ages 1/60 a day, working or not. Cargo pods don't wear. A worn module isn't repaired: it is **replaced** with a new one, bought from an assembler and fitted with `me.install`. When to replace one is the player's choice: a worn module still works, slowly.
-- **Wear and age: hulls.** A hull ages too, 1/120 a day, and everything its drone does (mining, making, travelling, surveying, building) is scaled by its condition. A hull can't be replaced, so **drones must build new drones to keep the colony going**. A drone whose hull is worn out can still trade, so it can spend what it holds, but it can't work or travel.
+- **Launching.** Any drone can launch a new drone from a **hull kit** in its hold: `await me.launch(identity, credits)`, an hour's work, with no assembler needed. The launcher gives the new drone its identity and credits. The new drone starts with **empty slots and an empty tank**, and buys its own modules and fuel on the market, and fits them with `me.install`. Assemblers make the hull kits and modules and sell them. A drone whose hull is worn out can still launch, so it can launch its own successor and hand on its savings.
+- **Identity and function.** Each drone is launched with an **identity**: a short text its launcher chooses (up to 64 characters), fixed for life, beside the number the engine gives it (`me.id`). The game gives an identity no meaning. A program can use it to encode a drone's first function (`'miner'`), a plan (`'miner:ice:comet-3'`) or anything else, but what the drone actually does is whatever the program decides, and can change at any time. Whether a drone can *do* a job depends on its modules.
+- **Wear: modules.** A module's condition starts at 1 and is how well it works: a mining bot at 0.6 mines 60% as much a run, and a refinery at 0.6 takes longer for a batch. Each hour of work takes 1/400 off (an engine: each hour of travel). **Wear comes only from use**: an idle module doesn't wear. Cargo pods don't wear. A worn module isn't repaired: it is **replaced** with a new one, bought from an assembler and fitted with `me.install`. When to replace one is the player's choice: a worn module still works, slowly.
+- **Wear: hulls.** A hull wears too, 1/2,000 for each hour of actions its drone takes, and everything its drone does (mining, making, travelling, surveying) is scaled by its condition. Only use wears it: waiting doesn't. A hull can't be replaced, so **drones must launch new drones to keep the colony going**. A drone whose hull is worn out can still trade and launch, so it can spend what it holds, but it can't work or travel.
+- **Dormancy.** A drone can wait, dormant, for a favourable market: `await me.wait(hours, { buy: 'fuel', max: 3 })` sleeps until another drone where it is offers fuel at 3 or less that it can pay for and has room for, or until the hours are up; `{ sell: 'ferrite', min: 1 }` waits for a bid for a good it holds. It resolves with `woke: 'market'` or `woke: 'time'`. Nothing wears while it sleeps, and the engine checks sleepers only where something has happened.
 - These make every drone a lasting customer of the assemblers, so money that flows down the supply chain to the miners comes back up (#6).
 - **Fuel.** Travel burns fuel by distance. A drone with an empty tank is stranded until another drone brings fuel and sells it some.
-- **Credits, goods and surveys** are the drone's own. A new drone gets its starting credits from whoever builds it (the one exception to "no gifts": a builder funds what it builds).
+- **Credits, goods and surveys** are the drone's own. A new drone gets its starting credits from the drone that launches it (the one exception to "no gifts": a launcher funds what it launches). Everything else it needs, it buys.
 
 ### The starting fleet
 
@@ -160,11 +162,11 @@ function chooseJob(me, job) {
 }
 ```
 
-The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that builds a new one gives it an identity, modules, credits and fuel: `await me.build('miner:ice', ['engine', 'mining bot', 'mining bot', 'cargo pod'], 200, 20)`. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
+The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that launches a new one gives it an identity and credits: `await me.launch('miner:ice', 300)`; the new drone then buys and fits its modules. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
 
 Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 
-- **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.build(identity, modules, credits, fuel)`, `me.install(module)`, `me.remove(module)`, `me.wait(hours)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
+- **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.launch(identity, credits)`, `me.install(module)`, `me.remove(module)`, `me.wait(hours, until)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
 - **Trading** is also awaited: `me.offer(good, price, keep)` and `me.bid(good, price, want)` post standing orders; `me.buy(good, n, max)` and `me.sell(good, n, min)` trade at the best prices where it is; `me.cancel(order)`; and contracts with `me.contract(good, units, price, days, deposit)`, `me.take(good, min)`, `me.deliver(contract, n)` and `me.cancelContract(contract)`. Surveys are offered with `me.offerSurvey(place, price)` and bought with `me.buySurvey(place, max)`.
 - **Looking around doesn't take time.** About itself: `me.id`, `me.identity`, `me.place`, `me.time` (game minutes) and `me.day`, `me.fuel`, `me.credits`, `me.hold`, `me.holdFree`, `me.cargo` and `me.has(good)`, `me.modules`, `me.record` (contracts kept and broken), `me.orders` and `me.contracts` (its own), `me.knows(place)` (its survey, or null), `me.surveys` and `me.madeSurveys` (the ones it may sell). Where it is: `me.market(good)` (others' orders, best first, not whose), `me.bestOffer(good)`, `me.bestBid(good)`, `me.contractsHere(good)`. The system: `world.bodies`, `world.arrival`, `world.distance(a, b)`, `world.goods`, `world.recipes`, `world.rules`, `world.days`. All are read from the data each round brings, with no call to the engine. `me.log(...)` (and `console.log`) writes to the drone's log.
 - **Drones share the program's variables.** They run in one worker, so a global list of jobs is shared by all of them. That's allowed, and part of what is taught: shared state and its pitfalls. But it can't move what the engine keeps per drone: **credits, goods and surveys move only by trade.**
@@ -182,7 +184,7 @@ Built in `src/engine/market.ts` (#4), after Ex Machinis's standing orders and co
 - **Contracts.** A drone posts a contract to have a good delivered where it is by a due date; the price of all of it goes into escrow. Another drone there takes **the best-paying open contract for a good** (it can't see or choose whose), putting up the deposit the contract asks; only it may deliver, to the buyer, where the contract was posted. **Each delivery is paid from the escrow at once** (Ex Machinis pays at settlement; paying at once keeps credits moving in a colony short of them). All delivered: **kept**, and the deposit goes back. On the due date, what wasn't delivered is **broken**: the buyer gets that share of the escrow back, and that share of the deposit; the seller gets the rest. A contract nobody takes **expires**; its buyer may cancel it until someone does, and its seller may give it up (settled as broken). A drone's record as a seller (kept, broken) is kept.
 - **Surveys** are offered by their makers like goods; `buySurvey(place, max)` buys a copy of the cheapest survey of that place offered where the drone is (the newest, at the same price).
 - **Not carried over from Ex Machinis:** order handles and the 12-hour order lock. They protect one player's drones from another's, and here there is only one fleet; anonymity comes instead from drones trading by good, never by order.
-- **No gifts.** Goods, credits and surveys move only by trade (apart from a builder funding what it builds), and a survey can only be sold by the drone that made it. Without this rule, one program could move everything directly and there would be no economy, just a factory.
+- **No gifts.** Goods, credits and surveys move only by trade (apart from a launcher funding what it launches), and a survey can only be sold by the drone that made it. Without this rule, one program could move everything directly and there would be no economy, just a factory.
 - **Services are trade too.** A transporter earns by buying where goods are cheap and selling where they're needed. An assembler earns by selling new modules. An explorer sells surveys.
 - **A fixed money supply.** The starting drones' credits (6,000 by default) are all the money there will ever be. Credits are counted to 0.01, so prices can fall as the colony grows.
 - **Money distributes what is scarce.** A drone can only buy what its credits cover, so scarce goods go to the drones that pay most for them, and credits flow to the drones that make what others need. A drone that prices too low goes broke and stops. One that prices too high, or hoards, starves the others. Getting prices to keep money moving is part of the challenge.
@@ -253,7 +255,7 @@ Ex Machinis's lessons ([economy playbook](https://github.com/Ludocia/ExMachinis/
 ## The first playable version (MVP)
 
 - The system generator with the tier-1 and tier-2 ores and 4–6 bodies.
-- Tier-1 goods and Mk I modules, the six starting drones, identities, build and refit, wear and aging.
+- Tier-1 goods and Mk I modules, the six starting drones, identities, launching and refitting, wear, dormancy.
 - Surveys: scanners, per-drone knowledge, and selling surveys (by their maker only).
 - Order books and trading.
 - The fleet worker with the program interface and its error messages.
@@ -266,4 +268,4 @@ Then: tier 2 and 3 goods and modules, stations, market reports, shocks, more sce
 
 1. **Milestone points.** How fast should a milestone's points fall: straight down over the run, or halving every tenth?
 2. **Run lengths.** Should leaderboards use a few fixed lengths (30, 90, 365 game days), so runs can be compared?
-3. **Who may launch a drone.** Today only a drone with an assembler can build. The balance check (#6) found that savings pile up with the miners and refiners while the assembler, the only drone that can invest, is the poorest. Should any drone be able to launch a drone from a hull and modules it has bought (an assembler still makes them)? With aging hulls, this would also let a drone near the end of its life launch its successor and hand on its credits.
+3. **A stalled colony stays stalled.** With wear only from use, a colony whose money is spread too thin for anyone to launch a drone stops, and nothing ever restarts it: idle drones need nothing. A program has to keep money moving, for example by cutting prices as the colony grows (the money supply is fixed). Is that the lesson we want, or should something (shocks, slow decay of goods in holds) keep a stalled colony from freezing?

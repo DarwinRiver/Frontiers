@@ -5,7 +5,7 @@
 // schedules its end. Rounds wake together every drone whose action ended in
 // the last `window` minutes, each with its result; each must then be given
 // its next action, which starts at the round's time.
-import { GOODS, RECIPES, RULES, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
+import { GOODS, RECIPES, RULES, isGood, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
 import { Drone, type Survey } from './drone.ts';
 import { DueHeap } from './heap.ts';
 import { Market } from './market.ts';
@@ -18,8 +18,8 @@ export type Action =
   | { type: 'survey' }
   | { type: 'mine'; ore: Ore }
   | { type: 'make'; recipe: string; batches?: number }
-  | { type: 'build'; identity: string; modules: ModuleType[]; credits?: number; fuel?: number }
-  | { type: 'wait'; minutes: number }
+  | { type: 'launch'; identity: string; credits?: number }
+  | { type: 'wait'; minutes: number; until?: WakeWhen }
   | { type: 'install'; module: ModuleType }
   | { type: 'remove'; module: ModuleType }
   // Trading (market.ts)
@@ -34,6 +34,16 @@ export type Action =
   | { type: 'deliver'; contract: number; n?: number }
   | { type: 'cancel contract'; contract: number };
 
+/**
+ * What wakes a waiting drone early: a trade it could make where it is. Buy:
+ * another drone there offers the good at `max` or less, and it can pay for
+ * one and has room for it. Sell: another drone bids `min` or more for a good
+ * it holds.
+ */
+export type WakeWhen =
+  | { buy: Good; max?: number }
+  | { sell: Good; min?: number };
+
 export type Result =
   | { ok: true; [detail: string]: unknown }
   | { ok: false; why: string };
@@ -43,18 +53,22 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'built' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke';
+  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke';
   text: string;
 }
 
 export interface Stats {
   mined: Record<string, number>;
   made: Record<string, number>;
-  built: number;
+  launched: number;
   surveys: number;
 }
 
 interface Pending {
+  /** Its entry in the queue (an entry whose seq differs is stale) */
+  seq?: number;
+  /** A wait that the market can end early */
+  until?: WakeWhen;
   /** The result if nothing changes before it ends */
   result: Result;
   /** Effects at the end; returns the result (it may differ, e.g. an emptied deposit) */
@@ -87,7 +101,7 @@ export class Sim {
   /** The drones at each place (not travelling) */
   private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
-  readonly stats: Stats = { mined: {}, made: {}, built: 0, surveys: 0 };
+  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0 };
   readonly market: Market = new Market(this);
 
   private due = new DueHeap();
@@ -95,6 +109,10 @@ export class Sim {
   private pending = new Map<number, Pending>();
   /** Drones woken this round that haven't been given an action yet */
   private awake = new Set<number>();
+  /** Waiting drones that the market can wake, by place */
+  private sleepers = new Map<number, Set<Drone>>();
+  /** Places where something happened since sleepers there were last checked */
+  private stirred = new Set<number>();
 
   constructor({ seed, scenario, days = scenario.days, window = 10 }: SimOptions) {
     this.world = generateWorld(seed);
@@ -112,7 +130,16 @@ export class Sim {
   }
 
   /** Whether the run has ended */
-  get over(): boolean { return this.due.size === 0 || this.due.peek()!.time > this.end; }
+  get over(): boolean { const next = this.next(); return !next || next.time > this.end; }
+
+  /** The next live entry in the queue, dropping stale ones (drones woken early) */
+  private next() {
+    for (;;) {
+      const top = this.due.peek();
+      if (!top || this.pending.get(top.drone)?.seq === top.seq) return top;
+      this.due.pop();
+    }
+  }
 
   /** Total credits held by all drones, in hundredths (never changes in a closed system) */
   get moneySupply(): number { return this.drones.reduce((s, d) => s + d.cents, 0) + this.market.held; }
@@ -124,17 +151,18 @@ export class Sim {
    */
   nextRound(): Wake[] {
     if (this.awake.size > 0) throw new Error(`drone ${[...this.awake][0]} was woken but given no action`);
-    const first = this.due.peek();
+    this.rouse();
+    const first = this.next();
     if (!first || first.time > this.end) return [];
     const until = Math.min(first.time + this.window - 1, this.end);
     this.market.settleDue(until);
     const wakes: Wake[] = [];
-    while (this.due.size > 0 && this.due.peek()!.time <= until) {
+    for (let due = this.next(); due && due.time <= until; due = this.next()) {
       const { time, drone: id } = this.due.pop()!;
       this.time = time;
       const p = this.pending.get(id)!;
       this.pending.delete(id);
-      this.age(this.drones[id]);
+      if (p.until) this.sleepers.get(this.drones[id].place!)?.delete(this.drones[id]);
       const result = p.finish ? p.finish() : p.result;
       wakes.push({ drone: this.drones[id], result });
       this.awake.add(id);
@@ -147,10 +175,49 @@ export class Sim {
   act(id: number, action: Action): void {
     if (!this.awake.delete(id)) throw new Error(`drone ${id} isn't waiting for an action`);
     const d = this.drones[id];
+    // Whatever a drone does may change the market where it is
+    if (d.place !== null) this.stirred.add(d.place);
     const started = this.start(d, action);
     if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
     if (started.wears) this.wear(d, started.wears, started.minutes);
+    if (action.type !== 'wait') this.wearHull(d, started.minutes);
     this.schedule(d, started.minutes, started.pending);
+    if (started.pending.until) {
+      let set = this.sleepers.get(d.place!);
+      if (!set) this.sleepers.set(d.place!, set = new Set());
+      set.add(d);
+    }
+  }
+
+  /**
+   * Wakes now any waiting drone whose market has turned favourable, checking
+   * only places where something has happened since the last check
+   */
+  private rouse(): void {
+    for (const place of this.stirred) {
+      const set = this.sleepers.get(place);
+      if (!set?.size) continue;
+      // The best price another drone there offers (to a buyer) or bids (to a seller)
+      const price = (side: 'buy' | 'sell', good: Good, except: number) =>
+        this.market.book(place, side === 'buy' ? 'sell' : 'buy', good, except)[0]?.cents;
+      for (const d of [...set]) {
+        const p = this.pending.get(d.id)!;
+        const w = p.until!;
+        // Only a trade it could make now wakes it: one it can pay for and
+        // has room for, or a good it holds
+        const ok = 'buy' in w
+          ? ((c = price('buy', w.buy, d.id)) => c !== undefined && (w.max === undefined || c <= Math.round(w.max * 100))
+              && d.cents >= c && d.holdFree >= GOODS[w.buy].bulk)()
+          : ((c = price('sell', w.sell, d.id)) => c !== undefined && (w.min === undefined || c >= Math.round(w.min * 100))
+              && d.has(w.sell) > 0)();
+        if (!ok) continue;
+        set.delete(d);
+        p.until = undefined;
+        // It wakes in the next minute: time always moves on
+        this.schedule(d, 1, { result: { ok: true, woke: 'market' } });
+      }
+    }
+    this.stirred.clear();
   }
 
   // ---- Actions -----------------------------------------------------------
@@ -162,13 +229,10 @@ export class Sim {
       case 'survey': return this.survey(d);
       case 'mine': return this.mine(d, a.ore);
       case 'make': return this.make(d, a.recipe, a.batches ?? 1);
-      case 'build': return this.build(d, a);
+      case 'launch': return this.launch(d, a);
       case 'install': return this.install(d, a.module);
       case 'remove': return this.remove(d, a.module);
-      case 'wait': {
-        if (!(a.minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
-        return { minutes: Math.round(a.minutes), pending: { result: { ok: true } } };
-      }
+      case 'wait': return this.wait(d, a.minutes, a.until);
       case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place));
       case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want));
       case 'cancel': return this.trade(d, this.market.cancel(d, a.order));
@@ -280,42 +344,46 @@ export class Sim {
     } } };
   }
 
-  private build(d: Drone, a: Extract<Action, { type: 'build' }>): Started {
-    if (d.count('assembler') === 0) return { why: 'building a drone needs an assembler' };
-    const assembly = d.power('assembler');
-    if (assembly <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its assembler is worn out' };
+  /**
+   * Launches a new drone from a hull kit in the hold, giving it credits. It
+   * starts with empty slots and an empty tank: it buys its own modules and
+   * fuel. Any drone can launch, even one whose hull is worn out.
+   */
+  private launch(d: Drone, a: Extract<Action, { type: 'launch' }>): Started {
     if (typeof a.identity !== 'string' || a.identity.length > RULES.identityLength)
       return { why: `the identity must be text of at most ${RULES.identityLength} characters` };
-    if (!Array.isArray(a.modules) || a.modules.length > RULES.slots)
-      return { why: `a hull takes at most ${RULES.slots} modules` };
-    const bad = a.modules.find(m => !isModuleType(m));
-    if (bad !== undefined) return { why: `${JSON.stringify(bad)} isn't a module` };
-    if (d.has('hull') < 1) return { why: 'it has no hull in its hold' };
-    const needed = new Map<Good, number>([['hull', 1]]);
-    for (const m of a.modules) needed.set(m, (needed.get(m) ?? 0) + 1);
-    for (const [g, n] of needed) if (d.has(g) < n) return { why: `not enough ${g} in its hold: needs ${n}, has ${d.has(g)}` };
+    if (d.has('hull kit') < 1) return { why: 'it has no hull kit in its hold' };
     const cents = Math.round((a.credits ?? 0) * 100);
     if (!(cents >= 0)) return { why: 'credits must be 0 or more' };
     if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
-    const fuel = Math.floor(a.fuel ?? 0);
-    if (!(fuel >= 0) || fuel > RULES.tank) return { why: `fuel must be from 0 to ${RULES.tank}` };
-    if (fuel > d.has('fuel')) return { why: `not enough fuel in its hold: needs ${fuel}, has ${d.has('fuel')}` };
-    // The builder funds what it builds: hull, modules, fuel and credits go into it
-    for (const [g, n] of needed) d.take(g, n);
-    d.take('fuel', fuel);
+    d.take('hull kit', 1);
     d.cents -= cents;
     const place = d.place!;
-    const modules = [...a.modules];
-    return { minutes: Math.round(RULES.buildMinutes / Math.min(1, assembly)), wears: 'assembler', pending: { result: { ok: true }, finish: (): Result => {
-      const child = this.addDrone(a.identity, place, modules, fuel, cents);
-      // A new drone knows what its builder knew of where it's built, but not
-      // as its maker: it can't sell that survey
+    return { minutes: RULES.launchMinutes, pending: { result: { ok: true }, finish: (): Result => {
+      const child = this.addDrone(a.identity, place, [], 0, cents);
+      // A new drone knows what its launcher knew of where it's launched, but
+      // not as its maker: it can't sell that survey
       const known = d.knowledge.get(place);
       if (known) child.knowledge.set(place, known);
-      this.stats.built++;
-      this.event(d, 'built', `drone ${d.id} built drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
+      this.stats.launched++;
+      this.event(d, 'launched', `drone ${d.id} launched drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
       return { ok: true, drone: child.id };
     } } };
+  }
+
+  /** Waits, dormant: nothing wears. With `until`, the market where it is can wake it early */
+  private wait(d: Drone, minutes: number, until?: WakeWhen): Started {
+    if (!(minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
+    if (until !== undefined) {
+      const w = until as Record<string, unknown>;
+      const side = typeof w !== 'object' || w === null ? undefined : 'buy' in w ? 'buy' : 'sell' in w ? 'sell' : undefined;
+      if (!side) return { why: 'until must be { buy: good, max } or { sell: good, min }' };
+      if (!isGood(w[side])) return { why: `${JSON.stringify(w[side])} isn't a good` };
+      const limit = w[side === 'buy' ? 'max' : 'min'];
+      if (limit !== undefined && !(typeof limit === 'number' && limit >= 0)) return { why: `${side === 'buy' ? 'max' : 'min'} must be a price, 0 or more` };
+      until = side === 'buy' ? { buy: w.buy as Good, max: limit as number | undefined } : { sell: w.sell as Good, min: limit as number | undefined };
+    }
+    return { minutes: Math.round(minutes), pending: { result: { ok: true, woke: 'time' }, until } };
   }
 
   /**
@@ -347,21 +415,11 @@ export class Sim {
     return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: type, condition: worn.condition } } };
   }
 
-  /** Hulls and modules age with time, working or not (cargo pods don't): brought up to now when a drone wakes */
-  private age(d: Drone): void {
-    const days = (this.time - d.agedAt) / MINUTES_A_DAY;
-    d.agedAt = this.time;
-    if (days <= 0) return;
-    if (d.hull > 0) {
-      d.hull = Math.max(0, Math.round((d.hull - days / RULES.hullLifeDays) * 1e6) / 1e6);
-      if (d.hull === 0) this.event(d, 'broke', `drone ${d.id}'s hull is worn out: it can still trade, but no longer work or travel`);
-    }
-    const loss = days / RULES.moduleLifeDays;
-    for (const m of d.modules) {
-      if (m.type === 'cargo pod' || m.condition <= 0) continue;
-      m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
-      if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${m.type} is worn out`);
-    }
+  /** A hull wears for the time its drone spends on actions */
+  private wearHull(d: Drone, minutes: number): void {
+    if (d.hull <= 0) return;
+    d.hull = Math.max(0, Math.round((d.hull - minutes / 60 / RULES.hullLifeHours) * 1e6) / 1e6);
+    if (d.hull === 0) this.event(d, 'broke', `drone ${d.id}'s hull is worn out: it can still trade and launch, but no longer work or travel`);
   }
 
   /** Every working module of a type wears for the time it works */
@@ -389,7 +447,6 @@ export class Sim {
 
   private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
     const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
-    d.agedAt = this.time;
     this.drones.push(d);
     this.arrive(d, place);
     // A new drone wakes at once, to be given its first action
@@ -407,6 +464,7 @@ export class Sim {
     let set = this.here.get(place);
     if (!set) this.here.set(place, set = new Set());
     set.add(d);
+    this.stirred.add(place);
   }
 
   private leave(d: Drone): void {
@@ -415,8 +473,9 @@ export class Sim {
   }
 
   private schedule(d: Drone, minutes: number, pending: Pending): void {
+    pending.seq = this.seq++;
     this.pending.set(d.id, pending);
-    this.due.push({ time: this.time + minutes, seq: this.seq++, drone: d.id });
+    this.due.push({ time: this.time + minutes, seq: pending.seq, drone: d.id });
   }
 
   private surveyOf(place: number, maker: number | null): Survey {

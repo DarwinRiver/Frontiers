@@ -1,11 +1,13 @@
 // A fleet that keeps growing: the balance check's player (#6). Every drone
 // sells what it makes at a fixed price, its inputs' cost plus a margin, and
-// buys what it needs whenever it can pay. The assembler
-// builds whichever kind of drone the market lacks most. Miners whose home
+// buys what it needs whenever it can pay. Assemblers make hull kits and
+// modules and sell them. Any drone with savings buys a hull kit and launches
+// whichever kind of drone the market lacks most, giving it enough credits to
+// buy its own modules and fuel; a drone whose hull is nearly worn out
+// launches its own successor and hands on its savings. Miners whose home
 // deposit runs low fly to richer ones they have surveys of and bring the ore
-// home to sell. Modules wear and hulls age: every drone buys new modules
-// from the assemblers to replace worn ones, and that is what pays for the
-// new drones that replace old ones.
+// home to sell. Modules and hulls wear with use: every drone buys new
+// modules to replace worn ones, and that is what pays the assemblers.
 
 const HOME = world.arrival;
 const MODULES = {
@@ -16,23 +18,30 @@ const MODULES = {
   explorer: ['engine', 'scanner', 'scanner', 'cargo pod'],
 };
 // What each kind of new drone takes, in plates and circuits
-const PARTS = { hull: [10, 2], engine: [4, 2], scanner: [1, 3], 'mining bot': [4, 1], refinery: [4, 2], fabricator: [3, 3], assembler: [5, 4], 'cargo pod': [4, 0] };
+const PARTS = { 'hull kit': [10, 2], engine: [4, 2], scanner: [1, 3], 'mining bot': [4, 1], refinery: [4, 2], fabricator: [3, 3], assembler: [5, 4], 'cargo pod': [4, 0] };
 // Cost plus a margin: 20 ferrite make 10 metal, 2 metal a plate, 3 a circuit
 const PRICE = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, circuit: 10, survey: 30,
   // Equipment: its plates and circuits plus a margin
-  hull: 110, engine: 60, scanner: 45, 'mining bot': 50, refinery: 60, fabricator: 65, assembler: 90, 'cargo pod': 35 };
+  'hull kit': 110, engine: 60, scanner: 45, 'mining bot': 50, refinery: 60, fabricator: 65, assembler: 90, 'cargo pod': 35 };
 /** A module is replaced when it works at less than this */
 const WORN = 0.4;
-const NEW_DRONE = { credits: 100, fuel: 20 };
-/** An assembler builds only from credits above this: the rest buys parts for replacement modules */
-const RESERVE = 300;
+/** Fuel a new drone buys */
+const NEW_FUEL = 20;
+/** A drone launches a new one from credits above this (an assembler keeps more, for parts) */
+const SAVINGS = 150, ASSEMBLER_SAVINGS = 400;
+/** A drone whose hull is below this launches its successor */
+const OLD = 0.08;
 
 // The program's own records (shared by all its drones)
 const census = { miner: 1, refiner: 1, manufacturer: 1, assembler: 1, explorer: 1, transporter: 1 };
+const retired = new Set();         // drones that have launched their successor
 
 async function drone(me) {
   const role = me.identity.split(':')[0];
   while (true) {
+    if (retired.has(me.id)) { await me.wait(24 * 30); continue; }
+    if (await outfit(me, role)) continue;
+    if (await invest(me, role)) continue;
     if (await upkeep(me)) continue;
     if (role === 'miner') await miner(me);
     else if (role === 'refiner') await refiner(me);
@@ -76,6 +85,59 @@ async function refuelFor(me, trip) {
   if (me.has('fuel') < need - me.fuel) await buyUpTo(me, 'fuel', need - me.fuel - me.has('fuel'), PRICE.fuel);
   if (me.has('fuel') > 0) await me.refuel();
   return me.fuel >= need;
+}
+
+// ---- New drones -------------------------------------------------------------
+
+/** What a new drone of a role needs to buy: its modules and its fuel */
+const startingCost = role => MODULES[role].reduce((s, m) => s + PRICE[m], 0) + (role === 'explorer' ? NEW_FUEL * PRICE.fuel : 0);
+
+/**
+ * A new drone starts with empty slots and an empty tank: it buys its
+ * modules and fuel. When none is for sale it goes dormant until one is.
+ */
+async function outfit(me, role) {
+  if (!MODULES[role]) return false;
+  const fitted = {};
+  for (const m of me.modules) fitted[m.type] = (fitted[m.type] ?? 0) + 1;
+  const want = {};
+  for (const m of MODULES[role]) want[m] = (want[m] ?? 0) + 1;
+  const missing = Object.keys(want).find(m => (fitted[m] ?? 0) < want[m]);
+  if (missing) {
+    if (me.has(missing) > 0) { await me.install(missing); return true; }
+    if (await buyUpTo(me, missing, 1, PRICE[missing])) return true;
+    // None for sale: bid for one, so the assemblers know it's wanted, and sleep until one is offered
+    if (!me.orders.some(o => o.side === 'buy' && o.good === missing)) { await me.bid(missing, PRICE[missing], 1); return true; }
+    await me.wait(24, { buy: missing, max: PRICE[missing] });
+    return true;
+  }
+  // Only explorers fly at once; others buy fuel when a trip needs it (refuelFor)
+  if (role === 'explorer' && me.fuel === 0) {
+    if (me.has('fuel') > 0) { await me.refuel(); return true; }
+    if (await buyUpTo(me, 'fuel', NEW_FUEL, PRICE.fuel)) return true;
+    await me.wait(24, { buy: 'fuel', max: PRICE.fuel });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Launches a new drone: the kind the market lacks, from savings, or its own
+ * successor when its hull is nearly worn out (handing on all its credits)
+ */
+async function invest(me, role) {
+  const successor = me.hull < OLD && role !== 'transporter';
+  const kind = successor ? role : lacking(me);
+  const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : SAVINGS;
+  if (!successor && me.credits < keep + startingCost(kind) + PRICE['hull kit']) return false;
+  if (me.place !== HOME) return false;
+  if (me.has('hull kit') === 0) return buyUpTo(me, 'hull kit', 1, PRICE['hull kit']);
+  const credits = successor ? me.credits : startingCost(kind) + 50;
+  const r = await me.launch(kind, credits);
+  if (!r.ok) return false;
+  census[kind] = (census[kind] ?? 0) + 1;
+  if (successor) { retired.add(me.id); census[role]--; }
+  return true;
 }
 
 // ---- Upkeep -----------------------------------------------------------------
@@ -149,54 +211,46 @@ async function manufacturer(me) {
 function lacking(me) {
   const offered = g => me.market(g).filter(o => o.side === 'sell').reduce((s, o) => s + o.units, 0);
   if (census.explorer < 2 && census.miner >= 6) return 'explorer';
+  // Goods piling up unsold call for the drones that use them
+  const assemblersWanted = census.assembler * 5 < census.miner + census.refiner + census.manufacturer;
+  if ((offered('plate') > 60 || offered('circuit') > 20) && assemblersWanted) return 'assembler';
+  if (offered('metal') > 60) return 'manufacturer';
+  if (offered('ferrite') > 200 || offered('ice') > 100) return 'refiner';
+  // Goods short call for the drones that make them
   if (offered('ferrite') < 40 || offered('ice') < 20) return 'miner';
   if (offered('metal') < 20 || offered('fuel') < 10) return 'refiner';
   if (offered('plate') < 15 || offered('circuit') < 6) return 'manufacturer';
   return census.assembler * 6 < census.miner + census.refiner + census.manufacturer ? 'assembler' : 'miner';
 }
 
-const plans = new Map();           // assembler id -> the kind of drone it is building
-
 /** Module types the colony's drones work with, to keep one of each for sale */
-const IN_USE = ['mining bot', 'refinery', 'fabricator', 'engine', 'scanner', 'assembler'];
+const IN_USE = ['mining bot', 'refinery', 'fabricator', 'engine', 'scanner', 'assembler', 'cargo pod'];
+
+/** Makes one of a piece of equipment, buying the parts it lacks; returns whether that took an action */
+async function makeOne(me, good) {
+  const [plates, circuits] = PARTS[good];
+  if (me.has('plate') >= plates && me.has('circuit') >= circuits) { await me.make(good); return true; }
+  if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), PRICE.circuit)) return true;
+  if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), PRICE.plate)) return true;
+  return false;
+}
 
 async function assembler(me) {
-  // A spare assembler module first, kept for itself: once its own wears
-  // out, only another assembler could make one
-  const spare = me.has('assembler') > 0 ? 1 : 0;
-  // Replacement modules next: every drone needs them, and they are what it earns from
-  for (const m of IN_USE) if (me.has(m) > (m === 'assembler' ? 1 : 0)) if (await sellAtMarket(me, m)) return;
-  const short = !spare ? 'assembler' : IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1) && (m !== 'assembler' || census.assembler > 1));
-  if (short) {
-    const [plates, circuits] = PARTS[short];
-    if (me.has('plate') >= plates && me.has('circuit') >= circuits) { await me.make(short); return; }
-    if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), PRICE.circuit)) return;
-    if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), PRICE.plate)) return;
-  }
-  if (me.credits < RESERVE) { await me.wait(2); return; }
-  let plan = plans.get(me.id);
-  if (!plan) plans.set(me.id, plan = lacking(me));
-  const parts = ['hull', ...MODULES[plan]];
-  const have = {};
-  for (const p of parts) have[p] = (have[p] ?? 0) + 1;
-  const missing = Object.keys(have).filter(p => me.has(p) < have[p]);
-  if (!missing.length) {
-    if (me.has('fuel') < NEW_DRONE.fuel) {
-      if (!await buyUpTo(me, 'fuel', NEW_DRONE.fuel - me.has('fuel'), PRICE.fuel)) await me.wait(1);
-      return;
-    }
-    const r = await me.build(plan, MODULES[plan], Math.min(NEW_DRONE.credits, me.credits), NEW_DRONE.fuel);
-    if (r.ok) { census[plan]++; plans.delete(me.id); }
-    else await me.wait(1);
-    return;
-  }
-  const next = missing[0];
-  const [plates, circuits] = PARTS[next];
-  if (me.has('plate') >= plates && me.has('circuit') >= circuits) { await me.make(next); return; }
-  // Buy parts at up to what a drone's worth of them has been costing
-  if (me.has('circuit') < circuits && await buyUpTo(me, 'circuit', circuits - me.has('circuit'), PRICE.circuit)) return;
-  if (me.has('plate') < plates && await buyUpTo(me, 'plate', plates - me.has('plate'), PRICE.plate)) return;
-  await me.wait(1);
+  // Keep everything it has made on offer (but a spare assembler module, kept
+  // for itself: once its own wears out, only another assembler could make one)
+  for (const m of ['hull kit', ...IN_USE]) if (me.has(m) > (m === 'assembler' ? 1 : 0)) if (await sellAtMarket(me, m)) return;
+  if (me.has('assembler') === 0 && await makeOne(me, 'assembler')) return;
+  // What new drones are bidding for, first
+  const bidFor = IN_USE.find(m => me.has(m) === 0 && me.market(m).some(o => o.side === 'buy' && !o.mine));
+  if (bidFor && await makeOne(me, bidFor)) return;
+  // Hull kits next: they are how the colony grows
+  if (me.has('hull kit') < 2 && await makeOne(me, 'hull kit')) return;
+  // Then one of each replacement module
+  const short = IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1) && (m !== 'assembler' || census.assembler > 1));
+  if (short && await makeOne(me, short)) return;
+  // Stocked up, or nothing to make with: dormant until plates are for sale if it needs them
+  if (short || me.has('hull kit') < 2) await me.wait(6, { buy: 'plate', max: PRICE.plate });
+  else await me.wait(6);
 }
 
 async function explorer(me) {

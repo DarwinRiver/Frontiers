@@ -9,9 +9,9 @@ test('every good has a use, apart from the tier-2 ores waiting for their recipes
 });
 
 test('what a drone takes, from ore', () => {
-  const bill = billOf({ hull: 1, engine: 1, 'mining bot': 1 });
+  const bill = billOf({ 'hull kit': 1, engine: 1, 'mining bot': 1 });
   // 18 plates and 5 circuits: 36 + 15 = 51 metal, made 10 at a time from 120 ferrite
-  assert.deepEqual(bill.batches, { hull: 1, engine: 1, 'mining bot': 1, plate: 18, circuit: 5, metal: 6 });
+  assert.deepEqual(bill.batches, { 'hull kit': 1, engine: 1, 'mining bot': 1, plate: 18, circuit: 5, metal: 6 });
   assert.deepEqual(bill.ores, { ferrite: 120 });
   assert.deepEqual(billOf({ fuel: 10 }).ores, { ice: 10 });
 });
@@ -30,7 +30,7 @@ test('First landing can be won on every seed: first fuel and first drone from wh
 test('the check finds a fleet that cannot win', () => {
   const noAssembler = { ...FIRST_LANDING, fleet: FIRST_LANDING.fleet.filter(d => d.identity !== 'assembler') };
   const check = checkScenario(noAssembler, generateWorld(1));
-  assert.ok(check.problems.some(p => /needs a assembler|can build/.test(p)), check.problems.join('; '));
+  assert.ok(check.problems.some(p => /needs a assembler/.test(p)), check.problems.join('; '));
   const noIce = generateWorld(1);
   noIce.bodies[noIce.arrival].deposits = noIce.bodies[noIce.arrival].deposits.filter(d => d.ore !== 'ice');
   assert.ok(checkScenario(FIRST_LANDING, noIce).problems.some(p => /needs ice/.test(p)));

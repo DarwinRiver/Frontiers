@@ -18,15 +18,16 @@ test('a fleet program trades its way to a new drone', async () => {
   const { sim, report } = await run(bootstrap, { seed: 'bootstrap', days: 10 });
   assert.equal(report.ended, 'time', report.why);
   assert.deepEqual(report.stopped, []);
-  assert.equal(sim.stats.built, 1);
+  assert.equal(sim.stats.launched, 1);
   const child = sim.drones[6];
   assert.equal(child.identity, 'miner:2');
+  assert.deepEqual(child.modules.map(m => m.type).sort(), ['engine', 'mining bot'], 'it bought and fitted its own modules');
   const surveyed = [...sim.drones[0].knowledge.keys()].find(p => p !== sim.world.arrival)!;
   assert.equal(child.knowledge.get(surveyed)?.maker, 0, 'the new miner bought the explorer\'s survey');
   assert.ok(sim.market.stats.surveysSold >= 1);
   assert.ok(sim.market.stats.trades > 10);
   assert.equal(sim.moneySupply, 600000);
-  const built = sim.events.find(e => e.kind === 'built')!;
+  const built = sim.events.find(e => e.kind === 'launched')!;
   console.log(`  bootstrap.js: first new drone on day ${(built.time / 1440).toFixed(1)}, ${sim.market.stats.trades} trades, ` +
     `${report.rounds} rounds in ${report.ms.toFixed(0)} ms`);
 });
