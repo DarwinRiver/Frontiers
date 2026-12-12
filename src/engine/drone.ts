@@ -1,0 +1,77 @@
+// A drone: what it is, where it is, and what it holds and knows. Credits are
+// kept in hundredths (cents) so sums are exact.
+import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts';
+
+export interface InstalledModule {
+  type: ModuleType;
+  mk: number;
+  /** 1 when new: how well it works. Use wears it down to 0 (RULES.moduleLifeHours) */
+  condition: number;
+}
+
+/** What a survey shows: every mineable deposit at a place, as it was then */
+export interface Survey {
+  place: number;
+  /** Game minute it was made */
+  time: number;
+  /** The drone that made it, the only one that may sell it (null: nobody may) */
+  maker: number | null;
+  deposits: { ore: Ore; abundance: number; reserve: number }[];
+}
+
+export class Drone {
+  readonly id: number;
+  /** Chosen by its launcher, fixed for life; the game gives it no meaning */
+  readonly identity: string;
+  /** Where it is; null while travelling */
+  place: number | null;
+  /** Where it's going, while travelling */
+  destination: number | null = null;
+  /** While travelling: where from, and when it left and arrives (game minutes) */
+  from: number | null = null;
+  departed = 0;
+  arrives = 0;
+  /** What it's doing now, in a few words ('mine ferrite', 'wait') */
+  doing = 'arriving';
+  modules: InstalledModule[];
+  cargo = new Map<Good, number>();
+  fuel: number;
+  cents: number;
+  /** Hold space set aside for what an action under way will produce */
+  reserved = 0;
+  /** The hull's condition: 1 when new, worn down to 0 by use (RULES.hullLifeHours); everything it does is scaled by it */
+  hull = 1;
+  /** Surveys it knows, by place: made or bought */
+  knowledge = new Map<number, Survey>();
+
+  constructor(id: number, identity: string, place: number, modules: ModuleType[], fuel: number, cents: number) {
+    this.id = id;
+    this.identity = identity;
+    this.place = place;
+    this.modules = modules.map(type => ({ type, mk: 1, condition: 1 }));
+    this.fuel = fuel;
+    this.cents = cents;
+  }
+
+  /** How many modules of a type it has fitted, worn or not */
+  count(type: ModuleType): number { return this.modules.filter(m => m.type === type).length; }
+  /** What its modules of a type can do together, in new modules' worth, scaled by its hull */
+  power(type: ModuleType): number {
+    let sum = 0;
+    for (const m of this.modules) if (m.type === type) sum += m.condition;
+    return sum * this.hull;
+  }
+  /** Its best module of a type, scaled by its hull (an engine: how fast it travels) */
+  best(type: ModuleType): number {
+    let top = 0;
+    for (const m of this.modules) if (m.type === type) top = Math.max(top, m.condition);
+    return top * this.hull;
+  }
+  has(good: Good): number { return this.cargo.get(good) ?? 0; }
+  get hold(): number { return holdFor(this.modules.map(m => m.type)); }
+  get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }
+  get holdFree(): number { return this.hold - this.holdUsed - this.reserved; }
+
+  add(good: Good, n: number): void { if (n !== 0) this.cargo.set(good, this.has(good) + n); if (this.has(good) === 0) this.cargo.delete(good); }
+  take(good: Good, n: number): void { this.add(good, -n); }
+}

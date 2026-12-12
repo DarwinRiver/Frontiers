@@ -1,0 +1,164 @@
+// Scoring (#8): milestones, each worth more the earlier it's reached, and
+// records of how big, busy and varied the colony is. No browser code, so it
+// runs in the simulation worker, the balance tool and tests.
+import { GOODS, type Good } from '../engine/data.ts';
+import type { Sim } from '../engine/sim.ts';
+import type { RunStats } from './stats.ts';
+
+/** A milestone reached at the very end of a run is still worth this share of its points */
+export const LATE_SHARE = 0.25;
+
+interface MilestoneDef {
+  id: string;
+  name: string;
+  /** Points if reached at the start of the run */
+  points: number;
+  /** Not in this version of the game yet: why */
+  locked?: string;
+  reached?: (s: Sim, working: number) => boolean;
+}
+
+const made = (s: Sim, kind: string): boolean =>
+  Object.keys(s.stats.made).some(g => GOODS[g as Good]?.kind === kind && s.stats.made[g] > 0);
+
+const population = (n: number, points: number): MilestoneDef =>
+  ({ id: `drones-${n}`, name: `${n.toLocaleString('en')} working drones`, points, reached: (_s, w) => w >= n });
+
+export const MILESTONES: readonly MilestoneDef[] = [
+  { id: 'fuel', name: 'First fuel refined', points: 50, reached: s => (s.stats.made.fuel ?? 0) > 0 },
+  { id: 'part', name: 'First part made', points: 50, reached: s => made(s, 'part') },
+  { id: 'module', name: 'First module made', points: 50, reached: s => made(s, 'equipment') },
+  { id: 'survey', name: 'First survey sold', points: 50, reached: s => s.market.stats.surveysSold > 0 },
+  { id: 'drone', name: 'First new drone', points: 100, reached: s => s.stats.launched > 0 },
+  population(10, 100),
+  population(25, 150),
+  population(100, 200),
+  population(500, 250),
+  population(1000, 300),
+  { id: 'all-surveyed', name: 'Every body surveyed', points: 150, reached: s => s.surveyed.size === s.world.bodies.length },
+  { id: 'station', name: 'First station', points: 100, locked: 'stations come later' },
+  { id: 'mk2', name: 'First Mk II module working', points: 200, locked: 'tier 2 comes later' },
+  { id: 'mk3', name: 'First Mk III module working', points: 300, locked: 'tier 3 comes later' },
+];
+
+export interface MilestoneScore {
+  id: string; name: string;
+  /** Its points if reached at the start */
+  max: number;
+  /** Points it earned (0 until reached) */
+  points: number;
+  /** The game minute it was reached */
+  time?: number;
+  locked?: string;
+}
+
+export interface RecordScore {
+  id: string; name: string;
+  /** What it measures, for the scorecard */
+  how: string;
+  value: number;
+  /** The value shown, with its unit */
+  shown: string;
+  points: number;
+}
+
+export interface Scorecard {
+  total: number;
+  milestones: MilestoneScore[];
+  records: RecordScore[];
+  /** The scorecard is final: the run is over */
+  final: boolean;
+}
+
+/**
+ * Most records score 100 points for each doubling: 100 × log2(1 + value / unit).
+ * The unit is about what the starting fleet manages, so doubling the colony is
+ * always worth the same, whether from 6 drones to 12 or from 500 to 1,000.
+ */
+const doubling = (value: number, unit: number): number => Math.round(100 * Math.log2(1 + Math.max(0, value) / unit));
+
+const n = (v: number, digits = 0): string => v.toLocaleString('en', { maximumFractionDigits: digits });
+
+export class Scorer {
+  private sim: Sim;
+  private stats: RunStats;
+  private reached = new Map<string, number>();
+  private launched = -1;
+  private working = 0;
+
+  constructor(sim: Sim, stats: RunStats) {
+    this.sim = sim;
+    this.stats = stats;
+  }
+
+  /** Points a milestone earns if reached at game minute `time` */
+  worth(points: number, time: number): number {
+    const share = Math.min(1, Math.max(0, time / this.sim.end));
+    return Math.round(points * (1 - (1 - LATE_SHARE) * share));
+  }
+
+  /** Checks for milestones reached: call after each round */
+  update(): void {
+    const { sim } = this;
+    // Only a launch adds working drones, so count them only then
+    if (sim.stats.launched !== this.launched) {
+      this.launched = sim.stats.launched;
+      this.working = this.countWorking();
+    }
+    for (const m of MILESTONES) {
+      if (m.locked || this.reached.has(m.id) || !m.reached!(sim, this.working)) continue;
+      this.reached.set(m.id, sim.time);
+      sim.note('milestone', -1, `milestone: ${m.name.charAt(0).toLowerCase() + m.name.slice(1)} (+${this.worth(m.points, sim.time)} points)`);
+    }
+  }
+
+  private countWorking(): number {
+    let w = 0;
+    for (const d of this.sim.drones) if (d.hull > 0) w++;
+    return w;
+  }
+
+  /** The scorecard as it stands (final once the run is over) */
+  card(): Scorecard {
+    const { sim, stats } = this;
+    const milestones: MilestoneScore[] = MILESTONES.map(m => {
+      const time = this.reached.get(m.id);
+      return { id: m.id, name: m.name, max: m.points, points: time === undefined ? 0 : this.worth(m.points, time),
+        ...(time === undefined ? {} : { time }), ...(m.locked ? { locked: m.locked } : {}) };
+    });
+
+    // Market volume and output: a day's average over the last tenth of the days so far
+    const rows = stats.rows;
+    const last = rows.slice(-Math.max(1, Math.ceil(rows.length / 10)));
+    const avg = (f: (r: (typeof rows)[number]) => number) => last.length ? last.reduce((a, r) => a + f(r), 0) / last.length : 0;
+    const volume = avg(r => r.volume);
+    const output = avg(r => Object.entries(r.made).reduce((a, [g, k]) => a + k * (GOODS[g as Good]?.tier ?? 1), 0));
+
+    const working = this.countWorking();
+    const places = new Set<number>();
+    for (const d of sim.drones) if (d.hull > 0 && d.place !== null) places.add(d.place);
+    const others = sim.surveyed.size - (sim.surveyed.has(sim.world.arrival) ? 1 : 0);
+    const variety = Object.values(sim.stats.made).filter(k => k > 0).length;
+    // Highest tier made: everything is tier 1 until tier 2 arrives
+    const tier = Math.max(0, ...Object.keys(sim.stats.made).filter(g => sim.stats.made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
+
+    const records: RecordScore[] = [
+      { id: 'population', name: 'Population', how: 'working drones now; 100 points each time the starting six double',
+        value: working, shown: `${n(working)} drones`, points: doubling(working, 6) },
+      { id: 'volume', name: 'Market volume', how: 'credits traded a day, over the last tenth of the run; 100 points a doubling of 100',
+        value: volume, shown: `${n(volume)} credits a day`, points: doubling(volume, 100) },
+      { id: 'output', name: 'Output', how: 'goods made a day, weighted by tier, over the last tenth of the run; 100 points a doubling of 50',
+        value: output, shown: `${n(output)} a day`, points: doubling(output, 50) },
+      { id: 'knowledge', name: 'Knowledge', how: 'bodies surveyed besides the arrival body; 100 points a doubling',
+        value: others, shown: `${others} of ${sim.world.bodies.length - 1}`, points: doubling(others, 1) },
+      { id: 'reach', name: 'Reach', how: 'bodies with a working drone; 100 points a doubling',
+        value: places.size, shown: `${places.size} ${places.size === 1 ? 'body' : 'bodies'}`, points: doubling(places.size, 1) },
+      { id: 'variety', name: 'Variety', how: 'kinds of goods made; 100 points a doubling of 3',
+        value: variety, shown: `${variety} goods`, points: doubling(variety, 3) },
+      { id: 'tech', name: 'Tech level', how: 'highest tier of goods made; 100 points a tier',
+        value: tier, shown: `tier ${tier}`, points: 100 * tier },
+    ];
+    const total = milestones.reduce((a, m) => a + m.points, 0) + records.reduce((a, r) => a + r.points, 0);
+    return { total, milestones, records, final: sim.over };
+  }
+}

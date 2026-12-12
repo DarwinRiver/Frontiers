@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frontiers</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="coi.js"></script>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Frontiers</h1>
+    <form id="setup" class="setup">
+      <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
+      <label>Seed <input id="seed" value="1" size="8"></label>
+      <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
+      <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
+      <button id="start" type="submit">Run</button>
+    </form>
+    <div class="run-controls" role="group" aria-label="Speed">
+      <button id="pause" type="button" disabled>Pause</button>
+      <span class="speeds" id="speeds"></span>
+    </div>
+  </header>
+  <details id="workshop" class="workshop" open>
+    <summary>Workshop: <span id="fleet-name">your fleet</span></summary>
+    <div class="workshop-body" id="drop">
+      <div class="workshop-code">
+        <div class="toolbar">
+          <button type="button" id="open">Open a card or .js file…</button>
+          <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
+          <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
+          <span class="spacer"></span>
+          <button type="button" id="save-card">Save as card</button>
+          <button type="button" id="save-js">Save .js</button>
+        </div>
+        <textarea id="code" aria-label="Your fleet's program"></textarea>
+        <ul id="checks" class="checks" aria-live="polite"></ul>
+        <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
+      </div>
+      <figure class="workshop-card">
+        <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
+        <figcaption class="note" id="card-note">The card for your fleet: its front, and its code on the back.</figcaption>
+      </figure>
+    </div>
+  </details>
+
+  <section class="tiles" id="tiles" aria-label="The colony now"></section>
+  <div class="progress"><div id="progress-bar"></div></div>
+  <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
+
+  <main class="grid">
+    <section class="card map-card">
+      <div class="card-head">
+        <h2 id="map-title">The system</h2>
+        <label class="check"><input id="whole" type="checkbox"> Whole system</label>
+      </div>
+      <div id="map" class="map"></div>
+      <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones.</p>
+    </section>
+    <section class="card feed-card">
+      <h2>Events</h2>
+      <ol id="feed" class="feed" aria-live="off"></ol>
+    </section>
+
+    <section class="card score-card" id="score-card">
+      <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
+      <div class="score-cols">
+        <div><h3>Milestones</h3><p class="note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
+        <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
+          <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+          <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
+          <table id="results" class="records"><thead><tr><th>When</th><th>Fleet</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card"><h2>Drones by role</h2><p class="note">Working drones at the end of each day</p>
+      <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by role, a day"></div></section>
+    <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>
+      <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
+    <section class="card"><h2>Prices</h2><p class="note">Average price paid a day, in credits</p>
+      <div class="ex-legend" id="lg-prices"></div><div class="ex-chart" id="ch-prices" aria-label="Average prices a day"></div></section>
+    <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by role, now (the total never changes)</p>
+      <div class="ex-chart" id="ch-money" aria-label="Credits held by role"></div></section>
+    <section class="card"><h2>Output</h2><p class="note">Goods made a day</p>
+      <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
+    <section class="card"><h2>Ore left</h2><p class="note">In the deposits the colony has surveyed</p>
+      <div class="ex-legend" id="lg-ore"></div><div class="ex-chart" id="ch-ore" aria-label="Ore left in surveyed deposits"></div></section>
+
+    <section class="card drones-card">
+      <div class="card-head">
+        <h2>Drones</h2>
+        <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
+      </div>
+      <div class="table-wrap"><table id="drones"><thead><tr>
+        <th>#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th>
+      </tr></thead><tbody></tbody></table></div>
+      <p class="note" id="table-note"></p>
+    </section>
+    <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p></section>
+  </main>
+</body>
+</html>

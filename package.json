@@ -1,0 +1,22 @@
+{
+  "name": "frontiers",
+  "private": true,
+  "description": "Frontiers: program a fleet of drones that colonizes a star system",
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "check": "tsc --noEmit",
+    "build": "node tools/build.ts",
+    "serve": "node tools/serve.ts",
+    "smoke": "node tools/smoke.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0",
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
