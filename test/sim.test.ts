@@ -110,6 +110,7 @@ test('any drone launches a new drone from a hull kit and funds it; money stays f
   const supply = fresh.moneySupply;
   let born: Drone | undefined;
   step(fresh, d => d === m ? { type: 'launch', identity: 'miner:2', credits: 250.5 } : undefined);
+  assert.equal(fresh.moneySupply, supply, 'while it launches, the credits it gives are counted');
   while (!born && !fresh.over) step(fresh, (d, wk) => {
     if (wk.result.ok && wk.result.started && d.identity === 'miner:2') born = d;
     return undefined;

@@ -11,7 +11,7 @@ import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
 const args = process.argv.slice(2);
-const file = args[0] ?? new URL('../test/programs/growth.js', import.meta.url).pathname;
+const file = args[0] ?? new URL('../samples/starter.js', import.meta.url).pathname;
 const days = Number(args[1] ?? 90);
 const seeds = args.length > 2 ? args.slice(2) : ['1', '2', '3'];
 const every = Math.max(1, Math.round(days / 9));

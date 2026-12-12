@@ -19,7 +19,7 @@ npm test                           # the engine's and the fleet worker's tests
 npm run check                      # type check
 node tools/engine-speed.ts 10000   # engine speed with 10,000 drones
 node tools/fleet-speed.ts 10000    # engine, messages and program together
-node tools/balance.ts             # play test/programs/growth.js for 90 days and report
+node tools/balance.ts             # play samples/starter.js for 90 days and report
 ```
 
 To watch a run in the browser:

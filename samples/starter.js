@@ -57,14 +57,14 @@ const SAVINGS = 150, ASSEMBLER_SAVINGS = 400;
 /** A drone whose hull is below this launches its successor */
 const OLD = 0.08;
 
-// The fleet's own records, shared by all its drones
-const census = { miner: 1, refiner: 1, manufacturer: 1, assembler: 1, explorer: 1, transporter: 1 };
-const retired = new Set();         // drones that have launched their successor
+// Each drone runs its own copy of this program: these variables are its
+// own, and it learns about the other drones only through the market
+let retired = false;               // it has launched its successor
 
 async function drone(me) {
   const role = me.identity.split(':')[0];
   while (true) {
-    if (retired.has(me.id)) {
+    if (retired) {
       // Retired: it keeps everything it holds on offer, so nothing useful is lost
       const unsold = Object.keys(me.cargo).find(g => START[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
       if (unsold) await me.offer(unsold, ask(me, unsold));
@@ -96,8 +96,8 @@ async function drone(me) {
 //   over the inputs. If nobody sells at that price, it bids a little over
 //   what the input is worth (no more than that most), so sellers can see
 //   what's wanted (making to order).
-const seen = {};                   // drone id -> { good: last price it saw }
-const asks = {};                   // drone id -> { good: its asking price }
+const seen = {};                   // good -> the last price it saw
+const asks = {};                   // good -> its asking price
 const MARGIN_SELL = 0.15;          // a seller's margin over its costs
 const MARGIN_BUY = 0.1;            // what a buyer keeps of its products' worth
 const SHORT = 40;                  // a drone with fewer credits than this is short of cash
@@ -106,10 +106,9 @@ const clampPrice = (good, p) => Math.round(Math.min(START[good] * 5, Math.max(ST
 
 /** What a good is worth where the drone is */
 function worth(me, good) {
-  const mine = (seen[me.id] ??= {});
   const r = me.recent(good);
-  if (r) mine[good] = r.average;
-  if (mine[good] !== undefined) return mine[good];
+  if (r) seen[good] = r.average;
+  if (seen[good] !== undefined) return seen[good];
   // Never traded: at least what it costs to make, plus a margin
   return world.recipes[good] ? Math.max(START[good], cost(me, good) * (1 + MARGIN_SELL)) : START[good];
 }
@@ -137,22 +136,21 @@ function payFor(me, input, product) {
 /** What a drone asks for a good, moved by how it has been selling */
 const lastHeld = {}, sinceSale = {};
 function ask(me, good) {
-  const mine = (asks[me.id] ??= {});
   const floor = cost(me, good) * (me.credits < SHORT ? 0.5 : 1 + MARGIN_SELL);
-  mine[good] ??= Math.max(worth(me, good), floor);
-  const key = me.id + ':' + good, held = me.has(good);
+  asks[good] ??= Math.max(worth(me, good), floor);
+  const key = good, held = me.has(good);
   if (lastHeld[key] === undefined) { lastHeld[key] = held; sinceSale[key] = me.time; }
   if (held < lastHeld[key]) {
     // Sold some: if little is left, it could ask more
     sinceSale[key] = me.time;
-    if (held < (STOCK[good] ?? 10) / 2) mine[good] *= 1.05;
+    if (held < (STOCK[good] ?? 10) / 2) asks[good] *= 1.05;
   } else if (me.time - sinceSale[key] >= STALE) {
     sinceSale[key] = me.time;
-    mine[good] *= 0.95;
+    asks[good] *= 0.95;
   }
   lastHeld[key] = held;
-  mine[good] = clampPrice(good, Math.max(floor, mine[good]));
-  return mine[good];
+  asks[good] = clampPrice(good, Math.max(floor, asks[good]));
+  return asks[good];
 }
 
 /** Keeps a good on offer at its asking price, selling first into any bid that pays as much; returns whether that took an action */
@@ -280,8 +278,7 @@ async function invest(me, role) {
   const credits = successor ? me.credits : startingCost(me, kind) + 50;
   const r = await me.launch(kind, credits);
   if (!r.ok) return false;
-  census[kind] = (census[kind] ?? 0) + 1;
-  if (successor) { retired.add(me.id); census[role]--; }
+  if (successor) retired = true;
   return true;
 }
 
@@ -301,7 +298,7 @@ async function upkeep(me) {
 // ---- Jobs -------------------------------------------------------------------
 
 const homeDeposit = (me, ore) => me.knows(HOME)?.deposits.find(d => d.ore === ore);
-const ranOut = new Map();          // drone id -> { ore: time it found the ore gone }
+const ranOut = {};                 // ore -> when it found the home deposit gone
 
 async function miner(me) {
   // Keep some ice for fuel on hand; the rest of the hold is ferrite
@@ -316,10 +313,10 @@ async function miner(me) {
   }
   for (const good of ['ice', 'ferrite']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (full) { await me.wait(1); return; }
-  const out = ranOut.get(me.id)?.[ore];
+  const out = ranOut[ore];
   if (out === undefined || me.time - out > 2880) {
     const r = await me.mine(ore);
-    if (!r.ok && /run out/.test(r.why)) ranOut.set(me.id, { ...ranOut.get(me.id), [ore]: me.time });
+    if (!r.ok && /run out/.test(r.why)) ranOut[ore] = me.time;
     return;
   }
   // The home deposit has run out: mine somewhere it knows that has the ore
@@ -353,21 +350,23 @@ async function manufacturer(me) {
   await me.wait(1);
 }
 
-/** The kind of drone the market lacks most, judged from what's on sale here */
+/** The kind of drone the market lacks most, judged from what's on sale and wanted here */
 function lacking(me) {
-  const offered = g => me.market(g).filter(o => o.side === 'sell').reduce((s, o) => s + o.units, 0);
-  if (census.explorer < 2 && census.miner >= 6) return 'explorer';
+  const units = (g, side) => me.market(g).filter(o => o.side === side).reduce((s, o) => s + o.units, 0);
+  const offered = g => units(g, 'sell'), wanted = g => units(g, 'buy');
+  // Nobody selling surveys here: now and then, someone should explore
+  if (!offered('survey') && Math.random() < 0.1) return 'explorer';
   // Goods piling up unsold call for the drones that use them
-  const assemblersWanted = census.assembler * 5 < census.miner + census.refiner + census.manufacturer;
-  if ((offered('plate') > 60 || offered('circuit') > 20) && assemblersWanted) return 'assembler';
-  // (but never many more of a kind than of the drones that supply it)
+  if (offered('plate') > 60 || offered('circuit') > 20) return 'assembler';
   if (offered('metal') > 60) return 'manufacturer';
-  if ((offered('ferrite') > 200 || offered('ice') > 100)) return 'refiner';
+  if (offered('ferrite') > 200 || offered('ice') > 100) return 'refiner';
   // Goods short call for the drones that make them
   if (offered('ferrite') < 40 || offered('ice') < 20) return 'miner';
   if (offered('metal') < 20 || offered('fuel') < 10) return 'refiner';
   if (offered('plate') < 15 || offered('circuit') < 6) return 'manufacturer';
-  return census.assembler * 6 < census.miner + census.refiner + census.manufacturer ? 'assembler' : 'miner';
+  // Equipment wanted that nobody sells: more assemblers
+  if (EQUIPMENT.some(m => wanted(m) > 0 && !offered(m))) return 'assembler';
+  return 'miner';
 }
 
 /** Module types the colony's drones work with, to keep one of each for sale */
@@ -393,7 +392,7 @@ async function assembler(me) {
   // Hull kits next: they are how the colony grows
   if (me.has('hull kit') < 2 && await makeOne(me, 'hull kit')) return;
   // Then one of each replacement module
-  const short = IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1) && (m !== 'assembler' || census.assembler > 1));
+  const short = IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1));
   if (short && await makeOne(me, short)) return;
   // Stocked up, or nothing to make with: dormant until plates are for sale if it needs them
   if (short || me.has('hull kit') < 2) await me.wait(6, { buy: 'plate', max: payFor(me, 'plate', 'hull kit') });

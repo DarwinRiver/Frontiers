@@ -63,7 +63,8 @@ const others = [];
   assert.match(whyOf(report, 2), /its program ended/);
   assert.match(whyOf(report, 4), /is an await missing\? \(line 5\)/);
   assert.match(whyOf(report, 5), /waiting for something that is not an action/);
-  assert.match(whyOf(report, 3), /drone 3 tried to act for drone 1: a drone can only act for itself/);
+  // `others` is each drone's own list, so the manufacturer's is empty: drones can't reach each other
+  assert.match(whyOf(report, 3), /Cannot read properties of undefined \(reading 'wait'\) \(line 7\)/);
   assert.equal(report.stopped.length, 5);
   assert.ok(sim.drones[1].has('ice') > 0, 'the miner carried on');
   assert.ok(sim.events.some(e => e.kind === 'stopped' && e.drone === 0));
@@ -167,4 +168,46 @@ test('drones see the trades made where they are over the last day, but not who m
   assert.equal(first.none, null);
   assert.ok(logs.some(l => l === '{"later":0}'), 'trades older than a day are forgotten');
   assert.equal(sim.drones.length, 6);
+});
+
+test('drones share nothing but the market: each has its own variables, and nothing global can carry a message', async () => {
+  const source = `
+let mine = 0;                     // each drone's own
+const notes = [];
+async function drone(me) {
+  const said = me.identity === 'explorer';
+  const tries = {
+    variable: () => { if (said) mine = 42; return mine === 42; },
+    list: () => { if (said) notes.push('hi'); return notes.length > 0; },
+    globalThis: () => { if (said) globalThis.note = 'hi'; return typeof globalThis === 'object' && globalThis.note === 'hi'; },
+    prototype: () => { if (said) Array.prototype.note = 'hi'; return [].note === 'hi'; },
+    objectProto: () => { if (said) Object.prototype.note = 'hi'; return ({}).note === 'hi'; },
+    math: () => { if (said) Math.note = 'hi'; return Math.note === 'hi'; },
+    world: () => { if (said) world.bodies[0].note = 'hi'; return world.bodies[0].note === 'hi'; },
+    worldRules: () => { if (said) world.rules.note = 'hi'; return world.rules.note === 'hi'; },
+    me: () => { if (said) Object.getPrototypeOf(me).note = 'hi'; return me.note === 'hi'; },
+    market: () => { const t = me.trades(); if (said && t[0]) t[0].note = 'hi'; return !!t[0] && t[0].note === 'hi'; },
+    newFunction: () => { if (said) (function () {}).constructor('return this')().note = 'hi'; return false; },
+    asyncFunction: () => { if (said) (async function () {}).constructor('return this'); return false; },
+    evaluate: () => { if (said) eval('1'); return false; },
+    process: () => typeof process !== 'undefined' || typeof self !== 'undefined' || typeof require !== 'undefined',
+  };
+  const heard = [], blocked = [];
+  for (const [name, f] of Object.entries(tries)) {
+    try { if (f()) heard.push(name); } catch (e) { blocked.push(name); }
+  }
+  console.log(JSON.stringify({ heard, blocked, random: Math.random() }));
+  while (true) await me.wait(24);
+}`;
+  const { report } = await run(source, { days: 1 });
+  assert.deepEqual(report.stopped, []);
+  const lines = new Map(report.logs.map(l => [l.drone, JSON.parse(l.text)]));
+  const explorer = lines.get(0), miner = lines.get(1);
+  // The explorer sees only its own variables
+  assert.deepEqual(explorer.heard, ['variable', 'list']);
+  for (const name of ['globalThis', 'prototype', 'objectProto', 'math', 'world', 'worldRules', 'me', 'newFunction', 'asyncFunction', 'evaluate'])
+    assert.ok(explorer.blocked.includes(name), `${name} is refused`);
+  // ...and the others hear nothing of it
+  for (const [drone, l] of lines) if (drone !== 0) assert.deepEqual(l.heard, [], `drone ${drone} heard ${l.heard}`);
+  assert.notEqual(explorer.random, miner.random, 'each drone has its own random numbers');
 });
