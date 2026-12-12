@@ -307,7 +307,7 @@ export class Sim {
     // A drone can't set off on a trip that would wear out its hull or engine on the way
     const hours = minutes / 60, trip = `a trip of ${Math.ceil(hours)} hours`;
     const hullLeft = d.hull * RULES.hullLifeHours;
-    const engineLeft = Math.max(...d.modules.filter(m => m.type === 'engine').map(m => m.condition)) * RULES.moduleLifeHours;
+    const engineLeft = Math.max(...d.modules.filter(m => m.type === 'engine').map(m => m.condition)) * RULES.engineLifeHours;
     if (hours >= Math.min(hullLeft, engineLeft)) {
       return { why: `its ${hullLeft <= engineLeft ? 'hull' : 'engine'} would wear out before it got there (${trip})` };
     }
@@ -518,7 +518,7 @@ export class Sim {
 
   /** Every working module of a type wears for the time it works */
   private wear(d: Drone, type: ModuleType, minutes: number): void {
-    const loss = minutes / 60 / RULES.moduleLifeHours;
+    const loss = minutes / 60 / (type === 'engine' ? RULES.engineLifeHours : RULES.moduleLifeHours);
     for (const m of d.modules) {
       if (m.type !== type || m.condition <= 0) continue;
       m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);

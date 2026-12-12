@@ -77,7 +77,7 @@ export const RULES = {
   podHold: 100,
   tank: 50,
   /** Travel: AU a game day with an engine, and fuel an AU */
-  auPerDay: 0.5,
+  auPerDay: 2,
   fuelPerAu: 2,
   /** The shortest trip, in game minutes (between a planet and its moon) */
   minTripMinutes: 60,
@@ -100,11 +100,13 @@ export const RULES = {
   /**
    * Wear: a module's condition starts at 1 and is how well it works (a
    * mining bot at 0.6 mines 60% as much). Each hour of work takes
-   * 1/moduleLifeHours off (an engine: each hour of travel). Wear comes only
+   * 1/moduleLifeHours off (an engine: 1/engineLifeHours each hour of travel). Wear comes only
    * from use: an idle or dormant module doesn't wear. Cargo pods don't wear.
    * A worn module is replaced with a new one (install).
    */
   moduleLifeHours: 400,
+  /** An engine lasts longer: hours of travel, so that reaching other bodies pays (#10) */
+  engineLifeHours: 1200,
   /**
    * A hull wears 1/hullLifeHours for each hour of actions its drone takes
    * (waiting doesn't count), and everything its drone does is scaled by its

@@ -1,0 +1,51 @@
+// The samples players start from (#10): the lessons do what their notes say,
+// and the starter card grows a colony.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
+import { runFleet } from '../src/fleet/host.ts';
+import { nodeWorker } from '../src/fleet/node.ts';
+import { Scorer } from '../src/run/score.ts';
+import { RunStats } from '../src/run/stats.ts';
+
+async function play(file: string, days: number, seed = '1') {
+  const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
+  const logs: string[] = [];
+  const report = await runFleet(sim, readFileSync(new URL(`../samples/${file}`, import.meta.url), 'utf8'), {
+    newWorker: nodeWorker, timeLimit: 10000, onLog: l => logs.push(`${l.drone}: ${l.text}`),
+    onRound: () => { stats.update(); scorer.update(); },
+  });
+  stats.update(); scorer.update();
+  const reached = new Set(scorer.card().milestones.filter(m => m.time !== undefined).map(m => m.id));
+  return { sim, report, logs, reached };
+}
+
+test('lesson 1: the miner fills its hold with ice and offers it; the others wait', async () => {
+  const { sim, report, logs } = await play('lesson1-one-drone.js', 5);
+  assert.equal(report.stopped.length, 0);
+  const miner = sim.drones.find(d => d.identity === 'miner')!;
+  assert.ok(miner.has('ice') > 150, 'a nearly full hold of ice');
+  assert.ok(logs.some(l => /^1: hold full: offering \d+ ice at 2$/.test(l)), 'its log says so');
+  assert.equal(sim.market.stats.trades, 0, 'nobody buys yet');
+});
+
+test('lesson 2: the refiner buys ice from the miner and makes fuel', async () => {
+  const { sim, report, logs, reached } = await play('lesson2-trading.js', 10);
+  assert.equal(report.stopped.length, 0);
+  assert.ok(sim.market.stats.trades > 0);
+  assert.ok((sim.stats.made.fuel ?? 0) > 0);
+  assert.ok(reached.has('fuel'), 'the first-fuel milestone');
+  assert.ok(logs.some(l => /^2: bought \d+ ice for/.test(l)));
+  assert.equal(sim.moneySupply, 6000 * 100);
+});
+
+for (const seed of ['1', '2', '3']) {
+  test(`the starter card grows a colony (seed ${seed}, 60 days)`, async () => {
+    const { sim, report, reached } = await play('starter.js', 60, seed);
+    assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
+    for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10', 'drones-25']) assert.ok(reached.has(m), `reaches ${m}`);
+    assert.ok(sim.drones.filter(d => d.hull > 0).length >= 25);
+  });
+}

@@ -1,0 +1,80 @@
+// Lesson 2: Trading Between Two Drones
+//
+// @name Lesson 2: Trading
+// @description Tutorial lesson 2. The miner mines ice and sells it; the refiner buys the ice, turns it into water and then fuel, and sells the fuel. Credits change hands for every unit.
+// @designer Frontiers tutorial
+// @version 1.0
+// @traits Miner, Refiner, Trader
+//
+// WHAT THIS LESSON TEACHES
+// Functions of your own, buying and selling, and how money moves.
+//
+// No drone can give another anything: goods and credits only change hands
+// by trading at the place where both are. A seller puts goods on offer at a
+// price (me.offer); a buyer takes the cheapest offer there (me.buy), and the
+// credits go straight to the seller. Neither knows who the other is.
+//
+// Making things takes recipes: a refinery turns 10 ice into 10 water, and
+// 10 water into 10 fuel (me.make('water'), me.make('fuel')).
+//
+// This fleet:
+//   1. the miner mines ice and keeps it on offer at ICE_PRICE,
+//   2. the refiner buys ice, refines it into water, then into fuel,
+//   3. the refiner keeps its fuel on offer at FUEL_PRICE,
+//   4. the other drones wait.
+// The first fuel earns the "First fuel refined" milestone on the scorecard.
+//
+// TRY THIS (press Run after each change)
+// - Look: the Where the money is chart shows credits moving from the
+//   refiner to the miner. Click each in the Drones table to see their logs.
+// - Prices: raise ICE_PRICE to 8. The refiner can now afford much less ice:
+//   when does it run out of credits? (Its log tells you.)
+// - Functions: write a function explorer(me) in which the explorer buys 20
+//   fuel and puts it in its tank with await me.refuel(). Then fly it
+//   somewhere with await me.travel(place) (world.bodies lists the places).
+// - Bidding: instead of buying what's on offer, the refiner can post a bid,
+//   await me.bid('ice', 1.5, 50), and the miner can sell into it with
+//   await me.sell('ice'). Which way earns the miner more?
+// - Ready for more? Load the Starter sample to see a whole economy: every
+//   kind of drone, prices that follow the market, and new drones launched.
+
+const ICE_PRICE = 2;
+const FUEL_PRICE = 5;
+
+async function drone(me) {
+  if (me.identity === 'miner') await miner(me);
+  else if (me.identity === 'refiner') await refiner(me);
+  else while (true) await me.wait(24);
+}
+
+/** Mines ice and keeps it on offer */
+async function miner(me) {
+  while (true) {
+    const onOffer = me.orders.some(o => o.side === 'sell' && o.good === 'ice');
+    if (me.has('ice') > 0 && !onOffer) {
+      await me.offer('ice', ICE_PRICE);      // stays on offer until it's all sold
+    } else if (me.holdFree >= 10) {
+      await me.mine('ice');
+    } else {
+      await me.wait(6);                      // hold full: wait for a buyer
+    }
+  }
+}
+
+/** Buys ice, makes water and then fuel, and sells the fuel */
+async function refiner(me) {
+  while (true) {
+    if (me.has('fuel') > 0 && !me.orders.some(o => o.side === 'sell' && o.good === 'fuel')) {
+      await me.offer('fuel', FUEL_PRICE);
+    } else if (me.has('water') >= 10) {
+      await me.make('fuel', Math.floor(me.has('water') / 10));
+    } else if (me.has('ice') >= 10) {
+      await me.make('water', Math.floor(me.has('ice') / 10));
+    } else if (me.bestOffer('ice') !== null && me.credits >= me.bestOffer('ice') * 10) {
+      const bought = await me.buy('ice', 50);   // up to 50, as far as its credits go
+      if (bought.ok) console.log('bought', bought.units, 'ice for', bought.total, 'credits; now has', me.credits);
+    } else {
+      await me.wait(6);                         // no ice for sale (or no money): look again later
+    }
+  }
+}

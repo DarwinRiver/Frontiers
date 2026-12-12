@@ -5,6 +5,7 @@
 // page is isolated, a card saves and loads back with the same code, a short
 // run finishes with a score, and an endless loop is stopped naming its drone.
 // npm run build && npm run smoke
+// npm run smoke -- --url=https://ludocia.github.io/Frontiers/   (the published site)
 import { chromium, type Page } from 'playwright';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,10 +29,10 @@ const code = (p: Page) => p.evaluate(() => document.querySelector<HTMLTextAreaEl
 const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
   p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout });
 
-async function run(mode: 'headers' | 'pages', port: number): Promise<void> {
+async function run(mode: 'headers' | 'pages', port: number, url?: string): Promise<void> {
   const pages = mode === 'pages';
   const base = pages ? '/Frontiers/' : '/';
-  const server = await serve({ port, base, isolate: !pages });
+  const server = url ? null : await serve({ port, base, isolate: !pages });
   const browser = await chromium.launch();
   const dir = mkdtempSync(join(tmpdir(), 'frontiers-smoke-'));
   try {
@@ -40,14 +41,14 @@ async function run(mode: 'headers' | 'pages', port: number): Promise<void> {
     const errors: string[] = [];
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     p.on('pageerror', e => errors.push(e.message));
-    console.log(`\n${pages ? 'As GitHub Pages serves it (no headers; the service worker isolates the page)' : 'With the isolation headers'}:`);
+    console.log(url ? `\nThe published site, ${url}:` : `\n${pages ? 'As GitHub Pages serves it (no headers; the service worker isolates the page)' : 'With the isolation headers'}:`);
 
-    await p.goto(`http://localhost:${port}${base}`);
+    await p.goto(url ?? `http://localhost:${port}${base}`);
     // Without headers, the service worker reloads the page once
     await p.waitForFunction(() => crossOriginIsolated, null, { timeout: 15000 }).catch(() => undefined);
     await p.waitForSelector('.code-input');
     check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
-    check(await p.textContent('#fleet-name') === 'Growth', 'the workshop opens with the Growth sample');
+    check(await p.textContent('#fleet-name') === 'Starter', 'the workshop opens with the Starter sample');
 
     // A card saves and loads back
     const original = await code(p);
@@ -89,12 +90,16 @@ async function run(mode: 'headers' | 'pages', port: number): Promise<void> {
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   } finally {
     await browser.close();
-    server.close();
+    server?.close();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-await run('headers', 8091);
-await run('pages', 8092);
+const live = process.argv.find(a => a.startsWith('--url='))?.slice(6);
+if (live) await run('pages', 0, live);
+else {
+  await run('headers', 8091);
+  await run('pages', 8092);
+}
 console.log(failed ? `\n${failed} checks failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
