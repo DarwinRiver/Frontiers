@@ -114,8 +114,8 @@ More modules of the right kind work faster, and a worn module works as well as i
 
 ## Rules worth knowing
 
-- **Wear comes only from use.** A module loses 1/400 of its condition for each hour it works, and an engine for each hour of travel. A hull loses 1/2,000 for each hour of actions. A worn-out hull can't be replaced: the drone can still trade and launch, but not work or travel. So drones must launch new drones.
-- **Travel:** 0.5 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50.
+- **Wear comes only from use.** A module loses 1/400 of its condition for each hour it works; an engine loses 1/1,200 for each hour of travel. A hull loses 1/2,000 for each hour of actions. A worn-out hull can't be replaced: the drone can still trade and launch, but not work or travel. So drones must launch new drones.
+- **Travel:** 2 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50.
 - **Holds:** 100 units, plus 100 for each cargo pod. A module takes 10 units of room and a hull kit 30; everything else takes 1.
 - **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
 - **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe.

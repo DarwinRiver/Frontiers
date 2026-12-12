@@ -83,13 +83,15 @@ async function drone(me) {
 
 // Prices start at START and follow the market. All the fleet's drones share
 // one price list: it goes up when a buyer finds none for sale at the price,
-// and down when a seller's stock piles up unsold. Equipment is the exception:
+// and down when a seller's stock piles up or nothing sells for a day. Equipment is the exception:
 // when none is for sale at all its price stays, as nobody has made any yet
 // (raising it then only makes new drones dearer). Each good moves at most once
 // every few hours, and never below a fifth or above five times its start.
 const PRICE = { ...START };
 const lastMove = {};
 const MOVE_EVERY = 4 * 60;       // game minutes
+const STALE = 24 * 60;           // a seller with no sale for this long cuts its price
+const lastHeld = {}, sinceSale = {};
 function move(me, good, up) {
   if (me.time - (lastMove[good] ?? -Infinity) < MOVE_EVERY) return;
   lastMove[good] = me.time;
@@ -101,8 +103,10 @@ function move(me, good, up) {
 async function sellAtMarket(me, good) {
   const order = me.orders.find(o => o.side === 'sell' && o.good === good);
   if (order) {
-    // Much unsold: the price is too high
-    if (me.has(good) >= STOCK[good]) move(me, good, false);
+    // Much unsold, or nothing sold for a day: the price is too high
+    const key = me.id + good, held = me.has(good);
+    if (held !== lastHeld[key]) { lastHeld[key] = held; sinceSale[key] = me.time; }
+    if (held >= STOCK[good] || me.time - sinceSale[key] >= STALE) move(me, good, false);
     if (Math.abs(order.price - PRICE[good]) < 0.01) return false;
     await me.cancel(order.id);           // re-offered at the new price next time
     return true;
@@ -136,7 +140,7 @@ function tripHours(me, from, to) {
   return world.distance(from, to) / world.rules.auPerDay * 24 / engine;
 }
 /** Hours of travel its best engine has left */
-const engineHours = me => Math.max(0, ...me.modules.filter(m => m.type === 'engine').map(m => m.condition)) * world.rules.moduleLifeHours;
+const engineHours = me => Math.max(0, ...me.modules.filter(m => m.type === 'engine').map(m => m.condition)) * world.rules.engineLifeHours;
 
 /** Gets ready for a trip there and back home: a sound engine and fuel; returns whether it's ready */
 async function refuelFor(me, trip) {
@@ -339,7 +343,7 @@ async function explorer(me) {
     if (!me.orders.some(o => o.good === 'survey' && o.place === s.place)) { await me.offerSurvey(s.place, PRICE.survey); return; }
   }
   // The nearest body it hasn't surveyed that a new engine could reach and get home from
-  const reachable = b => MARGIN * (world.distance(me.place, b.id) + world.distance(b.id, HOME)) / world.rules.auPerDay * 24 <= world.rules.moduleLifeHours;
+  const reachable = b => MARGIN * (world.distance(me.place, b.id) + world.distance(b.id, HOME)) / world.rules.auPerDay * 24 <= world.rules.engineLifeHours;
   const next = world.bodies.filter(b => !me.knows(b.id) && b.kind !== 'gas giant' && reachable(b))
     .sort((a, b) => world.distance(me.place, a.id) - world.distance(me.place, b.id))[0];
   if (!next) { if (me.place !== HOME) await me.travel(HOME); else await me.wait(24); return; }

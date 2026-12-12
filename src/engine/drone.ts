@@ -5,7 +5,7 @@ import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts'
 export interface InstalledModule {
   type: ModuleType;
   mk: number;
-  /** 1 when new: how well it works. Use wears it down to 0 (RULES.moduleLifeHours) */
+  /** 1 when new: how well it works. Use wears it down to 0 (RULES.moduleLifeHours; an engine RULES.engineLifeHours) */
   condition: number;
 }
 
