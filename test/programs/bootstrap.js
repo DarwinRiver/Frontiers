@@ -1,3 +1,8 @@
+// @name Bootstrap
+// @designer Frontiers
+// @colour gold
+// @description The six starting drones trade their way to their first new drone.
+
 // The six starting drones trade their way to a new drone: a fleet program
 // as a player writes it. The start of the starter card (#10).
 

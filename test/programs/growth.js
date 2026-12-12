@@ -1,3 +1,8 @@
+// @name Growth
+// @designer Frontiers balance check
+// @colour teal
+// @description Every drone sells what it makes at cost plus a margin. Drones with savings launch whichever kind of drone the market lacks most, and worn-out drones launch their successors.
+
 // A fleet that keeps growing: the balance check's player (#6). Every drone
 // sells what it makes at a fixed price, its inputs' cost plus a margin, and
 // buys what it needs whenever it can pay. Assemblers make hull kits and

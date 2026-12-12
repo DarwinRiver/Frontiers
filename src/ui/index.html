@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Frontiers: run</title>
+  <title>Frontiers</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="main.js"></script>
 </head>
@@ -11,25 +11,43 @@
   <header class="bar">
     <h1>Frontiers</h1>
     <form id="setup" class="setup">
-      <label>Fleet <select id="program"></select></label>
+      <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
       <label>Seed <input id="seed" value="1" size="8"></label>
       <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
       <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
-      <button id="start" type="submit">Start</button>
+      <button id="start" type="submit">Run</button>
     </form>
     <div class="run-controls" role="group" aria-label="Speed">
       <button id="pause" type="button" disabled>Pause</button>
       <span class="speeds" id="speeds"></span>
     </div>
   </header>
-  <details id="code-box" class="code-box">
-    <summary>Your fleet's code</summary>
-    <textarea id="code" spellcheck="false" aria-label="Fleet program"></textarea>
+  <details id="workshop" class="workshop" open>
+    <summary>Workshop: <span id="fleet-name">your fleet</span></summary>
+    <div class="workshop-body" id="drop">
+      <div class="workshop-code">
+        <div class="toolbar">
+          <button type="button" id="open">Open a card or .js file…</button>
+          <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
+          <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
+          <span class="spacer"></span>
+          <button type="button" id="save-card">Save as card</button>
+          <button type="button" id="save-js">Save .js</button>
+        </div>
+        <textarea id="code" aria-label="Your fleet's program"></textarea>
+        <ul id="checks" class="checks" aria-live="polite"></ul>
+        <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
+      </div>
+      <figure class="workshop-card">
+        <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
+        <figcaption class="note" id="card-note">The card for your fleet: its front, and its code on the back.</figcaption>
+      </figure>
+    </div>
   </details>
 
   <section class="tiles" id="tiles" aria-label="The colony now"></section>
   <div class="progress"><div id="progress-bar"></div></div>
-  <p id="status" class="status" role="status">Choose a fleet and press Start.</p>
+  <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
 
   <main class="grid">
     <section class="card map-card">

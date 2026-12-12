@@ -7,10 +7,10 @@ import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
+import { initWorkshop } from './workshop.ts';
 
 declare const __PROGRAMS__: Record<string, string>;
 const PROGRAMS = __PROGRAMS__;
-const OWN = 'Your own code';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SPEEDS: { label: string; speed: Speed }[] = [
@@ -43,16 +43,7 @@ function fingerprint(text: string): string {
 
 // ---- Setup ------------------------------------------------------------------
 
-const program = $<HTMLSelectElement>('program'), code = $<HTMLTextAreaElement>('code');
-for (const name of [...Object.keys(PROGRAMS), OWN]) program.add(new Option(name, name));
-const saved = localStorage.getItem('frontiers:code');
-code.value = saved ?? PROGRAMS[Object.keys(PROGRAMS)[0]];
-program.value = saved ? OWN : Object.keys(PROGRAMS)[0];
-program.onchange = () => {
-  if (program.value !== OWN) code.value = PROGRAMS[program.value];
-  else { code.value = localStorage.getItem('frontiers:code') ?? code.value; $<HTMLDetailsElement>('code-box').open = true; }
-};
-code.oninput = () => { program.value = OWN; localStorage.setItem('frontiers:code', code.value); };
+const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ });
 
 const speeds = $('speeds');
 for (const s of SPEEDS) {
@@ -85,6 +76,9 @@ $('setup').onsubmit = e => { e.preventDefault(); start(); };
 function send(m: ToSim): void { worker?.postMessage(m); }
 
 function start(): void {
+  const errors = workshop.errors();
+  if (errors.length) { status(`Fix the code first: ${errors[0]}`); $<HTMLDetailsElement>('workshop').open = true; return; }
+  $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
   world = null; rows = []; last = null; paused = false; inspecting = null; mapState.picked = null;
   $('pause').textContent = 'Pause';
@@ -92,16 +86,16 @@ function start(): void {
   $('feed').replaceChildren();
   $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p>';
   $<HTMLInputElement>('filter').value = '';
-  $('start').textContent = 'Restart';
+  $('start').textContent = 'Run again';
   status('Starting…');
   worker = new Worker(new URL('./sim.js', import.meta.url), { type: 'module', name: 'simulation' });
   worker.onmessage = e => receive(e.data as FromSim);
   worker.onerror = e => status(`The simulation failed: ${e.message}`);
   const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
   setup = { seed: $<HTMLInputElement>('seed').value || '1', days, storms: $<HTMLInputElement>('storms').checked,
-    fleet: program.value, code: fingerprint(code.value) };
+    fleet: workshop.name(), code: fingerprint(workshop.code()) };
   kept = false;
-  send({ type: 'start', seed: setup.seed, days, source: code.value, speed, storms: setup.storms });
+  send({ type: 'start', seed: setup.seed, days, source: workshop.code(), speed, storms: setup.storms });
   showResults(null);
 }
 

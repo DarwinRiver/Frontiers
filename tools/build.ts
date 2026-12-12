@@ -8,11 +8,8 @@ const root = new URL('../', import.meta.url).pathname;
 const out = root + 'site/';
 mkdirSync(out, { recursive: true });
 
-// The sample fleets the run screen offers (the workshop and cards come with #9)
-const programs = {
-  'Growth (balance check fleet)': readFileSync(root + 'test/programs/growth.js', 'utf8'),
-  'Bootstrap (first drone)': readFileSync(root + 'test/programs/bootstrap.js', 'utf8'),
-};
+// The sample fleets the workshop offers, by file name
+const programs = Object.fromEntries(['growth', 'bootstrap'].map(name => [name, readFileSync(root + `test/programs/${name}.js`, 'utf8')]));
 
 const options: BuildOptions = {
   entryPoints: { main: root + 'src/ui/main.ts', sim: root + 'src/run/sim-worker.ts', fleet: root + 'src/fleet/worker.ts' },

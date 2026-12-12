@@ -26,4 +26,4 @@ npm run build    # bundles the run screen into site/ (add -- --watch to rebuild 
 npm run serve    # serves site/ at http://localhost:8080 with the headers it needs
 ```
 
-The page, the simulation and the fleet's program each run on their own thread (`src/ui/`, `src/run/`, `src/fleet/`).
+The page has the workshop (write, load and save fleets as cards) and the run screen. The page, the simulation and the fleet's program each run on their own thread (`src/ui/`, `src/run/`, `src/fleet/`); cards are in `src/cards/`.
