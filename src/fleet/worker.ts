@@ -16,7 +16,7 @@
 // drone acting for another. That drone stops; the others carry on.
 import type { Action, Result } from '../engine/sim.ts';
 import type { Survey } from '../engine/drone.ts';
-import type { BookEntry, ContractEntry, FromWorker, OwnContract, OwnOrder, PlaceView, Round, ToWorker, WakeView, WorldInfo } from './protocol.ts';
+import type { BookEntry, ContractEntry, FromWorker, OwnContract, OwnOrder, PlaceView, Round, ToWorker, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
 
 // ---- The channel to the host, kept before the sandbox removes it ----------
 
@@ -139,6 +139,19 @@ class Me {
   bestOffer(good: string): number | null { return this.market(good).find(o => o.side === 'sell')?.price ?? null; }
   /** The highest bid for a good here (by others), or null */
   bestBid(good: string): number | null { return this.market(good).find(o => o.side === 'buy')?.price ?? null; }
+  /** Trades here over the last game day, newest first: { good, units, price, ago } (ago in game minutes). Not who traded. */
+  trades(good?: string): TradeEntry[] {
+    const list = places[this.place]?.trades ?? [];
+    return good === undefined ? list : list.filter(t => t.good === good);
+  }
+  /** A summary of a good's trades here over the last game day, or null if none traded */
+  recent(good: string): { units: number; average: number; low: number; high: number; last: number } | null {
+    const list = this.trades(good);
+    if (!list.length) return null;
+    let units = 0, value = 0, low = Infinity, high = 0;
+    for (const t of list) { units += t.units; value += t.units * t.price; low = Math.min(low, t.price); high = Math.max(high, t.price); }
+    return { units, average: Math.round(value / units * 100) / 100, low, high, last: list[0].price };
+  }
   /** Others' open contracts here that nobody has taken, best-paying first */
   contractsHere(good?: string): ContractEntry[] {
     const list = places[this.place]?.contracts ?? [];

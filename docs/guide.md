@@ -20,7 +20,7 @@ async function drone(me) {
 - `me` is the drone running the function. Each drone gets its own `me`.
 - **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
 - **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
-- **Variables outside `drone` are shared by all your drones,** like the Starter's price list. Goods and credits can't be shared that way: they only move by trading.
+- **Variables outside `drone` are shared by all your drones,** like the Starter's census of its drones. Goods and credits can't be shared that way: they only move by trading.
 - **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops the whole fleet and names the drone.
 - `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same seed and program always play the same game.
 
@@ -47,6 +47,8 @@ Comment lines at the very top of the code set what the fleet's card shows: `// @
 | `me.market(good?)` | Other drones' orders here, best first: offers (cheapest first), then bids (dearest first) |
 | `me.bestOffer(good)`, `me.bestBid(good)` | The cheapest offer and the highest bid here, or `null` |
 | `me.contractsHere(good?)` | Open contracts here that nobody has taken |
+| `me.trades(good?)` | Trades made here over the last game day, newest first (at most 20 of each good): `{ good, units, price, ago }`, with `ago` in game minutes. Not who traded |
+| `me.recent(good)` | A summary of those trades for one good: `{ units, average, low, high, last }`, or `null` if none traded here |
 
 ## Actions
 

@@ -2,7 +2,7 @@
 import { GOODS, RECIPES, RULES } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { Sim, Wake } from '../engine/sim.ts';
-import type { BookEntry, ContractEntry, OwnContract, OwnOrder, PlaceView, Round, WakeView, WorldInfo } from './protocol.ts';
+import type { BookEntry, ContractEntry, OwnContract, OwnOrder, PlaceView, Round, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
 
 /** What each drone was last sent of what seldom changes */
 export type Sent = Map<number, { surveys: number; modules: string; record: string }>;
@@ -30,6 +30,20 @@ interface Snapshot {
   contractsBy: Map<number, number[]>;
 }
 
+/** A place's trades over the last day, newest first, at most TRADES_A_GOOD of each good */
+const TRADES_A_GOOD = 20;
+function tradesView(sim: Sim, place: number): { trades?: TradeEntry[] } {
+  const list = sim.market.tradesAt(place);
+  if (!list.length) return {};
+  const out: TradeEntry[] = [], count: Record<string, number> = {};
+  for (let i = list.length - 1; i >= 0; i--) {
+    const t = list[i];
+    if ((count[t.good] = (count[t.good] ?? 0) + 1) > TRADES_A_GOOD) continue;
+    out.push({ good: t.good, units: t.units, price: credits(t.cents), ago: sim.time - t.time });
+  }
+  return { trades: out };
+}
+
 function snapshot(sim: Sim, place: number): Snapshot {
   const m = sim.market;
   const open: { drone: number; side: 'sell' | 'buy'; cents: number; posted: number; id: number; entry: BookEntry }[] = [];
@@ -53,6 +67,7 @@ function snapshot(sim: Sim, place: number): Snapshot {
       orders: open.map(o => o.entry),
       contracts: contracts.map((k): ContractEntry => ({ good: k.good, units: k.units, price: credits(k.cents),
         deposit: credits(k.deposit), dueIn: (k.due - sim.time) / 1440 })),
+      ...tradesView(sim, place),
     },
     ordersBy, contractsBy,
   };

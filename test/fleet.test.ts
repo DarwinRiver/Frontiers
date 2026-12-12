@@ -134,3 +134,37 @@ test('what a drone sees: its own state, the market without names, its own orders
   assert.match(refiner[2], /ice/);
   assert.match(refiner[2], / true$/);
 });
+
+test('drones see the trades made where they are over the last day, but not who made them', async () => {
+  const source = `async function drone(me) {
+    if (me.identity === 'miner') {
+      while (me.has('ice') < 10) await me.mine('ice');
+      await me.offer('ice', 3);
+      await me.wait(48);
+      return;
+    }
+    if (me.identity === 'refiner') {
+      await me.wait(6);
+      await me.buy('ice', 4, 3);
+      await me.wait(1);
+      await me.buy('ice', 2, 3);
+      await me.wait(1);
+      const t = me.trades('ice');
+      console.log(JSON.stringify({ t, r: me.recent('ice'), none: me.recent('fuel') }));
+      await me.wait(30);
+      console.log(JSON.stringify({ later: me.trades('ice').length }));
+    }
+    await me.wait(48);
+  }`;
+  const { sim, report } = await run(source, { days: 2 });
+  const logs = report.logs.filter(l => l.drone === 2).map(l => l.text);
+  const first = JSON.parse(logs.find(l => l.startsWith('{"t"'))!);
+  assert.deepEqual(first.t.map((x: { units: number }) => x.units), [2, 4], 'newest first');
+  assert.equal(first.t[0].price, 3);
+  assert.ok(first.t[0].ago >= 60 && first.t[1].ago > first.t[0].ago);
+  assert.deepEqual(Object.keys(first.t[0]).sort(), ['ago', 'good', 'price', 'units'], 'no names');
+  assert.deepEqual(first.r, { units: 6, average: 3, low: 3, high: 3, last: 3 });
+  assert.equal(first.none, null);
+  assert.ok(logs.some(l => l === '{"later":0}'), 'trades older than a day are forgotten');
+  assert.equal(sim.drones.length, 6);
+});
