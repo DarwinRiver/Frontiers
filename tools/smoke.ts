@@ -48,7 +48,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => crossOriginIsolated, null, { timeout: 15000 }).catch(() => undefined);
     await p.waitForSelector('.code-input');
     check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
-    check(await p.textContent('#fleet-name') === 'Growth', 'the workshop opens with the Growth sample');
+    check(await p.textContent('#fleet-name') === 'Starter', 'the workshop opens with the Starter sample');
 
     // A card saves and loads back
     const original = await code(p);

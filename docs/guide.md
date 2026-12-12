@@ -1,0 +1,126 @@
+# Frontiers players' guide
+
+You write one JavaScript program for a fleet of drones. Six drones arrive at an asteroid in a new star system with modules, a full tank, 1,000 credits each, and nothing else. Everything the colony becomes, it makes there: it mines ore, refines it, makes parts, builds modules and hull kits, and launches new drones. Drones trade with each other on the market, and that's the only way goods and credits move between them.
+
+New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lesson 2, then read the **Starter** fleet.
+
+## Your program
+
+Your program defines one function. Every drone runs it, once, from the moment it arrives or is launched:
+
+```js
+async function drone(me) {
+  while (true) {
+    if (me.identity === 'miner') await me.mine('ice');
+    else await me.wait(24);
+  }
+}
+```
+
+- `me` is the drone running the function. Each drone gets its own `me`.
+- **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
+- **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
+- **Variables outside `drone` are shared by all your drones,** like the Starter's price list. Goods and credits can't be shared that way: they only move by trading.
+- **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops the whole fleet and names the drone.
+- `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same seed and program always play the same game.
+
+### Card fields
+
+Comment lines at the very top of the code set what the fleet's card shows: `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
+
+## The drone: `me`
+
+| Property | What it is |
+|---|---|
+| `me.id` | Its number, unique in the run |
+| `me.identity` | The text it was launched with, such as `'miner'` or `'miner:ice:2'`. The game gives it no meaning; your program decides what it means |
+| `me.place` | Where it is (a body's id), or `null` while travelling |
+| `me.time`, `me.day` | Game minutes, and game days, since arrival |
+| `me.credits` | Its money |
+| `me.cargo`, `me.has(good)` | What its hold carries; how many of one good |
+| `me.hold`, `me.holdFree` | Its hold's size, and the room left |
+| `me.fuel` | Fuel in its tank (at most 50) |
+| `me.hull` | Its hull's condition, from 1 down to 0. Every action wears it a little, and everything the drone does is scaled by it |
+| `me.modules` | Its fitted modules: `{ type, condition }` |
+| `me.orders`, `me.contracts` | Its own open orders and contracts |
+| `me.surveys`, `me.knows(place)`, `me.madeSurveys` | The surveys it has, one place's survey (or `null`), and the ones it made itself |
+| `me.market(good?)` | Other drones' orders here, best first: offers (cheapest first), then bids (dearest first) |
+| `me.bestOffer(good)`, `me.bestBid(good)` | The cheapest offer and the highest bid here, or `null` |
+| `me.contractsHere(good?)` | Open contracts here that nobody has taken |
+
+## Actions
+
+Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok: false, why: '...' }` saying what was wrong. A failed action costs a minute.
+
+| Action | What it does |
+|---|---|
+| `me.mine(ore)` | Mines for an hour where it is. It needs mining bots and a survey of the place |
+| `me.make(recipe, batches = 1)` | Makes goods from what it carries, with the right module (see Recipes) |
+| `me.survey()` | Surveys where it is, with scanners: every deposit's ore, abundance and reserve |
+| `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
+| `me.refuel(amount?)` | Moves fuel from its hold into its tank |
+| `me.install(module)`, `me.remove(module)` | Fits a module from its hold (in place of its most worn one of that type when the slots are full), or scraps one. 4 slots |
+| `me.launch(identity, credits)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel |
+| `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more. A solar storm also wakes it |
+
+### Market actions
+
+All trades happen where the drone is, and take a minute.
+
+| Action | What it does |
+|---|---|
+| `me.offer(good, price, keep = 0)` | Puts what it holds of a good on offer (all but `keep`). The goods stay in its hold until bought |
+| `me.bid(good, price, want)` | Posts a bid to buy up to `want` units. The credits stay with the drone until a seller fills it |
+| `me.buy(good, n?, max?)` | Buys up to `n` from the cheapest offers here, paying no more than `max` a unit |
+| `me.sell(good, n?, min?)` | Sells up to `n` into the highest bids here, for no less than `min` |
+| `me.cancel(orderId)` | Takes an order down |
+| `me.offerSurvey(place, price)`, `me.buySurvey(place, max?)` | Sells a copy of a survey, or buys one. Only the drone that made a survey may sell it |
+| `me.contract(good, units, price, days, deposit = 0)` | Posts a contract to buy goods delivered here within `days`. The payment is held until delivery |
+| `me.take(good, min?)` | Takes the best-paying open contract for a good here, putting up its deposit |
+| `me.deliver(contractId, n?)` | Delivers goods on a contract it took, and is paid for each unit |
+| `me.cancelContract(contractId)` | Cancels a contract it posted that nobody has taken |
+
+Trades are anonymous: a buyer always gets the cheapest offer, and can't choose whose. There are no gifts. A drone can't give anything away, but it can launch a new drone with credits.
+
+## The world: `world`
+
+| | What it is |
+|---|---|
+| `world.arrival` | The body the fleet arrived at. It has been surveyed already (but nobody may sell that survey) |
+| `world.bodies` | Every body: `{ id, name, kind, x, y, parent }` (positions in AU) |
+| `world.distance(a, b)` | Distance between two bodies, in AU |
+| `world.goods`, `world.recipes`, `world.rules` | The game's goods, recipes and rules, as below |
+| `world.days`, `world.now()` | The run's length in days, and the game minute now |
+
+## Recipes
+
+| Make | From | With | Batch time |
+|---|---|---|---|
+| 10 metal | 20 ferrite | refinery | 1 h |
+| 10 water | 10 ice | refinery | 30 min |
+| 10 fuel | 10 water | refinery | 1 h |
+| 1 plate | 2 metal | fabricator | 15 min |
+| 1 circuit | 3 metal | fabricator | 30 min |
+| hull kit | 10 plates, 2 circuits | assembler | 8 h |
+| engine | 4 plates, 2 circuits | assembler | 4 h |
+| scanner | 1 plate, 3 circuits | assembler | 4 h |
+| mining bot | 4 plates, 1 circuit | assembler | 4 h |
+| refinery | 4 plates, 2 circuits | assembler | 4 h |
+| fabricator | 3 plates, 3 circuits | assembler | 4 h |
+| assembler | 5 plates, 4 circuits | assembler | 6 h |
+| cargo pod | 4 plates | assembler | 2 h |
+
+More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much).
+
+## Rules worth knowing
+
+- **Wear comes only from use.** A module loses 1/400 of its condition for each hour it works, and an engine for each hour of travel. A hull loses 1/2,000 for each hour of actions. A worn-out hull can't be replaced: the drone can still trade and launch, but not work or travel. So drones must launch new drones.
+- **Travel:** 0.5 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50.
+- **Holds:** 100 units, plus 100 for each cargo pod. A module takes 10 units of room and a hull kit 30; everything else takes 1.
+- **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
+- **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe.
+- **Money is fixed.** The colony has 6,000 credits, and that never changes. A drone that keeps credits it doesn't need slows down everybody else.
+
+## Scoring
+
+A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end. The scorecard shows where the points came from, and your earlier runs of the same seed and length.

@@ -3,6 +3,9 @@ Browser based space economy in a bottle
 
 You write one JavaScript program to run a fleet of drones. Its drones arrive in a new, randomly generated solar system and mine, refine, make parts, trade and launch more drones, while charts show the economy you've grown. Made for learning to program, following on from [Advolition](https://github.com/Ludocia/Advolition), with ideas from [Ex Machinis](https://github.com/Ludocia/ExMachinis).
 
+- [Play it](https://ludocia.github.io/Frontiers/)
+- [Players' guide](docs/guide.md): the program interface, recipes and rules
+- Samples: [Lesson 1](samples/lesson1-one-drone.js), [Lesson 2](samples/lesson2-trading.js), [Starter](samples/starter.js)
 - [Design spec (draft)](docs/design.md)
 - [Runtime speed benchmark](bench/README.md)
 
