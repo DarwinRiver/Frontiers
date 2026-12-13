@@ -192,6 +192,8 @@ const STOCK = { ice: 60, ferrite: 120, water: 40, fuel: 40, metal: 60, plate: 40
  * whether it bought any.
  */
 async function buyUpTo(me, good, n, max) {
+  // Keep room for goods it has contracted to receive
+  n = Math.min(n, Math.floor((me.holdFree - awaited(me)) / world.goods[good].bulk));
   if (n <= 0) return false;
   max = Math.min(max, me.credits);
   const best = me.bestOffer(good);
@@ -361,7 +363,21 @@ async function prospector(me, ore) {
     if (!r.ok) await me.travel(HOME);
     return;
   }
-  // Home: sell what it brought, waiting a while for a buyer
+  // Home: deliver on the contract it took, then sell what's left
+  const job = me.contracts.find(k => k.role === 'seller' && k.good === ore);
+  if (job && me.has(ore) > 0) {
+    // As much as the buyer has room for: halve it until it fits
+    for (let n = Math.min(me.has(ore), job.units - job.delivered); n >= 1; n = Math.floor(n / 2)) {
+      const r = await me.deliver(job.id, n);
+      if (r.ok) return;
+      if (!/no room/.test(r.why)) break;
+    }
+  }
+  // No contract: take the best-paying one for its ore, if it can put up the deposit
+  if (!job) {
+    const open = me.contractsHere(ore)[0];
+    if (open && open.deposit <= me.credits - 20 && (await me.take(ore)).ok) return;
+  }
   if (me.has(ore) > 0) {
     if (await sellAtMarket(me, ore)) return;
     if (full || me.has(ore) >= 100) { await me.wait(12, { sell: ore, min: ask(me, ore) }); return; }
@@ -415,6 +431,25 @@ async function miner(me) {
   else await me.wait(3);
 }
 
+/**
+ * Gets a tier-2 ore: buys it if it's for sale at its price, and otherwise
+ * posts a contract for it to be delivered here, paying in advance (the
+ * credits are held until delivery). A miner takes the contract, fetches the
+ * ore from another body and delivers it.
+ */
+const CONTRACT_DAYS = 12;
+/** Units still to be delivered to it on contracts it posted (it keeps room for them) */
+const awaited = me => me.contracts.filter(k => k.role === 'buyer').reduce((s, k) => s + k.units - k.delivered, 0);
+async function orderOre(me, ore, units, product) {
+  const price = Math.round(payFor(me, ore, product) * 100) / 100;
+  const best = me.bestOffer(ore);
+  if (best !== null && best <= price) return (await me.buy(ore, units, price)).ok;
+  if (me.contracts.some(k => k.role === 'buyer' && k.good === ore)) return false;     // one order at a time
+  units = Math.min(units, me.holdFree - awaited(me) - 10);
+  if (units < 10 || me.credits < price * units + 50) return false;
+  return (await me.contract(ore, units, price, CONTRACT_DAYS, Math.round(price * units * 10) / 100)).ok;
+}
+
 async function refiner(me) {
   for (const good of ['fuel', 'metal', 'silicon', 'polymer']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   // Tier 2 first: what it makes is scarcer
@@ -426,9 +461,9 @@ async function refiner(me) {
   if (me.has('ferrite') >= 20) { await me.make('metal', Math.min(4, Math.floor(me.has('ferrite') / 20))); return; }
   if (me.has('fuel') < 40 && await buyUpTo(me, 'ice', 30, payFor(me, 'ice', 'fuel'))) return;
   if (me.has('metal') < 60 && await buyUpTo(me, 'ferrite', 80, payFor(me, 'ferrite', 'metal'))) return;
-  // Tier-2 ores to order: only when someone here wants what it makes from them; its bids show miners they're wanted
-  if (wantedHere(me, 'silicon') && me.has('silicon') < 30 && await buyUpTo(me, 'silicate', 60, payFor(me, 'silicate', 'silicon'))) return;
-  if (wantedHere(me, 'polymer') && me.has('polymer') < 30 && await buyUpTo(me, 'carbonite', 30, payFor(me, 'carbonite', 'polymer'))) return;
+  // Tier-2 ores to order, when someone here wants what it makes from them
+  if (wantedHere(me, 'silicon') && me.has('silicon') < 30 && await orderOre(me, 'silicate', 60, 'silicon')) return;
+  if (wantedHere(me, 'polymer') && me.has('polymer') < 30 && await orderOre(me, 'carbonite', 40, 'polymer')) return;
   await me.wait(1);
 }
 
@@ -452,6 +487,8 @@ function lacking(me) {
   const offered = g => units(g, 'sell'), wanted = g => units(g, 'buy');
   // Nobody selling surveys here: now and then, someone should explore
   if (!offered('survey') && Math.random() < 0.1) return 'explorer';
+  // A contract for tier-2 ore that nobody has taken: a miner for it
+  for (const ore of ['silicate', 'carbonite']) if (me.contractsHere(ore).length && Math.random() < 0.5) return 'miner:' + ore;
   // Equipment wanted that nobody sells: assemblers are short if the parts are
   // for sale; otherwise whoever makes the parts that are missing
   // (but no new assembler while one is still waiting for its assembler module)
@@ -463,8 +500,6 @@ function lacking(me) {
   // Goods piling up unsold call for the drones that use them
   if (offered('metal') > 60) return 'manufacturer';
   if (offered('ferrite') > 200 || offered('ice') > 100) return 'refiner';
-  // Tier-2 ore wanted that nobody sells: now and then, a miner for it
-  for (const ore of ['silicate', 'carbonite']) if (wanted(ore) > 0 && !offered(ore) && Math.random() < 0.25) return 'miner:' + ore;
   // Goods short call for the drones that make them
   if (offered('ferrite') < 40 || offered('ice') < 20) return 'miner';
   if (offered('metal') < 20 || offered('fuel') < 10) return 'refiner';
