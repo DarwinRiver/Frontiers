@@ -93,7 +93,7 @@ export class LiveView {
     for (let i = sim.events.length - 1; i >= 0 && events.length < 20; i--) if (sim.events[i].drone === d.id) events.push(sim.events[i]);
     return {
       ...this.row(d), fuel: d.fuel, hold: d.hold, holdUsed: d.holdUsed,
-      modulesList: d.modules.map(x => ({ type: x.type, condition: x.condition })),
+      modulesList: d.modules.map(x => ({ type: x.mk >= 2 ? `${x.type} II` : x.type, condition: x.condition })),
       cargo: Object.fromEntries(d.cargo),
       surveys: [...d.knowledge.values()].map(s => ({ place: sim.world.bodies[s.place].name, mine: s.maker === d.id })),
       record: sim.market.record(d.id),

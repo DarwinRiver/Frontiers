@@ -1,6 +1,6 @@
 // A drone: what it is, where it is, and what it holds and knows. Credits are
 // kept in hundredths (cents) so sums are exact.
-import { GOODS, holdFor, type Good, type ModuleType, type Ore } from './data.ts';
+import { GOODS, MK2, holdFor, workOf, type Good, type ModuleType, type Ore } from './data.ts';
 
 export interface InstalledModule {
   type: ModuleType;
@@ -55,20 +55,24 @@ export class Drone {
 
   /** How many modules of a type it has fitted, worn or not */
   count(type: ModuleType): number { return this.modules.filter(m => m.type === type).length; }
-  /** What its modules of a type can do together, in new modules' worth, scaled by its hull */
+  /** What its modules of a type can do together, in new Mk I modules' worth (a Mk II does more), scaled by its hull */
   power(type: ModuleType): number {
     let sum = 0;
-    for (const m of this.modules) if (m.type === type) sum += m.condition;
+    for (const m of this.modules) if (m.type === type) sum += m.condition * workOf(m.mk);
     return sum * this.hull;
   }
-  /** Its best module of a type, scaled by its hull (an engine: how fast it travels) */
-  best(type: ModuleType): number {
-    let top = 0;
-    for (const m of this.modules) if (m.type === type) top = Math.max(top, m.condition);
-    return top * this.hull;
+  /** The engine it flies on: the one that makes it fastest (worn engines are slower; a Mk II is faster), or undefined */
+  engine(): InstalledModule | undefined {
+    let top: InstalledModule | undefined, fastest = 0;
+    for (const m of this.modules) {
+      if (m.type !== 'engine') continue;
+      const speed = m.condition * (m.mk >= 2 ? MK2.speed : 1);
+      if (!top || speed > fastest) { top = m; fastest = speed; }
+    }
+    return top;
   }
   has(good: Good): number { return this.cargo.get(good) ?? 0; }
-  get hold(): number { return holdFor(this.modules.map(m => m.type)); }
+  get hold(): number { return holdFor(this.modules); }
   get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }
   get holdFree(): number { return this.hold - this.holdUsed - this.reserved; }
 

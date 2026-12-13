@@ -5,7 +5,7 @@
 // schedules its end. Rounds wake together every drone whose action ended in
 // the last `window` minutes, each with its result; each must then be given
 // its next action, which starts at the round's time.
-import { GOODS, RECIPES, RULES, isGood, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
+import { GOODS, MK2, RECIPES, RULES, goodOf, isGood, moduleOf, type Good, type ModuleType, type Ore, ORES } from './data.ts';
 import { Drone, type Survey } from './drone.ts';
 import { DueHeap } from './heap.ts';
 import { Market } from './market.ts';
@@ -21,8 +21,8 @@ export type Action =
   | { type: 'make'; recipe: string; batches?: number }
   | { type: 'launch'; identity: string; credits?: number }
   | { type: 'wait'; minutes: number; until?: WakeWhen }
-  | { type: 'install'; module: ModuleType }
-  | { type: 'remove'; module: ModuleType }
+  | { type: 'install'; module: Good }
+  | { type: 'remove'; module: Good }
   // Trading (market.ts)
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
@@ -303,8 +303,10 @@ export class Sim {
   }
 
   private travel(d: Drone, to: number): Started {
-    if (d.count('engine') === 0) return { why: 'it has no engine' };
-    const speed = d.best('engine');
+    const engine = d.engine();
+    if (!engine) return { why: 'it has no engine' };
+    const mk2 = engine.mk >= 2;
+    const speed = engine.condition * (mk2 ? MK2.speed : 1) * d.hull;
     if (speed <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its engine is worn out' };
     if (!Number.isInteger(to) || !this.world.bodies[to]) return { why: `there is no place ${to}` };
     if (to === d.place) return { why: 'it is already there' };
@@ -314,11 +316,11 @@ export class Sim {
     // A drone can't set off on a trip that would wear out its hull or engine on the way
     const hours = minutes / 60, trip = `a trip of ${Math.ceil(hours)} hours`;
     const hullLeft = d.hull * RULES.hullLifeHours;
-    const engineLeft = Math.max(...d.modules.filter(m => m.type === 'engine').map(m => m.condition)) * RULES.engineLifeHours;
+    const engineLeft = engine.condition * RULES.engineLifeHours * (mk2 ? MK2.life : 1);
     if (hours >= Math.min(hullLeft, engineLeft)) {
       return { why: `its ${hullLeft <= engineLeft ? 'hull' : 'engine'} would wear out before it got there (${trip})` };
     }
-    const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu));
+    const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu * (mk2 ? MK2.fuel : 1)));
     if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
     d.fuel -= fuel;
     d.destination = to;
@@ -459,29 +461,35 @@ export class Sim {
    * Fits a module from the hold: into a free slot, or in place of the most
    * worn module of the same type, which is scrapped
    */
-  private install(d: Drone, type: ModuleType): Started {
-    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
-    if (d.has(type) < 1) return { why: `it has no ${type} in its hold` };
-    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+  private install(d: Drone, good: Good): Started {
+    const fit = moduleOf(good);
+    if (!fit) return { why: `${JSON.stringify(good)} isn't a module` };
+    const { type, mk } = fit;
+    if (d.has(good) < 1) return { why: `it has no ${good} in its hold` };
+    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
     if (d.modules.length >= RULES.slots && !worn) return { why: `its ${RULES.slots} slots are full: remove a module first` };
-    d.take(type, 1);
+    d.take(good, 1);
     return { minutes: RULES.installMinutes, pending: { result: { ok: true }, finish: (): Result => {
-      const fresh = { type, mk: 1, condition: 1 };
-      if (d.modules.length < RULES.slots) { d.modules.push(fresh); return { ok: true, module: type, replaced: null }; }
-      const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+      const fresh = { type, mk, condition: 1 };
+      if (d.modules.length < RULES.slots) { d.modules.push(fresh); return { ok: true, module: good, replaced: null }; }
+      // In place of the module of its type that does least (most worn; a Mk I before a Mk II)
+      const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
       d.modules[d.modules.indexOf(old)] = fresh;
-      return { ok: true, module: type, replaced: old.condition };
+      return { ok: true, module: good, replaced: old.condition, replacedModule: goodOf(old.type, old.mk) };
     } } };
   }
 
-  /** Takes out (and scraps) the most worn module of a type */
-  private remove(d: Drone, type: ModuleType): Started {
-    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
-    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
-    if (!worn) return { why: `it has no ${type}` };
-    if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - RULES.podHold) return { why: 'its hold is too full to lose a cargo pod' };
+  /** Takes out (and scraps) the most worn module of a type ('engine': either mark; 'engine II': a Mk II) */
+  private remove(d: Drone, good: Good): Started {
+    const fit = moduleOf(good);
+    if (!fit) return { why: `${JSON.stringify(good)} isn't a module` };
+    const { type, mk } = fit;
+    const worn = d.modules.filter(m => m.type === type && (mk === 1 || m.mk === mk)).sort((a, b) => a.condition - b.condition)[0];
+    if (!worn) return { why: `it has no ${good}` };
+    const pod = worn.mk >= 2 ? MK2.podHold : RULES.podHold;
+    if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - pod) return { why: 'its hold is too full to lose a cargo pod' };
     d.modules.splice(d.modules.indexOf(worn), 1);
-    return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: type, condition: worn.condition } } };
+    return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: goodOf(worn.type, worn.mk), condition: worn.condition } } };
   }
 
   /** The time of the storm after `time`: half to one and a half times everyDays later */
@@ -528,10 +536,11 @@ export class Sim {
 
   /** Every working module of a type wears for the time it works */
   private wear(d: Drone, type: ModuleType, minutes: number): void {
-    const loss = minutes / 60 / (type === 'engine' ? RULES.engineLifeHours : RULES.moduleLifeHours);
     for (const m of d.modules) {
       if (m.type !== type || m.condition <= 0) continue;
-      m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
+      // A Mk II engine lasts longer
+      const life = type === 'engine' ? RULES.engineLifeHours * (m.mk >= 2 ? MK2.life : 1) : RULES.moduleLifeHours;
+      m.condition = Math.max(0, Math.round((m.condition - minutes / 60 / life) * 1e6) / 1e6);
       if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} is worn out`);
     }
   }

@@ -81,6 +81,8 @@ Goods come in tiers. The first playable version (MVP) has tiers 1 and 2 and the 
 
 Recipes and quantities live in one data file.
 
+**Tier 2, as built (#15).** Silicon is refined from silicate (20 make 10), and polymer from carbonite and water (10 + 10 make 10). Fabricators make chips (2 silicon, 1 metal), tanks (3 polymer, 2 metal) and bearings (2 metal, 1 polymer). Each Mk II module needs plates and tier-2 parts. A Mk II mining bot, scanner, refinery, fabricator or assembler works 1.5 times as fast. A Mk II engine flies 1.25 times as fast, burns 0.6 times the fuel and lasts 1.5 times as long. A Mk II cargo pod holds 200. Modules are goods named by type and mark (`'engine II'`).
+
 ## Drones and stations
 
 - **A drone hull** has 4 module slots, a hold of 100 units and a fuel tank of 50.

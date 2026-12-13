@@ -61,7 +61,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 | `me.survey()` | Surveys where it is, with scanners: every deposit's ore, abundance and reserve |
 | `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
 | `me.refuel(amount?)` | Moves fuel from its hold into its tank |
-| `me.install(module)`, `me.remove(module)` | Fits a module from its hold (in place of its most worn one of that type when the slots are full), or scraps one. 4 slots |
+| `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots |
 | `me.launch(identity, credits)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel |
 | `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more. A solar storm also wakes it |
 
@@ -111,6 +111,30 @@ Trades are anonymous: a buyer always gets the cheapest offer, and can't choose w
 | fabricator | 3 plates, 3 circuits | assembler | 4 h |
 | assembler | 5 plates, 4 circuits | assembler | 6 h |
 | cargo pod | 4 plates | assembler | 2 h |
+
+**Tier 2.** Silicate and carbonite are found on rocky bodies, icy moons, carbonaceous asteroids and comets. An explorer's surveys show where.
+
+| Make | From | With | Batch time |
+|---|---|---|---|
+| 10 silicon | 20 silicate | refinery | 1 h 30 min |
+| 10 polymer | 10 carbonite, 10 water | refinery | 1 h 30 min |
+| 1 chip | 2 silicon, 1 metal | fabricator | 30 min |
+| 1 tank | 3 polymer, 2 metal | fabricator | 30 min |
+| 1 bearing | 2 metal, 1 polymer | fabricator | 15 min |
+| engine II | 4 plates, 2 chips, 2 tanks, 2 bearings | assembler | 6 h |
+| scanner II | 1 plate, 4 chips | assembler | 6 h |
+| mining bot II | 4 plates, 1 chip, 3 bearings | assembler | 6 h |
+| refinery II | 4 plates, 2 chips, 2 tanks | assembler | 6 h |
+| fabricator II | 3 plates, 3 chips, 2 bearings | assembler | 6 h |
+| assembler II | 5 plates, 4 chips, 2 bearings | assembler | 8 h |
+| cargo pod II | 4 plates, 3 tanks | assembler | 3 h |
+
+**Mk II modules** do the same jobs as Mk I, better:
+- **Faster work:** a mining bot, scanner, refinery, fabricator or assembler works 1.5 times as fast, so a Mk II mining bot mines 1.5 times as much a run.
+- **Engines:** a Mk II engine flies 1.25 times as fast, burns 0.6 times the fuel and lasts 1.5 times as long.
+- **Cargo pods:** a Mk II cargo pod adds 200 units of room.
+
+Fit one with `me.install('mining bot II')`. It goes in place of the module of that type that does least. `me.modules` shows each module's `mk`. `me.remove('engine')` takes out the most worn engine of either mark; `me.remove('engine II')` takes out only a Mk II.
 
 More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much).
 

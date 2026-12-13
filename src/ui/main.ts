@@ -5,6 +5,7 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
+import { GOODS } from '../engine/data.ts';
 import { COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
@@ -218,10 +219,11 @@ function charts(t: Tick): void {
       [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
   }
 
+  const kind = (g: string) => (GOODS as Record<string, { kind: string } | undefined>)[g]?.kind;
   const groups: [string, (g: string) => boolean][] = [
-    ['refined (metal, water, fuel)', g => ['metal', 'water', 'fuel'].includes(g)],
-    ['parts (plates, circuits)', g => ['plate', 'circuit'].includes(g)],
-    ['equipment (modules, hull kits)', g => !['metal', 'water', 'fuel', 'plate', 'circuit'].includes(g)],
+    ['refined (metal, fuel, silicon, ...)', g => kind(g) === 'refined'],
+    ['parts (plates, circuits, chips, ...)', g => kind(g) === 'part'],
+    ['equipment (modules, hull kits)', g => kind(g) === 'equipment'],
   ];
   const madeSeries = groups.map(([name], i) => ({ name, colour: COLOURS[i] }));
   legend($('lg-made'), madeSeries);
@@ -295,7 +297,7 @@ function inspector(d: DroneDetail | null): void {
       <dt>Hold</dt><dd>${num(d.holdUsed)} of ${num(d.hold)}: ${cargo}</dd>
       <dt>Contracts</dt><dd>${d.record.kept} kept, ${d.record.broken} broken</dd>
     </dl>
-    <h3>Modules</h3><ul>${d.modulesList.map(m => `<li>${esc(m.type)} ${m.type === 'cargo pod' ? '' : meter(m.condition)}</li>`).join('') || '<li>none fitted</li>'}</ul>
+    <h3>Modules</h3><ul>${d.modulesList.map(m => `<li>${esc(m.type)} ${m.type.startsWith('cargo pod') ? '' : meter(m.condition)}</li>`).join('') || '<li>none fitted</li>'}</ul>
     <h3>Surveys it knows</h3><ul>${d.surveys.map(s => `<li>${esc(s.place)}${s.mine ? ' (its own: it may sell it)' : ''}</li>`).join('') || '<li>none</li>'}</ul>
     <h3>Its log</h3><div class="logs">${d.logs.map(l => `${dayName(Math.floor(l.time / 1440))}: ${esc(l.text)}`).join('<br>') || 'Nothing logged (console.log in its program).'}</div>
     <h3>Its events</h3><ul>${d.events.map(e => `<li>${dayName(Math.floor(e.time / 1440))}: ${esc(e.text)}</li>`).join('') || '<li>none yet</li>'}</ul>`;
