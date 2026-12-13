@@ -36,8 +36,9 @@ export const MILESTONES: readonly MilestoneDef[] = [
   population(500, 250),
   population(1000, 300),
   { id: 'all-surveyed', name: 'Every body surveyed', points: 150, reached: s => s.surveyed.size === s.world.bodies.length },
-  { id: 'station', name: 'First station', points: 100, locked: 'stations come later' },
-  { id: 'mk2', name: 'First Mk II module working', points: 200, locked: 'tier 2 comes later' },
+  { id: 'station', name: 'First station', points: 100, reached: s => s.drones.some(d => d.station) },
+  { id: 'mk2', name: 'First Mk II module working', points: 200,
+    reached: s => s.drones.some(d => d.hull > 0 && d.modules.some(m => m.mk >= 2 && m.condition > 0)) },
   { id: 'mk3', name: 'First Mk III module working', points: 300, locked: 'tier 3 comes later' },
 ];
 
@@ -139,7 +140,7 @@ export class Scorer {
     for (const d of sim.drones) if (d.hull > 0 && d.place !== null) places.add(d.place);
     const others = sim.surveyed.size - (sim.surveyed.has(sim.world.arrival) ? 1 : 0);
     const variety = Object.values(sim.stats.made).filter(k => k > 0).length;
-    // Highest tier made: everything is tier 1 until tier 2 arrives
+    // Highest tier of goods made
     const tier = Math.max(0, ...Object.keys(sim.stats.made).filter(g => sim.stats.made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
 
     const records: RecordScore[] = [

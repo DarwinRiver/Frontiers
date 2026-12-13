@@ -194,6 +194,8 @@ class Me {
   holdFree = 0;
   cargo: Record<string, number> = {};
   hull = 1;
+  /** Whether it's a station: 8 slots and a big hold, but no engine */
+  station = false;
   modules: NonNullable<WakeView['state']['modules']> = [];
   record = { kept: 0, broken: 0 };
   /** Its own orders and open contracts */
@@ -255,7 +257,8 @@ class Me {
   mine(ore: string) { return this._act({ type: 'mine', ore } as Action); }
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
   /** Launches a new drone from a hull kit in its hold, giving it credits: it starts with empty slots and an empty tank */
-  launch(identity: string, credits = 0) { return this._act({ type: 'launch', identity, credits }); }
+  /** Launches a new drone from a hull kit, or a station from a station frame (frame: 'station frame') */
+  launch(identity: string, credits = 0, frame?: string) { return this._act(opt({ type: 'launch', identity, credits, frame } as unknown as Action)); }
   /** Fits a module from its hold: into a free slot, or in place of its most worn one of that type (scrapped) */
   install(module: string) { return this._act({ type: 'install', module } as Action); }
   /** Takes out (and scraps) its most worn module of a type */

@@ -30,11 +30,11 @@ function layout(world: WorldView, side: number): Map<number, { x: number; y: num
 const radius = (b: BodyInfo) => b.kind === 'gas giant' ? 1.6 : b.kind === 'rocky planet' ? 1.15 : b.kind.includes('moon') ? 0.7 : 0.8;
 
 export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, state: MapState, onPick: (id: number | null) => void): void {
-  const here = new Map(t?.here ?? []);
+  const here = new Map(t?.here ?? []), stations = new Map(t?.stations ?? []);
   const surveyed = new Set(t?.surveyed ?? [world.arrival]);
   // The view: the whole system, or the places the colony uses (with drones, or surveyed), padded
   const focus = state.whole ? world.bodies
-    : world.bodies.filter(b => here.has(b.id) || surveyed.has(b.id) || b.id === world.arrival
+    : world.bodies.filter(b => here.has(b.id) || stations.has(b.id) || surveyed.has(b.id) || b.id === world.arrival
       || (t?.flights ?? []).some(f => f.to === b.id || f.from === b.id));
   const xs = focus.map(b => b.x), ys = focus.map(b => b.y);
   if (state.whole) { xs.push(0); ys.push(0); }
@@ -80,14 +80,20 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       const ring = r + (1.1 + 0.9 * Math.floor(i / 12)) * k, a = 2 * Math.PI * (i % 12) / 12 + Math.floor(i / 12) * 0.26;
       el('circle', { class: 'drone', cx: p.x + ring * Math.cos(a), cy: p.y + ring * Math.sin(a), r: 0.45 * k }, g);
     }
+    // Stations: squares in a row under the body
+    const st = stations.get(b.id) ?? 0;
+    for (let i = 0; i < Math.min(st, 8); i++) {
+      const s = 1.3 * k;
+      el('rect', { class: 'station', x: p.x - (Math.min(st, 8) * 1.8 * k) / 2 + i * 1.8 * k, y: p.y + r + 1.4 * k, width: s, height: s, rx: 0.2 * k }, g);
+    }
     // Labels where something is going on, or every planet when showing the whole system
-    if (n > 0 || b.id === world.arrival || known || (state.whole && b.parent === undefined)) {
+    if (n > 0 || st > 0 || b.id === world.arrival || known || (state.whole && b.parent === undefined)) {
       const text = el('text', { x: p.x + r + 1.2 * k, y: p.y - r - 0.6 * k, 'font-size': 2.8 * k }, g);
       text.textContent = b.name;
       if (n > 0) { const c = el('tspan', { class: 'count' }, text); c.textContent = ' ' + n.toLocaleString('en'); }
     }
     const lines: TipLine[] = [b.name, `${b.kind}${b.id === world.arrival ? ', where the fleet arrived' : ''}`,
-      `${n.toLocaleString('en')} ${n === 1 ? 'drone' : 'drones'} here`,
+      `${n.toLocaleString('en')} ${n === 1 ? 'drone' : 'drones'} here` + (st ? `, ${st} ${st === 1 ? 'station' : 'stations'}` : ''),
       known ? (b.ores.length ? `Surveyed: ${b.ores.join(', ')}` : 'Surveyed: nothing to mine') : 'Not surveyed yet'];
     tip(g, lines);
     g.addEventListener('click', ev => { ev.stopPropagation(); onPick(state.picked === b.id ? null : b.id); });

@@ -40,11 +40,12 @@ export class LiveView {
 
   tick(paused: boolean): Tick {
     const { sim, stats } = this;
-    const here = new Map<number, number>();
+    const here = new Map<number, number>(), stations = new Map<number, number>();
     const flights: Flight[] = [];
     let flying = 0;
     for (const d of sim.drones) {
-      if (d.place !== null) here.set(d.place, (here.get(d.place) ?? 0) + 1);
+      if (d.station) stations.set(d.place!, (stations.get(d.place!) ?? 0) + 1);
+      else if (d.place !== null) here.set(d.place, (here.get(d.place) ?? 0) + 1);
       else if (d.destination !== null && d.from !== null) {
         flying++;
         if (flights.length < MAX_FLIGHTS) flights.push({ drone: d.id, role: roleOf(d.identity), from: d.from, to: d.destination,
@@ -64,7 +65,7 @@ export class LiveView {
     const m = sim.market.stats;
     return {
       type: 'tick', time: sim.time, rows, current: stats.current(), roles: [...stats.roles],
-      here: [...here], flights, flying, surveyed: [...sim.surveyed], events,
+      here: [...here], stations: [...stations], flights, flying, surveyed: [...sim.surveyed], events,
       totals: {
         drones: sim.drones.filter(d => d.hull > 0).length, launched: sim.stats.launched, trades: m.trades,
         volume: m.volume / 100, storms: sim.stats.storms, surveys: sim.stats.surveys, money: sim.moneySupply / 100,
@@ -93,7 +94,7 @@ export class LiveView {
     for (let i = sim.events.length - 1; i >= 0 && events.length < 20; i--) if (sim.events[i].drone === d.id) events.push(sim.events[i]);
     return {
       ...this.row(d), fuel: d.fuel, hold: d.hold, holdUsed: d.holdUsed,
-      modulesList: d.modules.map(x => ({ type: x.type, condition: x.condition })),
+      modulesList: d.modules.map(x => ({ type: x.mk >= 2 ? `${x.type} II` : x.type, condition: x.condition })),
       cargo: Object.fromEntries(d.cargo),
       surveys: [...d.knowledge.values()].map(s => ({ place: sim.world.bodies[s.place].name, mine: s.maker === d.id })),
       record: sim.market.record(d.id),

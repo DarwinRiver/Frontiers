@@ -81,10 +81,13 @@ Goods come in tiers. The first playable version (MVP) has tiers 1 and 2 and the 
 
 Recipes and quantities live in one data file.
 
+**Tier 2, as built (#15).** Silicon is refined from silicate (20 make 10), and polymer from carbonite and water (10 + 10 make 10). Fabricators make chips (2 silicon, 1 metal), tanks (3 polymer, 2 metal) and bearings (2 metal, 1 polymer). Each Mk II module needs plates and tier-2 parts. A Mk II mining bot, scanner, refinery, fabricator or assembler works 1.5 times as fast. A Mk II engine flies 1.25 times as fast, burns 0.6 times the fuel and lasts 1.5 times as long. A Mk II cargo pod holds 200. Modules are goods named by type and mark (`'engine II'`).
+
 ## Drones and stations
 
 - **A drone hull** has 4 module slots, a hold of 100 units and a fuel tank of 50.
 - **A station frame** (tier 2) has 8 module slots and a hold of 1,000, but it can't take an engine. A station is launched where its launcher is and stays there: a depot, a mine head, a factory, a shipyard. **Stations are the colony's infrastructure**, and its fixed marketplaces.
+- **Stations, as built (#16).** An assembler makes a station frame (20 plates, 2 chips, 4 tanks, 4 bearings; 12 hours). `me.launch(identity, credits, 'station frame')` launches a station where the launcher is. It has 8 slots and a hold of 1,000, refuses an engine and can't travel. Its hull wears like a drone's. The map shows stations as squares under their body, and the first one earns the first-station milestone.
 - **Modules** decide what a drone or station can do:
 
   | Module | Lets it |

@@ -35,6 +35,8 @@ export interface DroneState {
   cargo: Record<string, number>;
   /** The hull's condition: 1 new, 0 worn out (everything it does is scaled by it) */
   hull: number;
+  /** A station: 8 slots, a big hold, no engine (left out for a drone) */
+  station?: boolean;
   /** Left out when unchanged since it last woke */
   modules?: InstalledModule[];
   record?: { kept: number; broken: number };

@@ -61,6 +61,7 @@ input, select { padding: .25em .4em; }
 .live-map .orbit { fill: none; stroke: #263052; }
 .live-map .flight { fill: none; stroke: #4cc9f0; stroke-linecap: round; opacity: .8; }
 .live-map .drone { fill: #ffb547; }
+.live-map .station { fill: #0c1020; stroke: #ffb547; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
 .live-map text { fill: #c3c9d8; font-family: inherit; pointer-events: none; }
 .live-map .count { fill: #ffb547; font-weight: 700; }
 .live-map .body { cursor: pointer; }

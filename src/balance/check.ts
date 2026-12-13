@@ -1,18 +1,18 @@
 // The static balance check (#6), after Ex Machinis's static_check.py: reads
 // the goods, recipes and a scenario, and says what would make a game
 // unwinnable or a good pointless, before anything is played.
-import { GOODS, MODULE_TYPES, RECIPES, RULES, holdFor, type Good, type ModuleType, type Recipe } from '../engine/data.ts';
+import { GOODS, MODULE_TYPES, MODULES_II, RECIPES, RULES, holdFor, type Good, type ModuleType, type Recipe } from '../engine/data.ts';
 import type { Scenario } from '../engine/scenario.ts';
 import type { World } from '../engine/world.ts';
 
 /**
  * Goods that have no use yet because the recipes that use them aren't in the
- * game yet (tier 2). Each one here is a known gap, not a mistake.
+ * game yet. Each one here is a known gap, not a mistake.
  */
-export const NOT_YET_USED: readonly Good[] = ['silicate', 'carbonite'];
+export const NOT_YET_USED: readonly Good[] = [];
 
 /** What a good is finally for: burned as fuel, or built or fitted into a drone */
-const ENDS: readonly Good[] = ['fuel', 'hull kit', ...MODULE_TYPES];
+const ENDS: readonly Good[] = ['fuel', 'hull kit', 'station frame', ...MODULE_TYPES, ...MODULES_II];
 
 const recipesUsing = (g: Good): Recipe[] => Object.values(RECIPES).filter(r => (r.inputs[g] ?? 0) > 0);
 const recipeFor = (g: Good): Recipe | undefined => Object.values(RECIPES).find(r => (r.outputs[g] ?? 0) > 0);

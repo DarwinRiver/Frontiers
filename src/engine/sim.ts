@@ -5,7 +5,7 @@
 // schedules its end. Rounds wake together every drone whose action ended in
 // the last `window` minutes, each with its result; each must then be given
 // its next action, which starts at the round's time.
-import { GOODS, RECIPES, RULES, isGood, isModuleType, type Good, type ModuleType, type Ore, ORES } from './data.ts';
+import { GOODS, MK2, RECIPES, RULES, goodOf, isGood, moduleOf, type Good, type ModuleType, type Ore, ORES } from './data.ts';
 import { Drone, type Survey } from './drone.ts';
 import { DueHeap } from './heap.ts';
 import { Market } from './market.ts';
@@ -19,10 +19,10 @@ export type Action =
   | { type: 'survey' }
   | { type: 'mine'; ore: Ore }
   | { type: 'make'; recipe: string; batches?: number }
-  | { type: 'launch'; identity: string; credits?: number }
+  | { type: 'launch'; identity: string; credits?: number; frame?: 'hull kit' | 'station frame' }
   | { type: 'wait'; minutes: number; until?: WakeWhen }
-  | { type: 'install'; module: ModuleType }
-  | { type: 'remove'; module: ModuleType }
+  | { type: 'install'; module: Good }
+  | { type: 'remove'; module: Good }
   // Trading (market.ts)
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
@@ -303,8 +303,11 @@ export class Sim {
   }
 
   private travel(d: Drone, to: number): Started {
-    if (d.count('engine') === 0) return { why: 'it has no engine' };
-    const speed = d.best('engine');
+    if (d.station) return { why: 'a station can\'t travel: it stays where it was launched' };
+    const engine = d.engine();
+    if (!engine) return { why: 'it has no engine' };
+    const mk2 = engine.mk >= 2;
+    const speed = engine.condition * (mk2 ? MK2.speed : 1) * d.hull;
     if (speed <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its engine is worn out' };
     if (!Number.isInteger(to) || !this.world.bodies[to]) return { why: `there is no place ${to}` };
     if (to === d.place) return { why: 'it is already there' };
@@ -314,11 +317,11 @@ export class Sim {
     // A drone can't set off on a trip that would wear out its hull or engine on the way
     const hours = minutes / 60, trip = `a trip of ${Math.ceil(hours)} hours`;
     const hullLeft = d.hull * RULES.hullLifeHours;
-    const engineLeft = Math.max(...d.modules.filter(m => m.type === 'engine').map(m => m.condition)) * RULES.engineLifeHours;
+    const engineLeft = engine.condition * RULES.engineLifeHours * (mk2 ? MK2.life : 1);
     if (hours >= Math.min(hullLeft, engineLeft)) {
       return { why: `its ${hullLeft <= engineLeft ? 'hull' : 'engine'} would wear out before it got there (${trip})` };
     }
-    const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu));
+    const fuel = Math.max(1, Math.ceil(au * RULES.fuelPerAu * (mk2 ? MK2.fuel : 1)));
     if (d.fuel < fuel) return { why: `not enough fuel: needs ${fuel}, has ${d.fuel}` };
     d.fuel -= fuel;
     d.destination = to;
@@ -418,24 +421,26 @@ export class Sim {
   private launch(d: Drone, a: Extract<Action, { type: 'launch' }>): Started {
     if (typeof a.identity !== 'string' || a.identity.length > RULES.identityLength)
       return { why: `the identity must be text of at most ${RULES.identityLength} characters` };
-    if (d.has('hull kit') < 1) return { why: 'it has no hull kit in its hold' };
+    const frame = a.frame ?? 'hull kit';
+    if (frame !== 'hull kit' && frame !== 'station frame') return { why: 'a drone is launched from a hull kit or a station frame' };
+    if (d.has(frame) < 1) return { why: `it has no ${frame} in its hold` };
     const cents = Math.round((a.credits ?? 0) * 100);
     if (!(cents >= 0)) return { why: 'credits must be 0 or more' };
     if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
-    d.take('hull kit', 1);
+    d.take(frame, 1);
     d.cents -= cents;
     this.launching.set(d.id, (this.launching.get(d.id) ?? 0) + cents);
     const place = d.place!;
     return { minutes: RULES.launchMinutes, pending: { result: { ok: true }, finish: (): Result => {
       const left = this.launching.get(d.id)! - cents;
       if (left) this.launching.set(d.id, left); else this.launching.delete(d.id);
-      const child = this.addDrone(a.identity, place, [], 0, cents);
+      const child = this.addDrone(a.identity, place, [], 0, cents, frame === 'station frame');
       // A new drone knows what its launcher knew of where it's launched, but
       // not as its maker: it can't sell that survey
       const known = d.knowledge.get(place);
       if (known) child.knowledge.set(place, known);
       this.stats.launched++;
-      this.event(d, 'launched', `drone ${d.id} launched drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
+      this.event(d, 'launched', `drone ${d.id} launched ${child.station ? 'station' : 'drone'} ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
       return { ok: true, drone: child.id };
     } } };
   }
@@ -459,29 +464,36 @@ export class Sim {
    * Fits a module from the hold: into a free slot, or in place of the most
    * worn module of the same type, which is scrapped
    */
-  private install(d: Drone, type: ModuleType): Started {
-    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
-    if (d.has(type) < 1) return { why: `it has no ${type} in its hold` };
-    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
-    if (d.modules.length >= RULES.slots && !worn) return { why: `its ${RULES.slots} slots are full: remove a module first` };
-    d.take(type, 1);
+  private install(d: Drone, good: Good): Started {
+    const fit = moduleOf(good);
+    if (!fit) return { why: `${JSON.stringify(good)} isn't a module` };
+    const { type, mk } = fit;
+    if (d.has(good) < 1) return { why: `it has no ${good} in its hold` };
+    if (d.station && type === 'engine') return { why: 'a station can\'t take an engine: it stays where it was launched' };
+    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
+    if (d.modules.length >= d.slots && !worn) return { why: `its ${d.slots} slots are full: remove a module first` };
+    d.take(good, 1);
     return { minutes: RULES.installMinutes, pending: { result: { ok: true }, finish: (): Result => {
-      const fresh = { type, mk: 1, condition: 1 };
-      if (d.modules.length < RULES.slots) { d.modules.push(fresh); return { ok: true, module: type, replaced: null }; }
-      const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
+      const fresh = { type, mk, condition: 1 };
+      if (d.modules.length < d.slots) { d.modules.push(fresh); return { ok: true, module: good, replaced: null }; }
+      // In place of the module of its type that does least (most worn; a Mk I before a Mk II)
+      const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
       d.modules[d.modules.indexOf(old)] = fresh;
-      return { ok: true, module: type, replaced: old.condition };
+      return { ok: true, module: good, replaced: old.condition, replacedModule: goodOf(old.type, old.mk) };
     } } };
   }
 
-  /** Takes out (and scraps) the most worn module of a type */
-  private remove(d: Drone, type: ModuleType): Started {
-    if (!isModuleType(type)) return { why: `${JSON.stringify(type)} isn't a module` };
-    const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition - b.condition)[0];
-    if (!worn) return { why: `it has no ${type}` };
-    if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - RULES.podHold) return { why: 'its hold is too full to lose a cargo pod' };
+  /** Takes out (and scraps) the most worn module of a type ('engine': either mark; 'engine II': a Mk II) */
+  private remove(d: Drone, good: Good): Started {
+    const fit = moduleOf(good);
+    if (!fit) return { why: `${JSON.stringify(good)} isn't a module` };
+    const { type, mk } = fit;
+    const worn = d.modules.filter(m => m.type === type && (mk === 1 || m.mk === mk)).sort((a, b) => a.condition - b.condition)[0];
+    if (!worn) return { why: `it has no ${good}` };
+    const pod = worn.mk >= 2 ? MK2.podHold : RULES.podHold;
+    if (type === 'cargo pod' && d.holdUsed + d.reserved > d.hold - pod) return { why: 'its hold is too full to lose a cargo pod' };
     d.modules.splice(d.modules.indexOf(worn), 1);
-    return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: type, condition: worn.condition } } };
+    return { minutes: RULES.installMinutes, pending: { result: { ok: true, module: goodOf(worn.type, worn.mk), condition: worn.condition } } };
   }
 
   /** The time of the storm after `time`: half to one and a half times everyDays later */
@@ -528,10 +540,11 @@ export class Sim {
 
   /** Every working module of a type wears for the time it works */
   private wear(d: Drone, type: ModuleType, minutes: number): void {
-    const loss = minutes / 60 / (type === 'engine' ? RULES.engineLifeHours : RULES.moduleLifeHours);
     for (const m of d.modules) {
       if (m.type !== type || m.condition <= 0) continue;
-      m.condition = Math.max(0, Math.round((m.condition - loss) * 1e6) / 1e6);
+      // A Mk II engine lasts longer
+      const life = type === 'engine' ? RULES.engineLifeHours * (m.mk >= 2 ? MK2.life : 1) : RULES.moduleLifeHours;
+      m.condition = Math.max(0, Math.round((m.condition - minutes / 60 / life) * 1e6) / 1e6);
       if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} is worn out`);
     }
   }
@@ -549,8 +562,8 @@ export class Sim {
     this.events.push({ time: this.time, drone, kind, text });
   }
 
-  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
-    const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
+  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false): Drone {
+    const d = new Drone(this.drones.length, identity, place, modules, fuel, cents, station);
     this.drones.push(d);
     this.arrive(d, place);
     // A new drone wakes at once, to be given its first action
