@@ -393,6 +393,12 @@ async function prospector(me, ore) {
     await me.wait(12);
     return;
   }
+  if (site.place === HOME) {
+    const r = await me.mine(ore);
+    if (r.ok) return;
+    await me.wait(3);
+    return;
+  }
   if (await refuelFor(me, site.place)) await me.travel(site.place);
   else await me.wait(3);
 }
