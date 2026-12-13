@@ -55,6 +55,8 @@ export interface Tick {
   roles: string[];
   /** Drones at each place: [place, count] */
   here: [number, number][];
+  /** Stations at each place: [place, count] */
+  stations: [number, number][];
   flights: Flight[];
   /** How many drones are flying (flights lists at most a few hundred) */
   flying: number;

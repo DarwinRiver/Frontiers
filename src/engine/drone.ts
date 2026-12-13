@@ -1,6 +1,6 @@
 // A drone: what it is, where it is, and what it holds and knows. Credits are
 // kept in hundredths (cents) so sums are exact.
-import { GOODS, MK2, holdFor, workOf, type Good, type ModuleType, type Ore } from './data.ts';
+import { GOODS, MK2, RULES, holdFor, workOf, type Good, type ModuleType, type Ore } from './data.ts';
 
 export interface InstalledModule {
   type: ModuleType;
@@ -43,9 +43,12 @@ export class Drone {
   hull = 1;
   /** Surveys it knows, by place: made or bought */
   knowledge = new Map<number, Survey>();
+  /** A station (#16): 8 slots and a big hold, but it can't take an engine, so it stays where it was launched */
+  readonly station: boolean;
 
-  constructor(id: number, identity: string, place: number, modules: ModuleType[], fuel: number, cents: number) {
+  constructor(id: number, identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false) {
     this.id = id;
+    this.station = station;
     this.identity = identity;
     this.place = place;
     this.modules = modules.map(type => ({ type, mk: 1, condition: 1 }));
@@ -72,7 +75,9 @@ export class Drone {
     return top;
   }
   has(good: Good): number { return this.cargo.get(good) ?? 0; }
-  get hold(): number { return holdFor(this.modules); }
+  get hold(): number { return holdFor(this.modules, this.station); }
+  /** How many modules it can fit */
+  get slots(): number { return this.station ? RULES.stationSlots : RULES.slots; }
   get holdUsed(): number { let used = 0; for (const [g, n] of this.cargo) used += GOODS[g].bulk * n; return used; }
   get holdFree(): number { return this.hold - this.holdUsed - this.reserved; }
 

@@ -19,7 +19,7 @@ export type Action =
   | { type: 'survey' }
   | { type: 'mine'; ore: Ore }
   | { type: 'make'; recipe: string; batches?: number }
-  | { type: 'launch'; identity: string; credits?: number }
+  | { type: 'launch'; identity: string; credits?: number; frame?: 'hull kit' | 'station frame' }
   | { type: 'wait'; minutes: number; until?: WakeWhen }
   | { type: 'install'; module: Good }
   | { type: 'remove'; module: Good }
@@ -303,6 +303,7 @@ export class Sim {
   }
 
   private travel(d: Drone, to: number): Started {
+    if (d.station) return { why: 'a station can\'t travel: it stays where it was launched' };
     const engine = d.engine();
     if (!engine) return { why: 'it has no engine' };
     const mk2 = engine.mk >= 2;
@@ -420,24 +421,26 @@ export class Sim {
   private launch(d: Drone, a: Extract<Action, { type: 'launch' }>): Started {
     if (typeof a.identity !== 'string' || a.identity.length > RULES.identityLength)
       return { why: `the identity must be text of at most ${RULES.identityLength} characters` };
-    if (d.has('hull kit') < 1) return { why: 'it has no hull kit in its hold' };
+    const frame = a.frame ?? 'hull kit';
+    if (frame !== 'hull kit' && frame !== 'station frame') return { why: 'a drone is launched from a hull kit or a station frame' };
+    if (d.has(frame) < 1) return { why: `it has no ${frame} in its hold` };
     const cents = Math.round((a.credits ?? 0) * 100);
     if (!(cents >= 0)) return { why: 'credits must be 0 or more' };
     if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
-    d.take('hull kit', 1);
+    d.take(frame, 1);
     d.cents -= cents;
     this.launching.set(d.id, (this.launching.get(d.id) ?? 0) + cents);
     const place = d.place!;
     return { minutes: RULES.launchMinutes, pending: { result: { ok: true }, finish: (): Result => {
       const left = this.launching.get(d.id)! - cents;
       if (left) this.launching.set(d.id, left); else this.launching.delete(d.id);
-      const child = this.addDrone(a.identity, place, [], 0, cents);
+      const child = this.addDrone(a.identity, place, [], 0, cents, frame === 'station frame');
       // A new drone knows what its launcher knew of where it's launched, but
       // not as its maker: it can't sell that survey
       const known = d.knowledge.get(place);
       if (known) child.knowledge.set(place, known);
       this.stats.launched++;
-      this.event(d, 'launched', `drone ${d.id} launched drone ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
+      this.event(d, 'launched', `drone ${d.id} launched ${child.station ? 'station' : 'drone'} ${child.id} ("${child.identity}") at ${this.world.bodies[place].name}`);
       return { ok: true, drone: child.id };
     } } };
   }
@@ -466,12 +469,13 @@ export class Sim {
     if (!fit) return { why: `${JSON.stringify(good)} isn't a module` };
     const { type, mk } = fit;
     if (d.has(good) < 1) return { why: `it has no ${good} in its hold` };
+    if (d.station && type === 'engine') return { why: 'a station can\'t take an engine: it stays where it was launched' };
     const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
-    if (d.modules.length >= RULES.slots && !worn) return { why: `its ${RULES.slots} slots are full: remove a module first` };
+    if (d.modules.length >= d.slots && !worn) return { why: `its ${d.slots} slots are full: remove a module first` };
     d.take(good, 1);
     return { minutes: RULES.installMinutes, pending: { result: { ok: true }, finish: (): Result => {
       const fresh = { type, mk, condition: 1 };
-      if (d.modules.length < RULES.slots) { d.modules.push(fresh); return { ok: true, module: good, replaced: null }; }
+      if (d.modules.length < d.slots) { d.modules.push(fresh); return { ok: true, module: good, replaced: null }; }
       // In place of the module of its type that does least (most worn; a Mk I before a Mk II)
       const old = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
       d.modules[d.modules.indexOf(old)] = fresh;
@@ -558,8 +562,8 @@ export class Sim {
     this.events.push({ time: this.time, drone, kind, text });
   }
 
-  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number): Drone {
-    const d = new Drone(this.drones.length, identity, place, modules, fuel, cents);
+  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false): Drone {
+    const d = new Drone(this.drones.length, identity, place, modules, fuel, cents, station);
     this.drones.push(d);
     this.arrive(d, place);
     // A new drone wakes at once, to be given its first action

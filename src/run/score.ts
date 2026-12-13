@@ -36,7 +36,7 @@ export const MILESTONES: readonly MilestoneDef[] = [
   population(500, 250),
   population(1000, 300),
   { id: 'all-surveyed', name: 'Every body surveyed', points: 150, reached: s => s.surveyed.size === s.world.bodies.length },
-  { id: 'station', name: 'First station', points: 100, locked: 'stations come later' },
+  { id: 'station', name: 'First station', points: 100, reached: s => s.drones.some(d => d.station) },
   { id: 'mk2', name: 'First Mk II module working', points: 200,
     reached: s => s.drones.some(d => d.hull > 0 && d.modules.some(m => m.mk >= 2 && m.condition > 0)) },
   { id: 'mk3', name: 'First Mk III module working', points: 300, locked: 'tier 3 comes later' },

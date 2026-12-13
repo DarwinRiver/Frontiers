@@ -62,7 +62,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 | `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
 | `me.refuel(amount?)` | Moves fuel from its hold into its tank |
 | `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots |
-| `me.launch(identity, credits)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel |
+| `me.launch(identity, credits, frame?)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel. With `frame` set to `'station frame'` it launches a station instead (see Stations) |
 | `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more. A solar storm also wakes it |
 
 ### Market actions
@@ -135,6 +135,8 @@ Trades are anonymous: a buyer always gets the cheapest offer, and can't choose w
 - **Cargo pods:** a Mk II cargo pod adds 200 units of room.
 
 Fit one with `me.install('mining bot II')`. It goes in place of the module of that type that does least. `me.modules` shows each module's `mk`. `me.remove('engine')` takes out the most worn engine of either mark; `me.remove('engine II')` takes out only a Mk II.
+
+**Stations.** An assembler makes a station frame from 20 plates, 2 chips, 4 tanks and 4 bearings, in 12 hours. `me.launch('depot', credits, 'station frame')` launches a station where the drone is. A station has 8 module slots and a hold of 1,000 units, but it can't take an engine, so it stays where it was launched for good. `me.station` is true for a station. Stations make good factories, depots and marketplaces: their orders are always in the same place.
 
 More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much).
 

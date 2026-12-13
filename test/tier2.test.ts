@@ -9,7 +9,10 @@ const byIdentity = (sim: Sim, identity: string) => sim.drones.find(d => d.identi
 
 /** One drone does one action (the others sleep); returns its result and how long it took */
 function doOne(sim: Sim, drone: Drone, action: Action): { result: Result; minutes: number } {
-  const sleep = (wakes: { drone: Drone }[]) => { for (const w of wakes) if (w.drone !== drone) sim.act(w.drone.id, { type: 'wait', minutes: 100000 }); };
+  const sleep = (wakes: { drone: Drone }[]) => {
+    if (!wakes.length && sim.over) throw new Error('the run ended first');
+    for (const w of wakes) if (w.drone !== drone) sim.act(w.drone.id, { type: 'wait', minutes: 60 });
+  };
   // Until it's awake
   for (;;) { const wakes = sim.nextRound(); sleep(wakes); if (wakes.some(w => w.drone === drone)) break; }
   const start = sim.time;
@@ -92,4 +95,32 @@ test('a Mk II cargo pod holds more; remove takes out the mark it names', () => {
   const out = doOne(sim, t, { type: 'remove', module: 'cargo pod II' }).result;
   assert.ok(out.ok && out.module === 'cargo pod II');
   assert.equal(t.hold, RULES.baseHold + 2 * RULES.podHold);
+});
+
+test('a station is launched from a station frame: 8 slots, a big hold, no engine, and it stays put', () => {
+  const sim = fresh(), a = byIdentity(sim, 'assembler');
+  const none = doOne(sim, a, { type: 'launch', identity: 'depot', frame: 'station frame' }).result;
+  assert.deepEqual(none, { ok: false, why: 'it has no station frame in its hold' });
+  a.add('station frame', 1);
+  const launched = doOne(sim, a, { type: 'launch', identity: 'depot', credits: 100, frame: 'station frame' }).result;
+  assert.ok(launched.ok, JSON.stringify(launched));
+  const station = sim.drones[launched.drone as number];
+  assert.ok(station.station && station.identity === 'depot');
+  assert.equal(station.slots, RULES.stationSlots);
+  assert.equal(station.hold, RULES.stationHold);
+  assert.equal(station.cents, 10000);
+  assert.ok(MILESTONES.find(m => m.id === 'station')!.reached!(sim, 6), 'first station');
+  assert.ok(sim.events.some(e => e.kind === 'launched' && /launched station/.test(e.text)));
+  station.add('engine', 1);
+  assert.match(String(doOne(sim, station, { type: 'install', module: 'engine' }).result.why), /a station can't take an engine/);
+  const elsewhere = (sim.world.arrival + 1) % sim.world.bodies.length;
+  assert.match(String(doOne(sim, station, { type: 'travel', to: elsewhere }).result.why), /a station can't travel/);
+  for (let i = 0; i < 8; i++) { station.add('refinery', 1); assert.ok(doOne(sim, station, { type: 'install', module: 'refinery' }).result.ok, `slot ${i + 1}`); }
+  assert.equal(station.modules.length, 8);
+  // A ninth refinery takes the place of the most worn one
+  station.modules[3].condition = 0.2;
+  station.add('refinery', 1);
+  const ninth = doOne(sim, station, { type: 'install', module: 'refinery' }).result;
+  assert.ok(ninth.ok && ninth.replaced === 0.2);
+  assert.equal(sim.moneySupply, 600000);
 });

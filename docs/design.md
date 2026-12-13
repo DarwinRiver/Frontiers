@@ -87,6 +87,7 @@ Recipes and quantities live in one data file.
 
 - **A drone hull** has 4 module slots, a hold of 100 units and a fuel tank of 50.
 - **A station frame** (tier 2) has 8 module slots and a hold of 1,000, but it can't take an engine. A station is launched where its launcher is and stays there: a depot, a mine head, a factory, a shipyard. **Stations are the colony's infrastructure**, and its fixed marketplaces.
+- **Stations, as built (#16).** An assembler makes a station frame (20 plates, 2 chips, 4 tanks, 4 bearings; 12 hours). `me.launch(identity, credits, 'station frame')` launches a station where the launcher is. It has 8 slots and a hold of 1,000, refuses an engine and can't travel. Its hull wears like a drone's. The map shows stations as squares under their body, and the first one earns the first-station milestone.
 - **Modules** decide what a drone or station can do:
 
   | Module | Lets it |

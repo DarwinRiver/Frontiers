@@ -10,7 +10,7 @@ export type Good =
   | Ore
   | 'metal' | 'water' | 'fuel' | 'silicon' | 'polymer'
   | 'plate' | 'circuit' | 'chip' | 'tank' | 'bearing'
-  | 'hull kit'
+  | 'hull kit' | 'station frame'
   | ModuleType | ModuleII;
 
 export const ORES: readonly Ore[] = ['ferrite', 'ice', 'silicate', 'carbonite'];
@@ -40,6 +40,7 @@ export const GOODS: Readonly<Record<Good, GoodInfo>> = {
   tank: { tier: 2, bulk: 1, kind: 'part' },
   bearing: { tier: 2, bulk: 1, kind: 'part' },
   'hull kit': module(30),
+  'station frame': module(50, 2),
   engine: module(), scanner: module(), 'mining bot': module(), refinery: module(),
   fabricator: module(), assembler: module(), 'cargo pod': module(),
   'engine II': module(10, 2), 'scanner II': module(10, 2), 'mining bot II': module(10, 2), 'refinery II': module(10, 2),
@@ -103,6 +104,8 @@ export const RECIPES: Readonly<Record<string, Recipe>> = Object.fromEntries([
   recipe('fabricator', 'assembler', { plate: 3, circuit: 3 }, { fabricator: 1 }, 4),
   recipe('assembler', 'assembler', { plate: 5, circuit: 4 }, { assembler: 1 }, 6),
   recipe('cargo pod', 'assembler', { plate: 4 }, { 'cargo pod': 1 }, 2),
+  // A station frame (#16): launched like a hull kit, it stays where it's launched
+  recipe('station frame', 'assembler', { plate: 20, chip: 2, tank: 4, bearing: 4 }, { 'station frame': 1 }, 12),
   // Mk II modules: tier-2 parts
   recipe('engine II', 'assembler', { plate: 4, chip: 2, tank: 2, bearing: 2 }, { 'engine II': 1 }, 6),
   recipe('scanner II', 'assembler', { plate: 1, chip: 4 }, { 'scanner II': 1 }, 6),
@@ -117,6 +120,9 @@ export const RECIPES: Readonly<Record<string, Recipe>> = Object.fromEntries([
 export const RULES = {
   slots: 4,
   baseHold: 100,
+  /** A station (#16): more slots and a bigger hold, but no engine: it stays where it's launched */
+  stationSlots: 8,
+  stationHold: 1000,
   podHold: 100,
   tank: 50,
   /** Travel: AU a game day with an engine, and fuel an AU */
@@ -162,8 +168,8 @@ export const RULES = {
 } as const;
 
 /** Hold space a drone has, from its cargo pods (a module given as its type is Mk I) */
-export const holdFor = (modules: readonly (ModuleType | { type: ModuleType; mk: number })[]): number => {
-  let hold = RULES.baseHold;
+export const holdFor = (modules: readonly (ModuleType | { type: ModuleType; mk: number })[], station = false): number => {
+  let hold = station ? RULES.stationHold : RULES.baseHold;
   for (const m of modules) {
     const { type, mk } = typeof m === 'string' ? { type: m, mk: 1 } : m;
     if (type === 'cargo pod') hold += mk >= 2 ? MK2.podHold : RULES.podHold;
