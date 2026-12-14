@@ -50,6 +50,15 @@ export interface DaySnapshot {
   reserves: [number, string, number][];
 }
 
+/** A good at a place over one day, for the market explorer */
+export interface MarketDay {
+  day: number;
+  /** Units traded, and their average, low and high price (credits) */
+  units: number; average?: number; low?: number; high?: number;
+  /** The book at the end of the day (credits, units): absent for the day still running */
+  bid?: number; ask?: number; offered?: number; wanted?: number;
+}
+
 /** One action a drone started */
 export interface ActionNote { time: number; doing: string; why?: string }
 
@@ -62,6 +71,8 @@ export class History {
   private strings: string[] = [];
   private index = new Map<string, number>();
   private logs = new Map<number, { time: number; text: string }[]>();
+  /** Each place and good's trading by day: `place good` → day → units, value (hundredths), low, high */
+  private daily = new Map<string, Map<number, { units: number; value: number; low: number; high: number }>>();
 
   constructor(sim: Sim) {
     this.sim = sim;
@@ -81,7 +92,44 @@ export class History {
     list.push(this.sim.time, this.intern(doing), why === null ? -1 : this.intern(why));
   }
 
-  private trade(t: TradeNote): void { this.trades.push(t); }
+  private trade(t: TradeNote): void {
+    this.trades.push(t);
+    if (t.how === 'survey') return;
+    const key = `${t.place} ${t.good}`;
+    let days = this.daily.get(key);
+    if (!days) this.daily.set(key, days = new Map());
+    const day = Math.floor(t.time / 1440);
+    const d = days.get(day);
+    if (!d) days.set(day, { units: t.units, value: t.units * t.cents, low: t.cents, high: t.cents });
+    else { d.units += t.units; d.value += t.units * t.cents; d.low = Math.min(d.low, t.cents); d.high = Math.max(d.high, t.cents); }
+  }
+
+  /** A good's market at a place, day by day from the start to now */
+  market(place: number, good: string): MarketDay[] {
+    const days = this.daily.get(`${place} ${good}`);
+    const today = Math.min(Math.floor(this.sim.time / 1440), Math.ceil(this.sim.end / 1440) - 1);
+    const out: MarketDay[] = [];
+    for (let day = 0; day <= Math.max(today, this.days.length - 1); day++) {
+      const d = days?.get(day);
+      const row: MarketDay = d ? { day, units: d.units, average: d.value / d.units / 100, low: d.low / 100, high: d.high / 100 } : { day, units: 0 };
+      const snap = this.days[day];
+      if (snap) {
+        const b = snap.books.find(x => x.place === place && x.good === good);
+        row.offered = b?.offered ?? 0; row.wanted = b?.wanted ?? 0;
+        if (b?.bid !== undefined) row.bid = b.bid / 100;
+        if (b?.ask !== undefined) row.ask = b.ask / 100;
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  /** Places and goods that ever had trading or an order on the book, for choosing what to explore */
+  markets(): { place: number; good: string }[] {
+    const seen = new Set<string>(this.daily.keys());
+    for (const d of this.days) for (const b of d.books) seen.add(`${b.place} ${b.good}`);
+    return [...seen].map(k => { const [p, g] = k.split(' '); return { place: +p, good: g }; });
+  }
 
   log(drone: number, time: number, text: string): void {
     let list = this.logs.get(drone);

@@ -92,4 +92,20 @@ test('the history keeps every trade, action and day, and the view can look back 
   // And back to now
   view.viewing = null;
   assert.equal(view.tick(false).viewing, null);
+
+  // The market explorer: a good at a place, day by day, adds up to its trades and matches the books
+  const home = sim.world.arrival;
+  assert.ok(history.markets().some(m => m.place === home && m.good === 'ferrite'));
+  const ferrite = history.market(home, 'ferrite');
+  assert.equal(ferrite.length, 10, 'a row a day');
+  const sold = history.trades.filter(x => x.place === home && x.good === 'ferrite');
+  assert.equal(ferrite.reduce((n, r) => n + r.units, 0), sold.reduce((n, x) => n + x.units, 0));
+  for (const r of ferrite) {
+    if (r.units) assert.ok(r.low! <= r.average! + 1e-9 && r.average! <= r.high! + 1e-9);
+    const b = history.days[r.day].books.find(x => x.place === home && x.good === 'ferrite');
+    assert.equal(r.offered, b?.offered ?? 0);
+    assert.equal(r.wanted, b?.wanted ?? 0);
+  }
+  view.exploring = { place: home, good: 'ferrite' };
+  assert.equal(view.tick(false).explorer?.days.length, 10);
 });

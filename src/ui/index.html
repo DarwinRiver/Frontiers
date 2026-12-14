@@ -126,6 +126,25 @@
       </tr></thead><tbody></tbody></table></div>
     </section>
 
+    <section class="card explorer-card" id="explorer-card">
+      <div class="card-head">
+        <h2>Market explorer</h2>
+        <div class="toolbar">
+          <label>Place <select id="ex-place"></select></label>
+          <label>Good <select id="ex-good"></select></label>
+        </div>
+      </div>
+      <p class="note" id="ex-note">Follow one good's market at one place over the whole run. Pick it here, or click a row of the market panel.</p>
+      <div class="ex-cols">
+        <div><h3>Price</h3><p class="note">Average paid each day, and the best bid and ask at the end of the day, in credits</p>
+          <div class="ex-legend" id="lg-ex-price"></div><div class="ex-chart" id="ch-ex-price" aria-label="Price a day"></div></div>
+        <div><h3>Traded</h3><p class="note">Units traded each day</p>
+          <div class="ex-chart" id="ch-ex-units" aria-label="Units traded a day"></div></div>
+        <div><h3>Order book</h3><p class="note">Units wanted and offered at the end of each day</p>
+          <div class="ex-legend" id="lg-ex-book"></div><div class="ex-chart" id="ch-ex-book" aria-label="Units wanted and offered a day"></div></div>
+      </div>
+    </section>
+
     <section class="card drones-card">
       <div class="card-head">
         <h2>Drones</h2>

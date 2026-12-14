@@ -179,6 +179,7 @@ The run screen keeps the whole run's history, so once a run is over (or while it
 
 - **Look back:** drag the slider under the tiles, or use ‹ and ›, to see the end of any past day. The tiles, map, drone table, market and inspector then show that day, and the charts mark it. *Back to now* returns to the live colony.
 - **Market:** for each place and good, what traded that day (units, average, low and high price) and the order book at the end of the day: best bid and ask, and all units wanted and offered. Amber marks where a market gets stuck: goods wanted but none offered, or offered and none sold.
+- **Market explorer:** follow one good at one place over the whole run: the average price paid each day with the best bid and ask at the end of each day, the units traded each day, and the units wanted and offered at the end of each day. Click a row of the market panel to explore it. A line under the title says how often the good was offered but not sold, or wanted but not offered, and whether buyers and sellers waited at matching prices (orders fill only when a drone buys or sells).
 - **Drone inspector:** what the drone had and held at the end of the day, every action it started that day (and why any failed), its trades that day, and its log. Trades show the other drone's number: the history shows who traded with whom, though drones themselves never learn it.
 
 ## Scoring

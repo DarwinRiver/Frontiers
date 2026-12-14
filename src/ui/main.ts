@@ -103,6 +103,19 @@ $('day-prev').onclick = () => view((viewing ?? last?.daysEnded ?? 0) - 1);
 $('day-next').onclick = () => view(viewing === null ? null : viewing + 1);
 $('day-now').onclick = () => view(null);
 let marketFilter = '';
+/** The market being explored (#25) */
+let exploring: { place: number; good: string } | null = null;
+function explore(place: number, good: string): void {
+  exploring = { place, good };
+  send({ type: 'explore', place, good });
+  dirty = true;
+}
+$<HTMLSelectElement>('ex-place').onchange = e => {
+  const place = +(e.target as HTMLSelectElement).value;
+  const goods = (last?.markets ?? []).filter(m => m.place === place).map(m => m.good);
+  explore(place, exploring && goods.includes(exploring.good) ? exploring.good : goods.sort()[0] ?? 'ferrite');
+};
+$<HTMLSelectElement>('ex-good').onchange = e => { if (exploring) explore(exploring.place, (e.target as HTMLSelectElement).value); };
 $<HTMLInputElement>('market-filter').oninput = e => { marketFilter = (e.target as HTMLInputElement).value.trim().toLowerCase(); dirty = true; };
 
 $('setup').onsubmit = e => { e.preventDefault(); start(); };
@@ -115,7 +128,7 @@ function start(): void {
   const rivals = workshop.rivals();
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
-  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; mapState.picked = null;
+  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; exploring = null; mapState.picked = null;
   lookback();
   $('pause').textContent = 'Pause';
   ($('pause') as HTMLButtonElement).disabled = false;
@@ -206,6 +219,7 @@ function render(): void {
   scorecard(t.score);
   table(t);
   market(t);
+  explorer(t);
   inspector(t.inspect);
 }
 
@@ -369,12 +383,75 @@ function market(t: Tick): void {
       tr.appendChild(td);
     }
     if (stuck) tr.title = r.wanted > 0 && r.offered === 0 ? 'Wanted, but none offered' : 'Offered, but none sold';
+    const place = world!.bodies.find(b => b.name === r.place)?.id;
+    if (place !== undefined) {
+      if (exploring && exploring.place === place && exploring.good === r.good) tr.classList.add('picked');
+      tr.onclick = () => { explore(place, r.good); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+    }
     return tr;
   }));
   $('market-note').textContent = list.length ? (past
     ? `What traded on ${dayName(t.viewing!)} at each place, and each order book at the end of that day. Amber: wanted but none offered, or offered and none sold.`
     : 'What traded today at each place, and each order book now. Amber: wanted but none offered, or offered and none sold.')
     : past ? 'Nothing traded or on offer that day.' : 'Nothing traded or on offer yet today.';
+}
+
+/** Fills a select with options, keeping it alone if they haven't changed */
+function options(select: HTMLSelectElement, items: [string, string][], value: string): void {
+  const key = items.map(([v, l]) => `${v}=${l}`).join('|');
+  if (select.dataset.key !== key) {
+    select.replaceChildren(...items.map(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; return o; }));
+    select.dataset.key = key;
+  }
+  if (document.activeElement !== select) select.value = value;
+}
+
+function explorer(t: Tick): void {
+  if (!world) return;
+  // Start with the busiest good at the arrival body once there is a market to explore
+  if (!exploring && t.markets.length) {
+    const home = t.markets.filter(m => m.place === world!.arrival).map(m => m.good);
+    const traded = (g: string) => t.market.find(r => r.place === world!.bodies[world!.arrival].name && r.good === g)?.units ?? 0;
+    const good = home.includes('ferrite') ? 'ferrite' : home.sort((a, b) => traded(b) - traded(a))[0];
+    if (good) explore(world.arrival, good);
+  }
+  const places = [...new Set(t.markets.map(m => m.place))].sort((a, b) => a - b);
+  const ex = exploring;
+  options($('ex-place'), places.map(p => [String(p), world!.bodies[p].name]), ex ? String(ex.place) : '');
+  options($('ex-good'), t.markets.filter(m => m.place === ex?.place).map(m => m.good).sort().map(g => [g, g]), ex?.good ?? '');
+  const data = t.explorer && ex && t.explorer.place === ex.place && t.explorer.good === ex.good ? t.explorer.days : null;
+  if (!data) return;
+  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  const first = 0, lastDay = Math.max(1, data.length - 1);
+  const partial = t.current.partial ? t.current.day : -1;
+  // The average paid is drawn last, on top of the bid and ask it often meets
+  const priceSeries = [{ name: 'best bid', colour: COLOURS[2] }, { name: 'best ask', colour: COLOURS[1] }, { name: 'average paid', colour: COLOURS[0] }];
+  legend($('lg-ex-price'), priceSeries.map(s => ({ ...s, kind: 'line' as const })));
+  const fmt = (v: number) => v.toFixed(2);
+  if (!busy('ch-ex-price')) lines($('ch-ex-price'), [
+    { ...priceSeries[0], points: data.map(d => ({ day: d.day, v: d.bid ?? null })) },
+    { ...priceSeries[1], points: data.map(d => ({ day: d.day, v: d.ask ?? null })) },
+    { ...priceSeries[2], points: data.map(d => ({ day: d.day, v: d.average ?? null })) },
+  ], { first, last: lastDay, marks, fmt, empty: 'Never traded or quoted here.' });
+  if (!busy('ch-ex-units')) stacked($('ch-ex-units'), data.map(d => ({ day: d.day, values: [d.units] })),
+    [{ name: 'Units traded', colour: COLOURS[0] }], { partial, marks, unitWord: 'units', empty: 'Never traded here.' });
+  const bookSeries = [{ name: 'wanted', colour: COLOURS[3] }, { name: 'offered', colour: COLOURS[4] }];
+  legend($('lg-ex-book'), bookSeries.map(s => ({ ...s, kind: 'line' as const })));
+  const ended = data.filter(d => d.offered !== undefined);
+  if (!busy('ch-ex-book')) lines($('ch-ex-book'), [
+    { ...bookSeries[0], points: ended.map(d => ({ day: d.day, v: d.wanted! })) },
+    { ...bookSeries[1], points: ended.map(d => ({ day: d.day, v: d.offered! })) },
+  ], { first, last: lastDay, marks, empty: 'The book appears once a day is over.' });
+  // In words: where this market got stuck
+  const lastTrade = [...data].reverse().find(d => d.units > 0);
+  const unsold = ended.filter(d => d.offered! > 0 && d.units === 0).length;
+  const unmet = ended.filter(d => d.wanted! > 0 && d.offered === 0).length;
+  const crossed = ended.filter(d => d.bid !== undefined && d.ask !== undefined && d.bid >= d.ask).length;
+  const parts = [lastTrade ? `Last traded on ${dayName(lastTrade.day)} at ${fmt(lastTrade.average!)}.` : 'Never traded here.',
+    `Offered but none sold on ${unsold} of ${ended.length} days; wanted but none offered on ${unmet}.`];
+  if (crossed) parts.push(`On ${crossed} days the best bid was at or above the best ask at the end of the day: a buyer and a seller both waited, because orders fill only when a drone buys or sells.`);
+  $('ex-note').textContent = `${ex!.good} at ${world.bodies[ex!.place].name}: ${parts.join(' ')}`;
 }
 
 function meter(v: number): string {

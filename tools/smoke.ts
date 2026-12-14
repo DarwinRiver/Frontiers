@@ -79,6 +79,11 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const traded = await p.locator('#market tbody tr').count();
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
+    // The market explorer follows a good chosen from the market panel
+    const good = (await p.locator('#market tbody tr').first().locator('td').nth(1).textContent())!;
+    await p.locator('#market tbody tr').first().click();
+    await p.waitForFunction(g => (document.querySelector('#ex-note')!.textContent ?? '').startsWith(`${g} at`), good, { timeout: 10000 });
+    check(await p.locator('#ch-ex-units svg, #ch-ex-price svg').count() >= 1, `the market explorer follows ${good} over the run`);
     await p.click('#day-now');
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
 

@@ -27,6 +27,8 @@ export class LiveView {
   filter = '';
   /** The past day being looked at, or null for now */
   viewing: number | null = null;
+  /** The market being explored */
+  exploring: { place: number; good: string } | null = null;
 
   private scorer: Scorer;
   private history: History;
@@ -39,7 +41,9 @@ export class LiveView {
     const { sim, stats, history } = this;
     if (this.viewing !== null && this.viewing >= history.days.length) this.viewing = null;
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
-      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length };
+      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length,
+      explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good) } : null,
+      markets: history.markets() };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
     // Only the latest events, if very many came at once
