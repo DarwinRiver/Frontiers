@@ -163,6 +163,17 @@ More modules of the right kind work faster, and a worn module works as well as i
 - **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe.
 - **Money is fixed.** The colony has 6,000 credits, and that never changes. A drone that keeps credits it doesn't need slows down everybody else.
 
+## Several fleets
+
+A game can have up to four fleets: yours, and up to three rivals added in the workshop (a sample, or someone else's card or .js file; the same card twice is fine). Every fleet arrives at the same body with its own six drones and 6,000 credits, and drones it launches join it.
+
+- **Each fleet runs its own program,** in its own worker. Your program runs only your drones.
+- **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own fleet. Orders, contracts, trades and prices never name a drone or a fleet.
+- **A mistake stops only its own fleet.** If one fleet's program loops forever, its drones wait out the run and the others play on.
+- **The money is fixed for the whole game:** 6,000 credits a fleet. A fleet that sells well ends up with credits the others no longer have.
+
 ## Scoring
 
 A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end. The scorecard shows where the points came from, and your earlier runs of the same seed and length.
+
+With several fleets, those points are the colony's, all fleets together. **Each fleet also has a standing, which decides who wins:** its working drones, the credits it holds, the credits it trades a day and the goods it makes a day (each 100 points a doubling), and 100 points for each tier of goods it has made.

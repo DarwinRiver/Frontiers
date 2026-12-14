@@ -7,10 +7,10 @@ import { roleOf, type RunStats } from './stats.ts';
 
 const MAX_FLIGHTS = 300, MAX_ROWS = 300, MAX_EVENTS = 200, LOGS_KEPT = 40;
 
-export function worldView(sim: Sim): WorldView {
+export function worldView(sim: Sim, fleets: string[] = ['Fleet']): WorldView {
   const { world } = sim;
   return {
-    star: world.star, arrival: world.arrival, end: sim.end,
+    star: world.star, arrival: world.arrival, end: sim.end, fleets,
     bodies: world.bodies.map(b => ({ id: b.id, name: b.name, kind: b.kind, x: b.x, y: b.y, parent: b.parent,
       ores: b.deposits.map(d => d.ore) })),
   };
@@ -48,7 +48,7 @@ export class LiveView {
       else if (d.place !== null) here.set(d.place, (here.get(d.place) ?? 0) + 1);
       else if (d.destination !== null && d.from !== null) {
         flying++;
-        if (flights.length < MAX_FLIGHTS) flights.push({ drone: d.id, role: roleOf(d.identity), from: d.from, to: d.destination,
+        if (flights.length < MAX_FLIGHTS) flights.push({ drone: d.id, role: roleOf(d.identity), fleet: d.fleet, from: d.from, to: d.destination,
           progress: Math.min(1, Math.max(0, (sim.time - d.departed) / Math.max(1, d.arrives - d.departed))) });
       }
     }
@@ -81,7 +81,7 @@ export class LiveView {
     const { bodies } = this.sim.world;
     const worn = d.modules.filter(x => x.type !== 'cargo pod');
     return {
-      id: d.id, identity: d.identity, role: roleOf(d.identity),
+      id: d.id, identity: d.identity, role: roleOf(d.identity), fleet: d.fleet,
       where: d.place !== null ? bodies[d.place].name : `→ ${bodies[d.destination ?? 0]?.name ?? '?'}`,
       doing: d.doing, hull: d.hull, credits: d.cents / 100,
       modules: worn.length ? worn.reduce((s, x) => s + x.condition, 0) / worn.length : null,

@@ -1,7 +1,7 @@
 // What the run screen charts (#7): one row a game day, worked out from the
 // engine's running totals. No browser code, so it runs in the simulation
 // worker and in tests.
-import { ORES } from '../engine/data.ts';
+import { GOODS, ORES, type Good } from '../engine/data.ts';
 import type { Sim } from '../engine/sim.ts';
 
 /** A drone's role, as the run screen groups drones: its identity up to the first ':' */
@@ -33,11 +33,31 @@ export interface DayRow {
   /** Ore left in the deposits some drone has surveyed */
   reserve: Record<string, number>;
   storms: number;
+  /** Each fleet, in a game with several (#22) */
+  fleets?: FleetDay[];
 }
+
+/** One fleet's day */
+export interface FleetDay {
+  /** Its drones whose hulls still work, at the end of the day */
+  drones: number;
+  /** Credits its drones hold at the end of the day */
+  money: number;
+  /** Credits its drones traded that day (as buyer or seller) */
+  volume: number;
+  /** Goods its drones made that day, weighted by tier */
+  output: number;
+}
+
+/** Goods made, weighted by tier */
+export const weighted = (made: Record<string, number>): number =>
+  Object.entries(made).reduce((a, [g, k]) => a + k * (GOODS[g as Good]?.tier ?? 1), 0);
 
 interface Totals {
   launched: number; trades: number; volume: number; storms: number;
   traded: Record<string, number>; value: Record<string, number>; made: Record<string, number>;
+  /** Each fleet's credits traded (hundredths) and tier-weighted goods made */
+  fleetVolume: number[]; fleetOutput: number[];
 }
 
 export class RunStats {
@@ -62,8 +82,10 @@ export class RunStats {
   private totals(): Totals {
     const { sim } = this;
     const m = sim.market.stats;
+    const fleets = [...Array(sim.fleets).keys()];
     return { launched: sim.stats.launched, trades: m.trades, volume: m.volume, storms: sim.stats.storms,
-      traded: { ...m.traded }, value: { ...m.value }, made: { ...sim.stats.made } };
+      traded: { ...m.traded }, value: { ...m.value }, made: { ...sim.stats.made },
+      fleetVolume: fleets.map(f => m.byFleet[f] ?? 0), fleetOutput: fleets.map(f => weighted(sim.stats.madeBy[f] ?? {})) };
   }
 
   /** Brings the rows up to the sim's time: call after each round */
@@ -114,9 +136,20 @@ export class RunStats {
       reserve[x.ore] += Math.min(x.max, x.reserve + x.refillPerDay * Math.max(0, sim.time - x.updated) / 1440);
     }
     for (const ore of ORES) reserve[ore] = Math.round(reserve[ore]);
-    return {
+    const row: DayRow = {
       day, drones, byRole, launched: now.launched - base.launched, trades: now.trades - base.trades,
       volume: (now.volume - base.volume) / 100, price, made, money, reserve, storms: now.storms - base.storms,
     };
+    if (sim.fleets > 1) {
+      const fleets: FleetDay[] = now.fleetVolume.map((v, f) => ({ drones: 0, money: 0,
+        volume: (v - (base.fleetVolume[f] ?? 0)) / 100, output: now.fleetOutput[f] - (base.fleetOutput[f] ?? 0) }));
+      for (const d of sim.drones) {
+        const fd = fleets[d.fleet];
+        fd.money += (d.cents + (sim.launching.get(d.id) ?? 0)) / 100;
+        if (d.hull > 0) fd.drones++;
+      }
+      row.fleets = fleets;
+    }
+    return row;
   }
 }

@@ -164,3 +164,11 @@ button, select { padding: .3em .7em; cursor: pointer; }
 .tok-function { color: #dcdcaa; }
 .tok-class { color: #4ec9b0; }
 .tok-property { color: #9cdcfe; }
+
+/* Rival fleets (#22) */
+.rivals { margin-top: .8em; border-top: 1px solid var(--line); padding-top: .5em; }
+.rivals h3 { margin: 0 0 .2em; font-size: 14px; }
+.rival-list { list-style: none; margin: .4em 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
+.rival-list li { display: flex; align-items: center; gap: .5em; }
+.rival-list li .name { flex: 1; }
+.swatch { display: inline-block; width: .8em; height: .8em; border-radius: 2px; vertical-align: -1px; margin-right: .35em; }

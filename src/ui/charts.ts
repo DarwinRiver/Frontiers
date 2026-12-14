@@ -9,6 +9,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** Categorical, in a fixed order: a role or good keeps its colour */
 export const COLOURS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#9085e9'];
 export const GREY = '#6b7283';
+/** Each fleet's colour, in fleet order (the categorical palette's first four) */
+export const FLEET_COLOURS = COLOURS.slice(0, 4);
 const GRID = '#34353f', AXIS = '#828590';
 export const STORM = '#e0a43a';
 

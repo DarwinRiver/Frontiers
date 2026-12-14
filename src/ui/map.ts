@@ -4,7 +4,7 @@
 // Bodies nobody has surveyed are drawn dim. It zooms to the colony or shows
 // the whole system.
 import type { BodyInfo, Tick, WorldView } from '../run/protocol.ts';
-import { el, tip, type TipLine } from './charts.ts';
+import { FLEET_COLOURS, el, tip, type TipLine } from './charts.ts';
 
 const KIND_COLOUR: Record<string, string> = {
   'rocky planet': '#b08968', 'gas giant': '#c9a36b', 'rocky moon': '#9a8f86', 'icy moon': '#9ad1e6',
@@ -65,8 +65,10 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       'stroke-dasharray': `${0.5 * k} ${1.2 * k}` }, fg);
     const u = f.progress, v = 1 - u;
     const px = v * v * a.x + 2 * v * u * qx + u * u * b.x, py = v * v * a.y + 2 * v * u * qy + u * u * b.y;
-    tip(el('circle', { class: 'drone', cx: px, cy: py, r: 0.6 * k }, fg),
-      [`Drone ${f.drone} (${f.role})`, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
+    // With several fleets, each drone in its fleet's colour
+    const several = world.fleets.length > 1;
+    tip(el('circle', { class: 'drone', cx: px, cy: py, r: 0.6 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
+      [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
   }
 
   // Bodies, each with its drones as dots around it

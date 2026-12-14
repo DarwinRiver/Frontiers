@@ -82,3 +82,25 @@ test('a game has 1 to 4 fleets, and a program for each', async () => {
   assert.throws(() => game(0, 1), /1 to 4 fleets/);
   await assert.rejects(runFleets(game(2, 1), [starter], { newWorker: nodeWorker }), /2 fleets but 1 programs/);
 });
+
+test('with several fleets, the scorecard ranks each fleet', async () => {
+  const { RunStats } = await import('../src/run/stats.ts');
+  const { Scorer } = await import('../src/run/score.ts');
+  const idle = `async function drone(me) { while (true) await me.wait(24); }`;
+  const sim = game(2, 20);
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
+  await runFleets(sim, [starter, idle], { newWorker: nodeWorker, timeLimit: 10000, onRound: () => { stats.update(); scorer.update(); } });
+  stats.update(); scorer.update();
+  const card = scorer.card();
+  assert.equal(card.fleets!.length, 2);
+  const [busy, lazy] = card.fleets!;
+  assert.deepEqual([busy.place, lazy.place], [1, 2], 'the fleet that played wins');
+  assert.equal(lazy.records.find(r => r.id === 'population')!.value, 6);
+  assert.equal(lazy.records.find(r => r.id === 'trade')!.value, 0);
+  assert.equal(busy.points, busy.records.reduce((a, r) => a + r.points, 0));
+  const last = stats.rows[stats.rows.length - 1].fleets!;
+  assert.equal(last[0].money + last[1].money, 12000, 'all the money, by fleet');
+  // One fleet: no standings
+  const solo = game(1, 1);
+  assert.equal(new Scorer(solo, new RunStats(solo)).card().fleets, undefined);
+});

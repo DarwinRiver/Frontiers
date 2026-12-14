@@ -2,7 +2,7 @@
 
 Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). Settled by the project lead:
 
-- Programs are written in **JavaScript**, and a game has **one fleet** of drones, run by one program ([#1](https://github.com/Ludocia/Frontiers/issues/1)).
+- Programs are written in **JavaScript**, and each **fleet** of drones is run by one program ([#1](https://github.com/Ludocia/Frontiers/issues/1)). A game has one to four fleets ([#22](https://github.com/Ludocia/Frontiers/issues/22)), which trade in the same anonymous market.
 - **The system is closed:** no outside market, producers or consumers.
 - The player starts with **a few drones, each equipped for a different part of the economy**.
 - **No gifts:** goods and credits move between drones only by trade.
@@ -13,6 +13,15 @@ Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). 
 - **Programs are scored on achievements:** market volume, drone population, tech level and more.
 
 The rest is a proposal. Numbers are starting points for tuning, not decisions.
+
+## Several fleets (#22, as built)
+
+- **Up to four fleets a game,** each run by its own card; the same card may play more than once. The workshop adds up to three rivals to the player's own fleet.
+- **Same start:** every fleet arrives at the arrival body with the scenario's starting drones and credits, so the money supply is 6,000 credits a fleet, fixed for the game. Drones a fleet launches join it (`Drone.fleet`).
+- **Anonymous:** no drone can tell whose drones it trades with, or whether they are its own fleet's. Drones of one fleet still talk only through the market.
+- **One worker per fleet:** each round the host asks every fleet with woken drones at once and applies the actions in drone order, so a run is repeatable whichever fleet answers first. An endless loop or a failure stops only that fleet; its drones wait out the run.
+- **Scoring:** the colony's scorecard as before (all fleets together), and a standing for each fleet, which decides who wins: its working drones, credits held, credits traded a day and goods made a day (each 100 points a doubling), and 100 points a tier of goods made. The market counts credits each fleet trades, and credits traded between fleets.
+- **First results:** with two or three Starter fleets, 53–70% of credits traded change hands between fleets, and the colony grows faster early on, but over 90 days every such game had stopped trading by the end, while a single Starter kept trading. Not yet investigated: a likely cause is more drones working the same home deposits.
 
 ## The scenario
 
