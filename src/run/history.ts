@@ -62,11 +62,38 @@ export interface MarketDay {
 /** One action a drone started */
 export interface ActionNote { time: number; doing: string; why?: string }
 
+/** What a drone was doing, in a few kinds: stuck is a failed action, or waiting with its hold (nearly) full */
+export const ACTIVITIES = ['travel', 'mine', 'make', 'trade', 'survey', 'stuck', 'idle'] as const;
+export type Activity = typeof ACTIVITIES[number];
+
+/** The kind of thing an action is, from how the engine describes it */
+export function activityOf(doing: string, why: string | null, holdFull: boolean): Activity {
+  if (why !== null || doing === 'failed') return 'stuck';
+  const verb = doing.split(' ')[0];
+  if (verb === 'wait' || verb === 'dormant' || verb === 'arriving') return holdFull ? 'stuck' : 'idle';
+  if (verb === 'travel' || verb === 'refuel') return 'travel';
+  if (verb === 'mine') return 'mine';
+  if (verb === 'survey') return 'survey';
+  if (['make', 'launch', 'fit', 'remove', 'install', 'repair'].includes(verb)) return 'make';
+  return 'trade';
+}
+
+/** A drone over one day, for the drone explorer */
+export interface DroneHistoryDay {
+  day: number;
+  /** Minutes spent on each kind of activity that day */
+  activity: Partial<Record<Activity, number>>;
+  /** At the end of the day (absent for the day still running) */
+  credits?: number; hull?: number; modules?: number | null; holdUsed?: number; hold?: number; fuel?: number;
+  /** Credits it got from selling and paid for buying that day */
+  earned: number; spent: number;
+}
+
 export class History {
   private sim: Sim;
   readonly days: DaySnapshot[] = [];
   readonly trades: TradeNote[] = [];
-  /** Each drone's actions as [time, doing, why] with strings interned: why is -1 for none */
+  /** Each drone's actions as [time, doing, why, activity] with strings interned: why is -1 for none */
   private acts = new Map<number, number[]>();
   private strings: string[] = [];
   private index = new Map<string, number>();
@@ -89,7 +116,8 @@ export class History {
   private act(d: Drone, doing: string, why: string | null): void {
     let list = this.acts.get(d.id);
     if (!list) this.acts.set(d.id, list = []);
-    list.push(this.sim.time, this.intern(doing), why === null ? -1 : this.intern(why));
+    const full = d.hold > 0 && d.holdFree < Math.max(5, d.hold * 0.1);
+    list.push(this.sim.time, this.intern(doing), why === null ? -1 : this.intern(why), ACTIVITIES.indexOf(activityOf(doing, why, full)));
   }
 
   private trade(t: TradeNote): void {
@@ -185,13 +213,51 @@ export class History {
   actions(drone: number, from = 0, to = Infinity): ActionNote[] {
     const list = this.acts.get(drone) ?? [];
     const out: ActionNote[] = [];
-    for (let i = 0; i < list.length; i += 3) {
+    for (let i = 0; i < list.length; i += 4) {
       const time = list[i];
       if (time < from) continue;
       if (time >= to) break;
       out.push(list[i + 2] < 0 ? { time, doing: this.strings[list[i + 1]] } : { time, doing: this.strings[list[i + 1]], why: this.strings[list[i + 2]] });
     }
     return out;
+  }
+
+  /** A drone day by day from its first action to now: how it spent its time, and its state at the end of each day */
+  drone(id: number): DroneHistoryDay[] {
+    const { sim } = this;
+    const today = Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440) - 1);
+    const out: DroneHistoryDay[] = [];
+    for (let day = 0; day <= Math.max(today, this.days.length - 1); day++) out.push({ day, activity: {}, earned: 0, spent: 0 });
+    // Each action lasts until the drone's next one (the last until now)
+    const list = this.acts.get(id) ?? [];
+    const now = Math.min(sim.time, sim.end);
+    for (let i = 0; i < list.length; i += 4) {
+      const from = list[i], to = i + 4 < list.length ? list[i + 4] : now;
+      const kind = ACTIVITIES[list[i + 3]];
+      for (let t = from; t < to;) {
+        const day = Math.floor(t / 1440), next = Math.min(to, (day + 1) * 1440);
+        const row = out[day];
+        if (row) row.activity[kind] = (row.activity[kind] ?? 0) + next - t;
+        t = next;
+      }
+    }
+    for (const t of this.trades) {
+      if (t.buyer !== id && t.seller !== id) continue;
+      const row = out[Math.floor(t.time / 1440)];
+      if (!row) continue;
+      const c = t.units * t.cents / 100;
+      if (t.seller === id) row.earned += c; else row.spent += c;
+    }
+    for (const row of out) {
+      const x = this.days[row.day]?.drones[id];
+      if (!x) continue;
+      const worn = x.modules.filter(([t]) => !t.startsWith('cargo pod'));
+      Object.assign(row, { credits: x.cents / 100, hull: x.hull, holdUsed: x.holdUsed, hold: x.hold, fuel: x.fuel,
+        modules: worn.length ? worn.reduce((a, [, c]) => a + c, 0) / worn.length : null });
+    }
+    // Days before it was launched are left out
+    const born = list.length ? Math.floor(list[0] / 1440) : out.length;
+    return out.slice(born);
   }
 
   logsOf(drone: number, from = 0, to = Infinity): { time: number; text: string }[] {

@@ -5,8 +5,9 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
+import { ACTIVITIES } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
-import { COLOURS, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
+import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 
@@ -221,6 +222,7 @@ function render(): void {
   market(t);
   explorer(t);
   inspector(t.inspect);
+  droneExplorer(t);
 }
 
 function tiles(t: Tick | null): void {
@@ -452,6 +454,59 @@ function explorer(t: Tick): void {
     `Offered but none sold on ${unsold} of ${ended.length} days; wanted but none offered on ${unmet}.`];
   if (crossed) parts.push(`On ${crossed} days the best bid was at or above the best ask at the end of the day: a buyer and a seller both waited, because orders fill only when a drone buys or sells.`);
   $('ex-note').textContent = `${ex!.good} at ${world.bodies[ex!.place].name}: ${parts.join(' ')}`;
+}
+
+/** How a drone spends its time, in stacking order (checked with the palette validator, neighbours apart):
+ *  the categorical colours, stuck in the critical red with its own label, and idle a neutral grey */
+const ACTIVITY_COLOURS: Record<string, string> = { travel: COLOURS[0], mine: COLOURS[1], make: COLOURS[2], trade: COLOURS[3], survey: COLOURS[5],
+  stuck: CRITICAL, idle: '#8b8f9c' };
+
+function droneExplorer(t: Tick): void {
+  const h = t.droneHistory;
+  $('dx-charts').hidden = !h;
+  if (!h || !h.days.length) return;
+  const d = t.inspect;
+  $('dx-title').textContent = `Drone explorer: drone ${h.id}${d ? ` (${d.identity})` : ''}`;
+  const days = h.days;
+  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  const first = days[0].day, lastDay = Math.max(first + 1, days[days.length - 1].day);
+  const partial = t.current.partial ? t.current.day : -1;
+  const kinds = ACTIVITIES.filter(k => days.some(x => (x.activity[k] ?? 0) > 0));
+  const actSeries = kinds.map(k => ({ name: k, colour: ACTIVITY_COLOURS[k] }));
+  legend($('lg-dx-act'), actSeries);
+  if (!busy('ch-dx-act')) stacked($('ch-dx-act'), days.map(x => ({ day: x.day, values: kinds.map(k => (x.activity[k] ?? 0) / 60) })), actSeries,
+    { partial, marks, unitWord: 'hours', fmt: v => v.toFixed(1), empty: 'No actions yet.' });
+  const ended = days.filter(x => x.credits !== undefined);
+  const moneySeries = [{ name: 'held', colour: COLOURS[0] }, { name: 'earned', colour: COLOURS[2] }, { name: 'spent', colour: COLOURS[1] }];
+  legend($('lg-dx-money'), moneySeries.map(x => ({ ...x, kind: 'line' as const })));
+  if (!busy('ch-dx-money')) lines($('ch-dx-money'), [
+    { ...moneySeries[0], points: ended.map(x => ({ day: x.day, v: x.credits! })) },
+    { ...moneySeries[1], points: days.map(x => ({ day: x.day, v: x.earned })) },
+    { ...moneySeries[2], points: days.map(x => ({ day: x.day, v: x.spent })) },
+  ], { first, last: lastDay, marks, fmt: v => v.toFixed(2) });
+  const wearSeries = [{ name: 'hull', colour: COLOURS[0] }, { name: 'modules', colour: COLOURS[1] }];
+  legend($('lg-dx-wear'), wearSeries.map(x => ({ ...x, kind: 'line' as const })));
+  if (!busy('ch-dx-wear')) lines($('ch-dx-wear'), [
+    { ...wearSeries[0], points: ended.map(x => ({ day: x.day, v: x.hull! * 100 })) },
+    { ...wearSeries[1], points: ended.map(x => ({ day: x.day, v: x.modules === null || x.modules === undefined ? null : x.modules * 100 })) },
+  ], { first, last: lastDay, marks, fmt: v => `${Math.round(v)}%`, empty: 'Its condition appears once a day is over.' });
+  const holdSeries = [{ name: 'used', colour: COLOURS[0] }, { name: 'size', colour: GREY }];
+  legend($('lg-dx-hold'), holdSeries.map(x => ({ ...x, kind: 'line' as const })));
+  if (!busy('ch-dx-hold')) lines($('ch-dx-hold'), [
+    { ...holdSeries[0], points: ended.map(x => ({ day: x.day, v: x.holdUsed! })) },
+    { ...holdSeries[1], points: ended.map(x => ({ day: x.day, v: x.hold! })) },
+  ], { first, last: lastDay, marks, empty: 'Its hold appears once a day is over.' });
+  // In words: where its time and money went
+  const total: Record<string, number> = {};
+  for (const x of days) for (const [k, m] of Object.entries(x.activity)) total[k] = (total[k] ?? 0) + m!;
+  const all = Object.values(total).reduce((a, b) => a + b, 0) || 1;
+  const share = Object.entries(total).sort((a, b) => b[1] - a[1]).filter(([, m]) => m / all >= 0.01)
+    .map(([k, m]) => `${k} ${Math.round(m / all * 100)}%`).join(', ');
+  const worst = [...days].sort((a, b) => (b.activity.stuck ?? 0) - (a.activity.stuck ?? 0))[0];
+  const earned = days.reduce((a, x) => a + x.earned, 0), spent = days.reduce((a, x) => a + x.spent, 0);
+  $('dx-note').textContent = `Since ${dayName(first)}: ${share}. Earned ${short(earned)} credits and spent ${short(spent)}.` +
+    ((worst.activity.stuck ?? 0) >= 120 ? ` Most stuck on ${dayName(worst.day)} (${((worst.activity.stuck ?? 0) / 60).toFixed(1)} hours).` : '');
 }
 
 function meter(v: number): string {

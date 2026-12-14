@@ -108,4 +108,14 @@ test('the history keeps every trade, action and day, and the view can look back 
   }
   view.exploring = { place: home, good: 'ferrite' };
   assert.equal(view.tick(false).explorer?.days.length, 10);
+
+  // The drone explorer: each day's activity adds up to the day (once the drone is working), and its state matches the snapshots
+  const one = history.drone(1);
+  assert.equal(one.length, 10);
+  for (const r of one.slice(1, -1)) assert.equal(Object.values(r.activity).reduce((a, m) => a + m!, 0), 1440, `day ${r.day} is all accounted for`);
+  for (const r of one) assert.equal(r.credits, history.days[r.day].drones[1].cents / 100);
+  const mine = history.trades.filter(x => x.seller === 1);
+  assert.ok(Math.abs(one.reduce((a, r) => a + r.earned, 0) - mine.reduce((a, x) => a + x.units * x.cents / 100, 0)) < 1e-6, 'what it earned');
+  view.inspecting = 1;
+  assert.equal(view.tick(false).droneHistory?.id, 1);
 });

@@ -156,6 +156,20 @@
       <p class="note" id="table-note"></p>
     </section>
     <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p></section>
+    <section class="card explorer-card" id="drone-explorer">
+      <div class="card-head"><h2 id="dx-title">Drone explorer</h2></div>
+      <p class="note" id="dx-note">Click a drone in the table to follow it over the whole run.</p>
+      <div class="ex-cols" id="dx-charts" hidden>
+        <div><h3>How it spent each day</h3><p class="note">Hours a day. Stuck: an action failed, or it waited with its hold full</p>
+          <div class="ex-legend" id="lg-dx-act"></div><div class="ex-chart" id="ch-dx-act" aria-label="How the drone spent each day"></div></div>
+        <div><h3>Credits</h3><p class="note">Held at the end of each day, and earned and spent each day</p>
+          <div class="ex-legend" id="lg-dx-money"></div><div class="ex-chart" id="ch-dx-money" aria-label="The drone's credits"></div></div>
+        <div><h3>Condition</h3><p class="note">Hull and modules (average, cargo pods left out) at the end of each day, in %</p>
+          <div class="ex-legend" id="lg-dx-wear"></div><div class="ex-chart" id="ch-dx-wear" aria-label="The drone's condition"></div></div>
+        <div><h3>Hold</h3><p class="note">Space used and its size at the end of each day</p>
+          <div class="ex-legend" id="lg-dx-hold"></div><div class="ex-chart" id="ch-dx-hold" aria-label="The drone's hold"></div></div>
+      </div>
+    </section>
   </main>
 </body>
 </html>

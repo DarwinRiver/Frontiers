@@ -76,6 +76,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => /Market on Day 6/.test(document.querySelector('#market-title')!.textContent ?? ''), null, { timeout: 10000 });
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForFunction(() => /at the end of Day 6/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 });
+    check(await p.locator('#ch-dx-act svg').count() === 1 && /^Since Day/.test((await p.textContent('#dx-note')) ?? ''),
+      'the drone explorer follows the inspected drone over the run');
     const traded = await p.locator('#market tbody tr').count();
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
