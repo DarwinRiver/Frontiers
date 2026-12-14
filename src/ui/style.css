@@ -172,3 +172,14 @@ button, select { padding: .3em .7em; cursor: pointer; }
 .rival-list li { display: flex; align-items: center; gap: .5em; }
 .rival-list li .name { flex: 1; }
 .swatch { display: inline-block; width: .8em; height: .8em; border-radius: 2px; vertical-align: -1px; margin-right: .35em; }
+
+/* Looking back at a past day (#25) */
+.lookback { display: flex; align-items: center; gap: .5em; padding: .5em 1em 0; flex-wrap: wrap; }
+.lookback input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.lookback .day-label { min-width: 8em; font-variant-numeric: tabular-nums; }
+body.viewing .tiles .tile { border-color: var(--accent); }
+body.viewing .day-label { color: var(--accent); font-weight: 600; }
+.market-card { grid-column: 1 / -1; }
+#market td.want { color: #e0a43a; }
+.inspect-card .acts { max-height: 220px; overflow: auto; font-size: .85em; }
+.inspect-card .acts .failed { color: #e66767; }

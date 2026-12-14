@@ -1,7 +1,8 @@
 // The run screen's view of a running game, built in the simulation worker (#7)
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
-import type { DroneDetail, DroneRow, Flight, Tick, WorldView } from './protocol.ts';
+import type { DroneDay, History } from './history.ts';
+import type { DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
 
@@ -22,24 +23,34 @@ export class LiveView {
   private stats: RunStats;
   private sentRows = 0;
   private sentEvents = 0;
-  /** Each drone's last few log lines */
-  private logs = new Map<number, { time: number; text: string }[]>();
   inspecting: number | null = null;
   filter = '';
+  /** The past day being looked at, or null for now */
+  viewing: number | null = null;
 
   private scorer: Scorer;
+  private history: History;
 
-  constructor(sim: Sim, stats: RunStats, scorer: Scorer) { this.sim = sim; this.stats = stats; this.scorer = scorer; }
-
-  log(drone: number, time: number, text: string): void {
-    let list = this.logs.get(drone);
-    if (!list) this.logs.set(drone, list = []);
-    list.push({ time, text });
-    if (list.length > LOGS_KEPT) list.shift();
+  constructor(sim: Sim, stats: RunStats, scorer: Scorer, history: History) {
+    this.sim = sim; this.stats = stats; this.scorer = scorer; this.history = history;
   }
 
   tick(paused: boolean): Tick {
-    const { sim, stats } = this;
+    const { sim, stats, history } = this;
+    if (this.viewing !== null && this.viewing >= history.days.length) this.viewing = null;
+    const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
+      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length };
+    base.rows = stats.rows.slice(this.sentRows);
+    this.sentRows = stats.rows.length;
+    // Only the latest events, if very many came at once
+    base.events = sim.events.slice(Math.max(this.sentEvents, sim.events.length - MAX_EVENTS));
+    this.sentEvents = sim.events.length;
+    return this.viewing === null ? { ...base, ...this.now() } : { ...base, ...this.past(this.viewing) };
+  }
+
+  /** The colony as it is now */
+  private now() {
+    const { sim } = this;
     const here = new Map<number, number>(), stations = new Map<number, number>();
     const flights: Flight[] = [];
     let flying = 0;
@@ -52,29 +63,145 @@ export class LiveView {
           progress: Math.min(1, Math.max(0, (sim.time - d.departed) / Math.max(1, d.arrives - d.departed))) });
       }
     }
-    const rows = stats.rows.slice(this.sentRows);
-    this.sentRows = stats.rows.length;
-    // Only the latest events, if very many came at once
-    const events = sim.events.slice(Math.max(this.sentEvents, sim.events.length - MAX_EVENTS));
-    this.sentEvents = sim.events.length;
     const f = this.filter.trim().toLowerCase();
     const { bodies } = sim.world;
     const placeOf = (d: Drone) => (bodies[d.place ?? d.destination ?? -1]?.name ?? '').toLowerCase();
     const matching = f ? sim.drones.filter(d => String(d.id) === f || d.identity.toLowerCase().includes(f) || d.doing.includes(f) || placeOf(d) === f)
       : sim.drones;
     const m = sim.market.stats;
+    const today = Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440) - 1);
     return {
-      type: 'tick', time: sim.time, rows, current: stats.current(), roles: [...stats.roles],
-      here: [...here], stations: [...stations], flights, flying, surveyed: [...sim.surveyed], events,
+      here: [...here], stations: [...stations], flights, flying,
       totals: {
         drones: sim.drones.filter(d => d.hull > 0).length, launched: sim.stats.launched, trades: m.trades,
         volume: m.volume / 100, storms: sim.stats.storms, surveys: sim.stats.surveys, money: sim.moneySupply / 100,
       },
       table: matching.slice(0, MAX_ROWS).map(d => this.row(d)), tableTotal: matching.length,
       inspect: this.inspecting === null || !sim.drones[this.inspecting] ? null : this.detail(sim.drones[this.inspecting]),
-      score: this.scorer.card(),
-      paused,
+      viewing: null,
+      market: this.market(today, null),
     };
+  }
+
+  /** The colony at the end of a past day, from the history */
+  private past(day: number) {
+    const { sim, history, stats } = this;
+    const snap = history.days[day];
+    const { bodies } = sim.world;
+    const here = new Map<number, number>(), stations = new Map<number, number>();
+    let flying = 0;
+    for (const x of snap.drones) {
+      const d = sim.drones[x.id];
+      if (d.station) stations.set(x.place!, (stations.get(x.place!) ?? 0) + 1);
+      else if (x.place !== null) here.set(x.place, (here.get(x.place) ?? 0) + 1);
+      else flying++;
+    }
+    const f = this.filter.trim().toLowerCase();
+    const placeOf = (x: DroneDay) => (bodies[x.place ?? x.dest ?? -1]?.name ?? '').toLowerCase();
+    const matching = f ? snap.drones.filter(x => String(x.id) === f || sim.drones[x.id].identity.toLowerCase().includes(f) || x.doing.includes(f) || placeOf(x) === f)
+      : snap.drones;
+    const row = stats.rows[day];
+    const end = (day + 1) * 1440;
+    const before = history.trades.filter(t => t.time < end);
+    const picked = this.inspecting === null ? undefined : snap.drones.find(x => x.id === this.inspecting);
+    return {
+      here: [...here], stations: [...stations], flights: [] as Flight[], flying,
+      totals: {
+        drones: row?.drones ?? snap.drones.filter(x => x.hull > 0).length,
+        launched: snap.drones.length - (sim.drones.length - sim.stats.launched),
+        trades: before.length, volume: before.reduce((v, t) => v + t.units * t.cents, 0) / 100,
+        storms: sim.events.filter(e => e.kind === 'storm' && e.time < end).length,
+        surveys: sim.events.filter(e => e.kind === 'surveyed' && e.time < end).length,
+        money: sim.moneySupply / 100,
+      },
+      table: matching.slice(0, MAX_ROWS).map(x => this.pastRow(x)), tableTotal: matching.length,
+      inspect: picked ? this.pastDetail(picked, day) : null,
+      viewing: day,
+      market: this.market(day, snap),
+    };
+  }
+
+  private pastRow(x: DroneDay): DroneRow {
+    const d = this.sim.drones[x.id];
+    const { bodies } = this.sim.world;
+    const worn = x.modules.filter(([t]) => !t.startsWith('cargo pod'));
+    return {
+      id: x.id, identity: d.identity, role: roleOf(d.identity), fleet: d.fleet,
+      where: x.place !== null ? bodies[x.place].name : `→ ${bodies[x.dest ?? 0]?.name ?? '?'}`,
+      doing: x.doing, hull: x.hull, credits: x.cents / 100,
+      modules: worn.length ? worn.reduce((s, [, c]) => s + c, 0) / worn.length : null,
+    };
+  }
+
+  private pastDetail(x: DroneDay, day: number): DroneDetail {
+    const { sim } = this;
+    const d = sim.drones[x.id];
+    const from = day * 1440, to = from + 1440;
+    return {
+      ...this.pastRow(x), fuel: x.fuel, hold: x.hold, holdUsed: x.holdUsed,
+      modulesList: x.modules.map(([type, condition]) => ({ type, condition })),
+      cargo: Object.fromEntries(x.cargo),
+      surveys: [...d.knowledge.values()].filter(s => s.time < to).map(s => ({ place: sim.world.bodies[s.place].name, mine: s.maker === d.id })),
+      record: sim.market.record(d.id),
+      ...this.dayOf(d.id, from, to),
+    };
+  }
+
+  /** A drone's log, events, actions and trades over a span of time, newest first */
+  private dayOf(id: number, from: number, to: number) {
+    const { sim, history } = this;
+    const events: GameEvent[] = [];
+    for (let i = sim.events.length - 1; i >= 0 && events.length < 50; i--) {
+      const e = sim.events[i];
+      if (e.drone === id && e.time >= from && e.time < to) events.push(e);
+    }
+    const trades = history.tradesOn(Math.floor(from / 1440)).filter(t => t.buyer === id || t.seller === id).reverse().slice(0, 200)
+      .map(t => ({ time: t.time, side: t.buyer === id ? 'bought' as const : 'sold' as const, good: t.how === 'survey' ? `survey of ${sim.world.bodies[t.survey!].name}` : t.good,
+        units: t.units, price: t.cents / 100, with: t.buyer === id ? t.seller : t.buyer, how: t.how }));
+    return {
+      logs: history.logsOf(id, from, to).reverse().slice(0, LOGS_KEPT * 5),
+      events,
+      actions: history.actions(id, from, to).reverse().slice(0, 300),
+      trades,
+    };
+  }
+
+  /** Each good's market at each place over a day: what traded, and the book at its end (now, for today) */
+  private market(day: number, snap: { books: { place: number; good: string; bid?: number; ask?: number; offered: number; wanted: number }[] } | null): MarketRow[] {
+    const { sim, history } = this;
+    const rows = new Map<string, MarketRow>();
+    const key = (place: number, good: string) => `${place} ${good}`;
+    const get = (place: number, good: string) => {
+      let r = rows.get(key(place, good));
+      if (!r) rows.set(key(place, good), r = { place: sim.world.bodies[place].name, good, units: 0, offered: 0, wanted: 0 });
+      return r;
+    };
+    let value = new Map<MarketRow, number>();
+    for (const t of history.tradesOn(day)) {
+      if (t.how === 'survey') continue;
+      const r = get(t.place, t.good);
+      const c = t.cents / 100;
+      r.units += t.units;
+      value.set(r, (value.get(r) ?? 0) + c * t.units);
+      r.low = r.low === undefined ? c : Math.min(r.low, c);
+      r.high = r.high === undefined ? c : Math.max(r.high, c);
+    }
+    for (const [r, v] of value) r.average = v / r.units;
+    value = new Map();
+    let books = snap?.books;
+    if (!books) {
+      books = [];
+      const places = new Set<number>();
+      for (const d of sim.drones) if (d.place !== null) places.add(d.place);
+      for (const place of places) for (const [good, q] of Object.entries(sim.market.depthAt(place))) books.push({ place, good, ...q! });
+    }
+    for (const b of books) {
+      const r = get(b.place, b.good);
+      if (b.bid !== undefined) r.bid = b.bid / 100;
+      if (b.ask !== undefined) r.ask = b.ask / 100;
+      r.offered = b.offered; r.wanted = b.wanted;
+    }
+    return [...rows.values()].sort((a, b) => a.place.localeCompare(b.place) || a.good.localeCompare(b.good));
   }
 
   private row(d: Drone): DroneRow {
@@ -90,6 +217,8 @@ export class LiveView {
 
   private detail(d: Drone): DroneDetail {
     const { sim } = this;
+    const from = Math.floor(sim.time / 1440) * 1440;
+    const today = this.dayOf(d.id, from, Infinity);
     const events: GameEvent[] = [];
     for (let i = sim.events.length - 1; i >= 0 && events.length < 20; i--) if (sim.events[i].drone === d.id) events.push(sim.events[i]);
     return {
@@ -98,8 +227,10 @@ export class LiveView {
       cargo: Object.fromEntries(d.cargo),
       surveys: [...d.knowledge.values()].map(s => ({ place: sim.world.bodies[s.place].name, mine: s.maker === d.id })),
       record: sim.market.record(d.id),
-      logs: [...(this.logs.get(d.id) ?? [])].reverse(),
+      logs: this.history.logsOf(d.id).slice(-LOGS_KEPT).reverse(),
       events,
+      actions: today.actions,
+      trades: today.trades,
     };
   }
 }

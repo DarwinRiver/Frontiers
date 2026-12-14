@@ -57,6 +57,14 @@
 
   <section class="tiles" id="tiles" aria-label="The colony now"></section>
   <div class="progress"><div id="progress-bar"></div></div>
+  <div class="lookback" id="lookback">
+    <label for="day-slider">Look back</label>
+    <button id="day-prev" type="button" aria-label="The day before" disabled>‹</button>
+    <input id="day-slider" type="range" min="0" max="0" step="1" value="0" disabled aria-describedby="day-label">
+    <button id="day-next" type="button" aria-label="The day after" disabled>›</button>
+    <span id="day-label" class="day-label">Now</span>
+    <button id="day-now" type="button" disabled>Back to now</button>
+  </div>
   <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
 
   <main class="grid">
@@ -105,6 +113,18 @@
       <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
     <section class="card"><h2>Ore left</h2><p class="note">In the deposits the colony has surveyed</p>
       <div class="ex-legend" id="lg-ore"></div><div class="ex-chart" id="ch-ore" aria-label="Ore left in surveyed deposits"></div></section>
+
+    <section class="card market-card">
+      <div class="card-head">
+        <h2 id="market-title">Market today</h2>
+        <input id="market-filter" type="search" placeholder="Filter: good or place" aria-label="Filter the market">
+      </div>
+      <p class="note" id="market-note">What traded today at each place, and each order book now. Look back at a past day to see its trading and its books at the end of the day.</p>
+      <div class="table-wrap"><table id="market"><thead><tr>
+        <th>Place</th><th>Good</th><th class="n">Traded</th><th class="n">Average</th><th class="n">Low–high</th>
+        <th class="n">Best bid</th><th class="n">Best ask</th><th class="n">Wanted</th><th class="n">Offered</th>
+      </tr></thead><tbody></tbody></table></div>
+    </section>
 
     <section class="card drones-card">
       <div class="card-head">

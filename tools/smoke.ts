@@ -71,6 +71,17 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');
 
+    // Looking back at a past day (#25): the tiles, market and inspector show that day
+    await p.$eval('#day-slider', e => { (e as HTMLInputElement).value = '5'; e.dispatchEvent(new Event('input')); });
+    await p.waitForFunction(() => /Market on Day 6/.test(document.querySelector('#market-title')!.textContent ?? ''), null, { timeout: 10000 });
+    await p.click('#drones tbody tr:nth-child(2)');
+    await p.waitForFunction(() => /at the end of Day 6/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 });
+    const traded = await p.locator('#market tbody tr').count();
+    const acts = await p.locator('#inspect .acts li').count();
+    check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
+    await p.click('#day-now');
+    await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
+
     // A game with a rival fleet: both play, and each has a standing
     await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
     await p.selectOption('#add-rival', { label: 'Starter' });

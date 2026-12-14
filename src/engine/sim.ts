@@ -242,13 +242,18 @@ export class Sim {
   }
 
   /** Gives a woken drone its next action, which starts now */
+  /** Called as each action starts (or fails to), for the run's history (#25) */
+  onAct: ((d: Drone, action: Action, doing: string, why: string | null) => void) | null = null;
+
   act(id: number, action: Action): void {
     if (!this.awake.delete(id)) throw new Error(`drone ${id} isn't waiting for an action`);
     const d = this.drones[id];
     // Whatever a drone does may change the market where it is
     if (d.place !== null) this.stirred.add(d.place);
+    const place = d.place;
     const started = this.start(d, action);
     d.doing = 'why' in started ? 'failed' : describe(action, this);
+    if (this.onAct) { const p = d.place; d.place = place; this.onAct(d, action, d.doing, 'why' in started ? started.why : null); d.place = p; }
     if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
     if (started.wears) this.wear(d, started.wears, started.minutes);
     if (action.type !== 'wait') this.wearHull(d, started.minutes);
