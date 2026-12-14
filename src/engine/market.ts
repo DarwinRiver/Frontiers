@@ -108,6 +108,21 @@ export interface TradeRecord {
   cents: number;
 }
 
+/** A trade as the run's history records it (#25): who traded, which the drones themselves never see */
+export interface TradeNote {
+  time: number;
+  place: number;
+  good: Good | 'survey';
+  units: number;
+  /** The price a unit, in hundredths */
+  cents: number;
+  buyer: number;
+  seller: number;
+  /** How it was made: at the market, by contract delivery, or a survey sale (`survey` is the place it covers) */
+  how: 'market' | 'contract' | 'survey';
+  survey?: number;
+}
+
 /** How long a place remembers its trades, in game minutes */
 export const HISTORY_MINUTES = 1440;
 
@@ -176,6 +191,8 @@ export class Market {
   private touched = new Map<string, number>();
   /** Counts changes to bars, so each reader can ask what changed since it last looked */
   changes = 0;
+  /** Called with every trade, for the run's history */
+  onTrade: ((t: TradeNote) => void) | null = null;
   private nextOrder = 1;
   private nextContract = 1;
   private host: MarketHost;
@@ -359,6 +376,7 @@ export class Market {
     d.knowledge.set(place, { ...theirs, deposits: theirs.deposits.map(x => ({ ...x })) });
     this.pay(d, seller, o.cents);
     this.stats.surveysSold++;
+    this.onTrade?.({ time: this.host.time, place: d.place!, good: 'survey', units: 1, cents: o.cents, buyer: d.id, seller: seller.id, how: 'survey', survey: place });
     this.host.note('survey sold', seller.id, `drone ${seller.id} sold its survey of place ${place} to drone ${d.id} for ${credits(o.cents).toFixed(2)}`);
     return { ok: true, survey: place, time: theirs.time, price: credits(o.cents) };
   }
@@ -379,6 +397,7 @@ export class Market {
     this.stats.value[good] = (this.stats.value[good] ?? 0) + c * n;
     this.stats.lastPrice[good] = c;
     this.remember(buyer.place!, good, n, c);
+    this.onTrade?.({ time: this.host.time, place: buyer.place!, good, units: n, cents: c, buyer: buyer.id, seller: seller.id, how: 'market' });
   }
 
   private remember(place: number, good: Good, units: number, c: number): void {
@@ -429,6 +448,21 @@ export class Market {
           if (q.bid === undefined || o.cents > q.bid) { q.bid = o.cents; q.bidUnits = units; }
           else if (o.cents === q.bid) q.bidUnits! += units;
         }
+      }
+    return out;
+  }
+
+  /** Each good's book at a place, for the run's history: best bid and ask, and all the units offered and wanted */
+  depthAt(place: number): Partial<Record<Good, { bid?: number; ask?: number; offered: number; wanted: number }>> {
+    const out: Partial<Record<Good, { bid?: number; ask?: number; offered: number; wanted: number }>> = {};
+    for (const owner of this.host.dronesAt(place))
+      for (const o of this.ordersOf(owner.id)) {
+        if (o.good === 'survey') continue;
+        const units = this.available(o);
+        if (units <= 0) continue;
+        const q = out[o.good] ??= { offered: 0, wanted: 0 };
+        if (o.side === 'sell') { q.offered += units; if (q.ask === undefined || o.cents < q.ask) q.ask = o.cents; }
+        else { q.wanted += units; if (q.bid === undefined || o.cents > q.bid) q.bid = o.cents; }
       }
     return out;
   }
@@ -533,6 +567,7 @@ export class Market {
     this.stats.value[k.good] = (this.stats.value[k.good] ?? 0) + k.cents * m;
     this.stats.lastPrice[k.good] = k.cents;
     this.remember(k.place, k.good, m, k.cents);
+    this.onTrade?.({ time: this.host.time, place: k.place, good: k.good, units: m, cents: k.cents, buyer: buyer.id, seller: d.id, how: 'contract' });
     if (k.delivered === k.units) this.settle(k);
     return { ok: true, contract: k.id, delivered: m, left: k.units - k.delivered };
   }

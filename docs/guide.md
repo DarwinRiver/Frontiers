@@ -173,6 +173,14 @@ A game can have up to four fleets: yours, and up to three rivals added in the wo
 - **A mistake stops only its own fleet.** If one fleet's program loops forever, its drones wait out the run and the others play on.
 - **The money is fixed for the whole game:** 6,000 credits a fleet. A fleet that sells well ends up with credits the others no longer have.
 
+## Looking back at a run
+
+The run screen keeps the whole run's history, so once a run is over (or while it runs) you can work out why the colony grew, stalled or crashed.
+
+- **Look back:** drag the slider under the tiles, or use ‹ and ›, to see the end of any past day. The tiles, map, drone table, market and inspector then show that day, and the charts mark it. *Back to now* returns to the live colony.
+- **Market:** for each place and good, what traded that day (units, average, low and high price) and the order book at the end of the day: best bid and ask, and all units wanted and offered. Amber marks where a market gets stuck: goods wanted but none offered, or offered and none sold.
+- **Drone inspector:** what the drone had and held at the end of the day, every action it started that day (and why any failed), its trades that day, and its log. Trades show the other drone's number: the history shows who traded with whom, though drones themselves never learn it.
+
 ## Scoring
 
 A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end. The scorecard shows where the points came from, and your earlier runs of the same seed and length.

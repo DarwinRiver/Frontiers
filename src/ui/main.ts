@@ -2,11 +2,11 @@
 // it runs: headline figures, the map, the event feed, charts that grow a day
 // at a time (today's bar hatched), and a drone table with an inspector.
 import type { GameEvent } from '../engine/sim.ts';
-import type { DroneDetail, FromSim, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
+import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { GOODS } from '../engine/data.ts';
-import { COLOURS, FLEET_COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
+import { COLOURS, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 
@@ -27,6 +27,8 @@ let paused = false;
 let dirty = false;
 const mapState: MapState = { whole: false, picked: null };
 let inspecting: number | null = null;
+/** The past day being looked at, or null for now (#25) */
+let viewing: number | null = null;
 /** What this run is, for keeping its result */
 let setup: { seed: string; days: number; storms: boolean; fleet: string; code: string; fleets: number } | null = null;
 let kept = false;
@@ -74,6 +76,35 @@ $<HTMLInputElement>('filter').oninput = e => {
   filterTimer = window.setTimeout(() => send({ type: 'filter', text }), 150);
 };
 
+// ---- Looking back (#25) -------------------------------------------------------
+
+const slider = $<HTMLInputElement>('day-slider');
+/** Look at the end of a past day, or now (null) */
+function view(day: number | null): void {
+  const ended = last?.daysEnded ?? 0;
+  viewing = day === null || day >= ended ? null : Math.max(0, day);
+  slider.value = String(viewing ?? ended);
+  send({ type: 'view', day: viewing });
+  lookback();
+}
+function lookback(): void {
+  const ended = last?.daysEnded ?? 0;
+  slider.max = String(ended);
+  if (document.activeElement !== slider) slider.value = String(viewing ?? ended);
+  slider.disabled = ended === 0;
+  $<HTMLButtonElement>('day-prev').disabled = ended === 0 || viewing === 0;
+  $<HTMLButtonElement>('day-next').disabled = viewing === null;
+  $<HTMLButtonElement>('day-now').disabled = viewing === null;
+  $('day-label').textContent = viewing === null ? 'Now' : `End of ${dayName(viewing)}`;
+  document.body.classList.toggle('viewing', viewing !== null);
+}
+slider.oninput = () => view(+slider.value);
+$('day-prev').onclick = () => view((viewing ?? last?.daysEnded ?? 0) - 1);
+$('day-next').onclick = () => view(viewing === null ? null : viewing + 1);
+$('day-now').onclick = () => view(null);
+let marketFilter = '';
+$<HTMLInputElement>('market-filter').oninput = e => { marketFilter = (e.target as HTMLInputElement).value.trim().toLowerCase(); dirty = true; };
+
 $('setup').onsubmit = e => { e.preventDefault(); start(); };
 
 function send(m: ToSim): void { worker?.postMessage(m); }
@@ -84,7 +115,8 @@ function start(): void {
   const rivals = workshop.rivals();
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
-  world = null; rows = []; last = null; paused = false; inspecting = null; mapState.picked = null;
+  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; mapState.picked = null;
+  lookback();
   $('pause').textContent = 'Pause';
   ($('pause') as HTMLButtonElement).disabled = false;
   $('feed').replaceChildren();
@@ -169,22 +201,27 @@ function render(): void {
     dirty = true;
   });
   if (!t) return;
+  lookback();
   charts(t);
   scorecard(t.score);
   table(t);
+  market(t);
   inspector(t.inspect);
 }
 
 function tiles(t: Tick | null): void {
-  const today = t?.current;
+  const past = t && t.viewing !== null ? rows.find(r => r.day === t.viewing) : undefined;
+  const today = past ?? t?.current;
+  const when = past ? 'that day' : 'today';
   const items: [string, string][] = [
-    [t && world ? dayName(Math.min(Math.floor(t.time / 1440), Math.ceil(world.end / 1440) - 1)) : '–', `of ${world ? Math.round(world.end / 1440) : '–'}`],
+    [t && world ? dayName(t.viewing ?? Math.min(Math.floor(t.time / 1440), Math.ceil(world.end / 1440) - 1)) : '–',
+      past ? `looking back (of ${Math.round(world!.end / 1440)})` : `of ${world ? Math.round(world.end / 1440) : '–'}`],
     [num(t?.score.total ?? 0), (world?.fleets.length ?? 1) > 1 ? 'colony points' : 'points'],
     ...(t?.score.fleets ? [[world!.fleets[t.score.fleets.find(s => s.place === 1)!.fleet] ?? '–', 'leads'] as [string, string]] : []),
     [num(t?.totals.drones ?? 6), 'working drones'],
     [num(t?.totals.launched ?? 0), 'launched'],
-    [num(today?.trades ?? 0), 'trades today'],
-    [short(today?.volume ?? 0), 'credits traded today'],
+    [num(today?.trades ?? 0), `trades ${when}`],
+    [short(today?.volume ?? 0), `credits traded ${when}`],
     [num(t?.totals.surveys ?? 0), 'surveys made'],
     [num(t?.totals.storms ?? 0), 'solar storms'],
   ];
@@ -211,6 +248,9 @@ function charts(t: Tick): void {
   const first = 0, lastDay = Math.max(t.current.day, 1);
   const marks: Mark[] = all.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM,
     text: r.storms === 1 ? 'a solar storm damaged modules' : `${r.storms} solar storms damaged modules` }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  // Charts of how things stand show the day being looked at
+  const at = (t.viewing !== null ? rows.find(r => r.day === t.viewing) : undefined) ?? t.current;
 
   // Drones by role: the first six roles in their colours, the rest as "other"
   const shown = t.roles.slice(0, COLOURS.length), more = t.roles.length > COLOURS.length;
@@ -230,7 +270,7 @@ function charts(t: Tick): void {
     { first, last: Math.max(1, rows.length - 1), marks, empty: 'Prices appear once a day of trading is over.', fmt: v => v.toFixed(2) });
 
   if (!busy('ch-money')) {
-    const money = Object.entries(t.current.money).filter(([, c]) => c > 0.005).sort((a, b) => b[1] - a[1]);
+    const money = Object.entries(at.money).filter(([, c]) => c > 0.005).sort((a, b) => b[1] - a[1]);
     hbars($('ch-money'), money.map(([role, c]) => ({ label: role, colour: roleColour(role), segs: [c] })),
       [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
   }
@@ -253,7 +293,7 @@ function charts(t: Tick): void {
     if (!busy('ch-fleets')) stacked($('ch-fleets'), all.map(r => ({ day: r.day, values: world!.fleets.map((_, i) => r.fleets?.[i]?.drones ?? 0) })),
       fleetSeries, { partial, marks, unitWord: 'drones', minStep: 1 });
     if (!busy('ch-fleet-money')) hbars($('ch-fleet-money'), world.fleets.map((name, i) => ({ label: name, colour: FLEET_COLOURS[i],
-      segs: [t.current.fleets?.[i]?.money ?? 0] })), [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
+      segs: [at.fleets?.[i]?.money ?? 0] })), [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
   }
 
   const ores = ['ferrite', 'ice', 'silicate', 'carbonite'];
@@ -309,6 +349,34 @@ function table(t: Tick): void {
     : `${num(t.tableTotal)} drones.`;
 }
 
+function market(t: Tick): void {
+  const past = t.viewing !== null;
+  $('market-title').textContent = past ? `Market on ${dayName(t.viewing!)}` : 'Market today';
+  const f = marketFilter;
+  const list = f ? t.market.filter(r => r.good.toLowerCase().includes(f) || r.place.toLowerCase().includes(f)) : t.market;
+  const money = (v?: number) => v === undefined ? '–' : v.toFixed(2);
+  const body = document.querySelector('#market tbody')!;
+  body.replaceChildren(...list.map((r: MarketRow) => {
+    const tr = document.createElement('tr');
+    // Wanted but none offered, or offered and nothing sold: where a market gets stuck
+    const stuck = (r.wanted > 0 && r.offered === 0) || (r.offered > 0 && r.units === 0);
+    for (const [v, cls] of [[r.place, ''], [r.good, ''], [r.units ? num(r.units) : '–', 'n'], [money(r.average), 'n'],
+      [r.low === undefined ? '–' : r.low === r.high ? money(r.low) : `${money(r.low)}–${money(r.high)}`, 'n'],
+      [money(r.bid), 'n'], [money(r.ask), 'n'], [r.wanted ? num(r.wanted) : '–', r.wanted && !r.offered ? 'n want' : 'n'],
+      [r.offered ? num(r.offered) : '–', r.offered && !r.units ? 'n want' : 'n']] as [string, string][]) {
+      const td = document.createElement('td');
+      td.textContent = v; td.className = cls;
+      tr.appendChild(td);
+    }
+    if (stuck) tr.title = r.wanted > 0 && r.offered === 0 ? 'Wanted, but none offered' : 'Offered, but none sold';
+    return tr;
+  }));
+  $('market-note').textContent = list.length ? (past
+    ? `What traded on ${dayName(t.viewing!)} at each place, and each order book at the end of that day. Amber: wanted but none offered, or offered and none sold.`
+    : 'What traded today at each place, and each order book now. Amber: wanted but none offered, or offered and none sold.')
+    : past ? 'Nothing traded or on offer that day.' : 'Nothing traded or on offer yet today.';
+}
+
 function meter(v: number): string {
   const cls = v <= 0 ? 'out' : v < 0.4 ? 'low' : '';
   return `<span class="meter"><i class="${cls}" style="width:${Math.round(v * 100)}%"></i></span>${Math.round(v * 100)}%`;
@@ -320,7 +388,11 @@ function inspector(d: DroneDetail | null): void {
   const box = $('inspect');
   const cargo = Object.entries(d.cargo).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ') || 'empty';
   const fleet = world && world.fleets.length > 1 ? `<dt>Fleet</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span>${esc(world.fleets[d.fleet])}</dd>` : '';
-  box.innerHTML = `<h2>Drone ${d.id}: ${esc(d.identity)}</h2>
+  const when = viewing === null ? 'today' : `on ${dayName(viewing)}`;
+  const clock = (time: number) => `${dayName(Math.floor(time / 1440))} ${String(Math.floor(time % 1440 / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+  const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${esc(a.doing === 'failed' && a.why ? 'failed' : a.doing)}${a.why ? `: ${esc(a.why)}` : ''}</li>`).join('');
+  const trades = d.trades.map(x => `<li>${clock(x.time)} ${x.side} ${x.units > 1 || !x.good.startsWith('survey') ? `${num(x.units)} ` : ''}${esc(x.good)} at ${x.price.toFixed(2)} ${x.side === 'bought' ? 'from' : 'to'} drone ${x.with}${x.how === 'contract' ? ' (contract)' : ''}</li>`).join('');
+  box.innerHTML = `<h2>Drone ${d.id}: ${esc(d.identity)}${viewing === null ? '' : ` <span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
     <dl>${fleet}
       <dt>Where</dt><dd>${esc(d.where)}</dd>
       <dt>Doing</dt><dd>${esc(d.doing)}</dd>
@@ -332,6 +404,8 @@ function inspector(d: DroneDetail | null): void {
     </dl>
     <h3>Modules</h3><ul>${d.modulesList.map(m => `<li>${esc(m.type)} ${m.type.startsWith('cargo pod') ? '' : meter(m.condition)}</li>`).join('') || '<li>none fitted</li>'}</ul>
     <h3>Surveys it knows</h3><ul>${d.surveys.map(s => `<li>${esc(s.place)}${s.mine ? ' (its own: it may sell it)' : ''}</li>`).join('') || '<li>none</li>'}</ul>
+    <h3>What it did ${when}</h3><ol class="acts">${acts || '<li>nothing started</li>'}</ol>
+    <h3>Its trades ${when}</h3><ol class="acts">${trades || '<li>none</li>'}</ol>
     <h3>Its log</h3><div class="logs">${d.logs.map(l => `${dayName(Math.floor(l.time / 1440))}: ${esc(l.text)}`).join('<br>') || 'Nothing logged (console.log in its program).'}</div>
     <h3>Its events</h3><ul>${d.events.map(e => `<li>${dayName(Math.floor(e.time / 1440))}: ${esc(e.text)}</li>`).join('') || '<li>none yet</li>'}</ul>`;
 }

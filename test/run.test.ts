@@ -4,17 +4,19 @@ import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
+import { History } from '../src/run/history.ts';
 import { LiveView } from '../src/run/live.ts';
 import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
 test('the run screen\'s daily rows add up to the engine\'s totals, and ticks send only what changed', async () => {
   const sim = new Sim({ seed: 'screen', scenario: FIRST_LANDING, days: 12 });
-  const stats = new RunStats(sim), view = new LiveView(sim, stats, new Scorer(sim, stats));
+  const stats = new RunStats(sim), history = new History(sim), view = new LiveView(sim, stats, new Scorer(sim, stats), history);
   const ticks: ReturnType<LiveView['tick']>[] = [];
   await runFleet(sim, readFileSync(new URL('./programs/growth.js', import.meta.url), 'utf8'), {
     newWorker: nodeWorker, timeLimit: 5000,
-    onRound: () => { stats.update(); if (sim.time % 1440 < 10) ticks.push(view.tick(false)); },
+    onLog: l => history.log(l.drone, l.time, l.text),
+    onRound: () => { stats.update(); history.update(); if (sim.time % 1440 < 10) ticks.push(view.tick(false)); },
   });
   stats.update();
   assert.equal(stats.rows.length, 12, 'one row a day');
@@ -41,4 +43,53 @@ test('the run screen\'s daily rows add up to the engine\'s totals, and ticks sen
   assert.ok(t.table.length > 0 && t.tableTotal === sim.drones.length);
   view.filter = 'miner';
   assert.ok(view.tick(false).table.every(r => r.identity.includes('miner')));
+});
+
+test('the history keeps every trade, action and day, and the view can look back at any day (#25)', async () => {
+  const sim = new Sim({ seed: 'history', scenario: FIRST_LANDING, days: 10 });
+  const stats = new RunStats(sim), history = new History(sim), view = new LiveView(sim, stats, new Scorer(sim, stats), history);
+  await runFleet(sim, readFileSync(new URL('../samples/starter.js', import.meta.url), 'utf8'), {
+    newWorker: nodeWorker, timeLimit: 5000,
+    onLog: l => history.log(l.drone, l.time, l.text),
+    onRound: () => { stats.update(); history.update(); },
+  });
+  stats.update(); history.update();
+  assert.equal(history.days.length, 10, 'a snapshot for each day');
+  // Every market trade and delivery is recorded, with who bought and who sold
+  const goods = history.trades.filter(t => t.how !== 'survey');
+  assert.equal(goods.filter(t => t.how === 'market').length, sim.market.stats.trades, 'market trades (deliveries are counted apart)');
+  assert.equal(goods.reduce((v, t) => v + t.units * t.cents, 0), sim.market.stats.volume, 'all the credits traded');
+  assert.ok(goods.every(t => t.buyer !== t.seller && sim.drones[t.buyer] && sim.drones[t.seller]));
+  // Trades by day add up to the daily rows
+  // (the daily rows count a trade by the round it fell in, so single days can differ by a round's trades)
+  let byDay = 0;
+  for (let d = 0; d < 10; d++) byDay += history.tradesOn(d).filter(t => t.how === 'market').length;
+  assert.equal(byDay, stats.rows.reduce((n, r) => n + r.trades, 0));
+  // Each drone's actions are kept, in time order
+  const acts = history.actions(1);
+  assert.ok(acts.length > 10);
+  assert.ok(acts.every((a, i) => i === 0 || acts[i - 1].time <= a.time));
+  // The last day's snapshot matches the drones as they ended
+  const last = history.days[9];
+  assert.equal(last.drones.length, sim.drones.length);
+  for (const x of last.drones) assert.equal(x.cents, sim.drones[x.id].cents + (sim.launching.get(x.id) ?? 0));
+  assert.equal(last.drones.reduce((s, x) => s + x.cents, 0), sim.moneySupply, 'all the money');
+
+  // Looking back at day 2: the table and totals are that day's
+  view.viewing = 2;
+  const t = view.tick(false);
+  assert.equal(t.viewing, 2);
+  assert.equal(t.table.length, history.days[2].drones.length);
+  assert.equal(t.totals.drones, stats.rows[2].drones);
+  assert.ok(t.market.length > 0, 'the market that day');
+  const traded = t.market.reduce((s, r) => s + r.units, 0);
+  assert.equal(traded, history.tradesOn(2).filter(x => x.how !== 'survey').reduce((s, x) => s + x.units, 0));
+  view.inspecting = 1;
+  const d = view.tick(false).inspect!;
+  assert.equal(d.credits, history.days[2].drones[1].cents / 100);
+  assert.ok(d.actions.every(a => a.time >= 2 * 1440 && a.time < 3 * 1440));
+  assert.ok(d.trades.every(x => x.with !== 1 && x.time >= 2 * 1440 && x.time < 3 * 1440));
+  // And back to now
+  view.viewing = null;
+  assert.equal(view.tick(false).viewing, null);
 });

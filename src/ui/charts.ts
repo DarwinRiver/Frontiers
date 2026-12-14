@@ -13,6 +13,8 @@ export const GREY = '#6b7283';
 export const FLEET_COLOURS = COLOURS.slice(0, 4);
 const GRID = '#34353f', AXIS = '#828590';
 export const STORM = '#e0a43a';
+/** The day being looked back at (#25) */
+export const VIEWING = '#3987e5';
 
 export const num = (v: number | null | undefined): string => v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en');
 export const short = (v: number): string => {

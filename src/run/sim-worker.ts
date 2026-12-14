@@ -8,6 +8,7 @@ import { browserWorker } from './browser.ts';
 import { LiveView, worldView } from './live.ts';
 import type { FromSim, Speed, ToSim } from './protocol.ts';
 import { Scorer } from './score.ts';
+import { History } from './history.ts';
 import { RunStats } from './stats.ts';
 
 const scope = self as unknown as { postMessage(m: FromSim): void; onmessage: ((e: MessageEvent<ToSim>) => void) | null };
@@ -39,6 +40,7 @@ scope.onmessage = e => {
   else if (m.type === 'pause') { paused = m.paused; repace(); tick(); }
   else if (m.type === 'inspect' && view) { view.inspecting = m.drone; tick(); }
   else if (m.type === 'filter' && view) { view.filter = m.text; tick(); }
+  else if (m.type === 'view' && view) { view.viewing = m.day; tick(); }
 };
 
 async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
@@ -46,16 +48,18 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
     sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, fleets: m.fleets.length, ...(m.storms ? {} : { shocks: null }) });
     const stats = new RunStats(sim);
     const scorer = new Scorer(sim, stats);
-    view = new LiveView(sim, stats, scorer);
+    const history = new History(sim);
+    view = new LiveView(sim, stats, scorer, history);
     post({ type: 'world', world: worldView(sim, m.fleets.map(f => f.name)) });
     repace();
     tick();
     const report = await runFleets(sim, m.fleets.map(f => f.source), {
       newWorker: () => browserWorker(new URL('./fleet.js', import.meta.url)),
       timeLimit: 1000,
-      onLog: line => view!.log(line.drone, line.time, line.text),
+      onLog: line => history.log(line.drone, line.time, line.text),
       onRound: async s => {
         stats.update();
+        history.update();
         scorer.update();
         // Paused: wait, still answering the page (inspect, filter)
         while (paused) await sleep(50);
@@ -76,6 +80,7 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
       },
     });
     stats.update();
+    history.update();
     scorer.update();
     tick();
     post({ type: 'done', ended: report.ended, why: report.why, decisions: report.decisions, ms: report.ms,

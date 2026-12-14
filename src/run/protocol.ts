@@ -11,7 +11,9 @@ export type ToSim =
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }
-  | { type: 'filter'; text: string };
+  | { type: 'filter'; text: string }
+  /** Look back at the end of a past day (0-based), or null for now (#25) */
+  | { type: 'view'; day: number | null };
 
 export interface BodyInfo {
   id: number; name: string; kind: string; x: number; y: number; parent?: number;
@@ -40,6 +42,19 @@ export interface DroneDetail extends DroneRow {
   record: { kept: number; broken: number };
   logs: { time: number; text: string }[];
   events: GameEvent[];
+  /** What it started that day, newest first, and why any failed */
+  actions: { time: number; doing: string; why?: string }[];
+  /** Its trades that day, newest first: with is the other drone, which drones themselves never learn */
+  trades: { time: number; side: 'bought' | 'sold'; good: string; units: number; price: number; with: number; how: string }[];
+}
+
+/** A good's market at a place over a day: what traded, and the book at the end of it */
+export interface MarketRow {
+  place: string; good: string;
+  /** Units traded that day, and their average, low and high price */
+  units: number; average?: number; low?: number; high?: number;
+  /** Best bid and ask, and all units offered and wanted, at the end of the day (now, for today) */
+  bid?: number; ask?: number; offered: number; wanted: number;
 }
 
 export interface Totals {
@@ -68,6 +83,11 @@ export interface Tick {
   tableTotal: number;
   inspect: DroneDetail | null;
   score: Scorecard;
+  /** The past day being looked at, or null for now: the map, tiles, table, inspector and market show that day */
+  viewing: number | null;
+  /** Days that have ended, which can be looked at */
+  daysEnded: number;
+  market: MarketRow[];
   paused: boolean;
 }
 
