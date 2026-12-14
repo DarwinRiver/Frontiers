@@ -15,10 +15,12 @@ export interface Sent {
   /** For each `place:good`, the start day of the last day and week bars sent */
   days: Map<string, number>;
   weeks: Map<string, number>;
+  /** The market's change number when bars were last sent */
+  changes: number;
 }
 
 export function newSent(): Sent {
-  return { drones: new Map(), hour: -1, quotes: new Map(), days: new Map(), weeks: new Map() };
+  return { drones: new Map(), hour: -1, quotes: new Map(), days: new Map(), weeks: new Map(), changes: 0 };
 }
 
 /** How often the quotes everywhere are brought up to date, in game minutes */
@@ -140,7 +142,9 @@ function quoteView(q: Quote): QuoteView {
 function marketNews(sim: Sim, sent: Sent): MarketNews | null {
   const news: MarketNews = {};
   const bars: NonNullable<MarketNews['bars']> = [];
-  for (const [place, good] of sim.market.takeTouched()) {
+  const changed = sim.market.changedSince(sent.changes);
+  sent.changes = sim.market.changes;
+  for (const [place, good] of changed) {
     const key = `${place}:${good}`, b = sim.market.barsAt(place, good);
     // Every bar since the last sent, so a day that closed between rounds isn't missed
     const fromDay = sent.days.get(key) ?? -1, fromWeek = sent.weeks.get(key) ?? -1;

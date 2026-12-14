@@ -64,6 +64,8 @@ export interface Stats {
   launched: number;
   surveys: number;
   storms: number;
+  /** Goods made by each fleet's drones */
+  madeBy: Record<number, Record<string, number>>;
 }
 
 interface Pending {
@@ -88,7 +90,12 @@ export interface SimOptions {
   window?: number;
   /** Solar storms, in place of the scenario's (null: none) */
   shocks?: Shocks | null;
+  /** How many fleets play (1 to MAX_FLEETS). Each arrives with the scenario's starting drones and credits */
+  fleets?: number;
 }
+
+/** The most fleets a game can have */
+export const MAX_FLEETS = 4;
 
 const fail = (why: string): Result => ({ ok: false, why });
 
@@ -122,7 +129,9 @@ export class Sim {
   /** The drones at each place (not travelling) */
   private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
-  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0 };
+  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0, madeBy: {} };
+  /** How many fleets are playing, each run by its own program */
+  readonly fleets: number;
   readonly market: Market = new Market(this);
   /** Places some drone has surveyed (the arrival body from the start) */
   readonly surveyed = new Set<number>();
@@ -141,7 +150,9 @@ export class Sim {
   /** When the next storm strikes */
   private nextStorm = Infinity;
 
-  constructor({ seed, scenario, days = scenario.days, window = 10, shocks = scenario.shocks ?? null }: SimOptions) {
+  constructor({ seed, scenario, days = scenario.days, window = 10, shocks = scenario.shocks ?? null, fleets = 1 }: SimOptions) {
+    if (!Number.isInteger(fleets) || fleets < 1 || fleets > MAX_FLEETS) throw new Error(`a game has 1 to ${MAX_FLEETS} fleets`);
+    this.fleets = fleets;
     this.world = generateWorld(seed);
     this.scenario = scenario;
     this.end = days * MINUTES_A_DAY;
@@ -154,10 +165,11 @@ export class Sim {
     // nobody made that survey, so nobody may sell it
     const known: Survey = this.surveyOf(arrival.id, null);
     this.surveyed.add(arrival.id);
-    for (const s of scenario.fleet) {
-      const d = this.addDrone(s.identity, arrival.id, s.modules, s.fuel, Math.round(s.credits * 100));
-      d.knowledge.set(arrival.id, known);
-    }
+    for (let f = 0; f < fleets; f++)
+      for (const s of scenario.fleet) {
+        const d = this.addDrone(s.identity, arrival.id, s.modules, s.fuel, Math.round(s.credits * 100), false, f);
+        d.knowledge.set(arrival.id, known);
+      }
   }
 
   /** Whether the run has ended */
@@ -408,6 +420,8 @@ export class Sim {
         d.add(g, n * batches);
         made[g] = n * batches;
         this.stats.made[g] = (this.stats.made[g] ?? 0) + n * batches;
+        const mine = this.stats.madeBy[d.fleet] ??= {};
+        mine[g] = (mine[g] ?? 0) + n * batches;
       }
       return { ok: true, made };
     } } };
@@ -434,7 +448,7 @@ export class Sim {
     return { minutes: RULES.launchMinutes, pending: { result: { ok: true }, finish: (): Result => {
       const left = this.launching.get(d.id)! - cents;
       if (left) this.launching.set(d.id, left); else this.launching.delete(d.id);
-      const child = this.addDrone(a.identity, place, [], 0, cents, frame === 'station frame');
+      const child = this.addDrone(a.identity, place, [], 0, cents, frame === 'station frame', d.fleet);
       // A new drone knows what its launcher knew of where it's launched, but
       // not as its maker: it can't sell that survey
       const known = d.knowledge.get(place);
@@ -562,8 +576,9 @@ export class Sim {
     this.events.push({ time: this.time, drone, kind, text });
   }
 
-  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false): Drone {
+  private addDrone(identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false, fleet = 0): Drone {
     const d = new Drone(this.drones.length, identity, place, modules, fuel, cents, station);
+    d.fleet = fleet;
     this.drones.push(d);
     this.arrive(d, place);
     // A new drone wakes at once, to be given its first action
