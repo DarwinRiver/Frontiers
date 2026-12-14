@@ -68,6 +68,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await statusIs(p, /The run is over/);
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
     const milestones = await p.locator('#milestones li.done').count();
+    check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
     check(await p.locator('#ch-act svg').count() === 1 && await p.locator('#lg-act span, #lg-act li, #lg-act div').count() > 0, 'the activity chart shows what the drones did');
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');

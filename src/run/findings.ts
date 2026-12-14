@@ -1,0 +1,227 @@
+// "What went wrong" (#25): scans the run's history for the usual reasons a
+// colony stalls, and points to the day and the drones, goods or places
+// involved, so a player knows where to look and what to change.
+//
+// Each finding is a likely cause, not a verdict: the explorers show the
+// detail. They are worked out from the days that have ended.
+import type { Sim } from '../engine/sim.ts';
+import type { History } from './history.ts';
+import { roleOf, type DayRow } from './stats.ts';
+
+export type Severity = 'serious' | 'warning' | 'note';
+
+/** Where in the run screen a finding points */
+export type Link =
+  | { kind: 'day'; day: number }
+  | { kind: 'drone'; drone: number; day?: number }
+  | { kind: 'market'; place: number; good: string; day?: number }
+  | { kind: 'role'; role: string };
+
+export interface Finding {
+  id: string;
+  severity: Severity;
+  /** The day it started (0-based) */
+  day: number;
+  title: string;
+  detail: string;
+  links: Link[];
+}
+
+const ORDER: Record<Severity, number> = { serious: 0, warning: 1, note: 2 };
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const dayName = (d: number) => `Day ${d + 1}`;
+
+/** Every finding for the days that have ended, most serious first */
+export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] {
+  const days = history.days.length;
+  if (days < 3) return [];
+  const out: Finding[] = [];
+  const place = (p: number) => sim.world.bodies[p].name;
+  const role = (id: number) => roleOf(sim.drones[id].identity);
+
+  // ---- Trade collapsed: the last days' trading far below its best week ----
+  {
+    const week = (i: number) => rows.slice(Math.max(0, i - 6), i + 1).reduce((a, r) => a + r.trades, 0) / Math.min(7, i + 1);
+    let best = 0, bestDay = 0;
+    for (let i = 0; i < rows.length; i++) if (week(i) > best) { best = week(i); bestDay = i; }
+    const recent = rows.slice(-3).reduce((a, r) => a + r.trades, 0) / Math.min(3, rows.length);
+    if (best >= 5 && recent <= best * 0.25 && rows.length - bestDay > 3) {
+      // The first day after the best week from which it stayed low
+      let from = rows.length - 1;
+      while (from > bestDay && rows[from - 1].trades <= best * 0.4) from--;
+      out.push({ id: 'trade', severity: recent < 1 ? 'serious' : 'warning', day: from,
+        title: recent < 1 ? `Trade stopped from ${dayName(from)}` : `Trade fell by ${Math.round((1 - recent / best) * 100)}% from ${dayName(from)}`,
+        detail: `At its best (the week to ${dayName(bestDay)}) the colony made ${best.toFixed(0)} trades a day; over the last days, ${recent.toFixed(1)}. The findings below are the likely reasons.`,
+        links: [{ kind: 'day', day: from }] });
+    }
+  }
+
+  // ---- Full holds: drones that can't buy or make anything more ----
+  {
+    const fullOn = (d: number) => history.days[d].drones.filter(x => x.hold > 0 && x.hull > 0 && x.holdUsed >= x.hold * 0.9 && !sim.drones[x.id].station);
+    const last = fullOn(days - 1);
+    if (last.length >= 2) {
+      let from = days - 1;
+      while (from > 0 && fullOn(from - 1).length >= Math.max(2, last.length / 2)) from--;
+      const roles = new Map<string, number>(), goods = new Map<string, number>();
+      for (const x of last) {
+        roles.set(role(x.id), (roles.get(role(x.id)) ?? 0) + 1);
+        for (const [g, n] of x.cargo) goods.set(g, (goods.get(g) ?? 0) + n);
+      }
+      const top = [...goods].sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const home = last[0].place ?? sim.world.arrival;
+      const working = history.days[days - 1].drones.filter(x => x.hull > 0).length;
+      out.push({ id: 'full', severity: last.length >= working / 4 ? 'serious' : 'warning', day: from,
+        title: `${plural(last.length, 'drone')} with full holds`,
+        detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} ended the run with their holds at least 90% full, mostly with ${top.map(([g, n]) => `${g} (${Math.round(n)})`).join(', ')}. ` +
+          'A drone with a full hold can\'t buy or make anything. Selling what doesn\'t sell for less, making only what is wanted, or scrapping can make room.',
+        links: [{ kind: 'drone', drone: last[0].id, day: days - 1 }, ...top.slice(0, 2).map(([g]) => ({ kind: 'market' as const, place: home, good: g })), { kind: 'day', day: from }] });
+    }
+  }
+
+  // ---- Markets stuck: wanted but never offered, offered but never sold, buyers and sellers waiting ----
+  {
+    type Run = { place: number; good: string; from: number; length: number; units: number };
+    const wanted: Run[] = [], unsold: Run[] = [], crossed: Run[] = [];
+    for (const { place: p, good } of history.markets()) {
+      const series = history.market(p, good).slice(0, days);
+      const longest = (test: (i: number) => boolean, units: (i: number) => number): Run | null => {
+        let best: Run | null = null;
+        for (let i = 0; i < series.length;) {
+          if (!test(i)) { i++; continue; }
+          let j = i, u = 0;
+          while (j < series.length && test(j)) { u = Math.max(u, units(j)); j++; }
+          if (!best || j - i > best.length) best = { place: p, good, from: i, length: j - i, units: u };
+          i = j;
+        }
+        return best;
+      };
+      const w = longest(i => (series[i].wanted ?? 0) > 0 && (series[i].offered ?? 0) === 0, i => series[i].wanted ?? 0);
+      if (w && w.length >= 3) wanted.push(w);
+      const u = longest(i => (series[i].offered ?? 0) > 0 && series[i].units === 0, i => series[i].offered ?? 0);
+      if (u && u.length >= 5) unsold.push(u);
+      const c = longest(i => series[i].bid !== undefined && series[i].ask !== undefined && series[i].bid! >= series[i].ask!, () => 0);
+      if (c && c.length >= 2) crossed.push(c);
+    }
+    const byLength = (a: Run, b: Run) => b.length - a.length || b.units - a.units;
+    wanted.sort(byLength); unsold.sort(byLength); crossed.sort(byLength);
+    if (wanted.length) {
+      const w = wanted[0];
+      out.push({ id: 'wanted', severity: w.length >= days / 3 ? 'serious' : 'warning', day: w.from,
+        title: `${w.good} wanted but not offered for ${plural(w.length, 'day')}`,
+        detail: `From ${dayName(w.from)}, drones at ${place(w.place)} bid for up to ${Math.round(w.units)} ${w.good}, and none was offered.` +
+          (wanted.length > 1 ? ` Also wanted and not offered: ${wanted.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
+          ' Something upstream isn\'t making it, or a maker can\'t get its inputs.',
+        links: [{ kind: 'market', place: w.place, good: w.good, day: w.from }, ...wanted.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good }))] });
+    }
+    if (unsold.length) {
+      const u = unsold[0];
+      out.push({ id: 'unsold', severity: u.length >= days / 3 ? 'warning' : 'note', day: u.from,
+        title: `${u.good} offered but not sold for ${plural(u.length, 'day')}`,
+        detail: `From ${dayName(u.from)}, up to ${Math.round(u.units)} ${u.good} sat on offer at ${place(u.place)} with no buyer.` +
+          (unsold.length > 1 ? ` Also unsold: ${unsold.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
+          ' Either it costs more than buyers will pay, or more is made than is used.',
+        links: [{ kind: 'market', place: u.place, good: u.good, day: u.from }, ...unsold.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good }))] });
+    }
+    if (crossed.length) {
+      const c = crossed[0];
+      out.push({ id: 'crossed', severity: 'note', day: c.from,
+        title: `Buyers and sellers of ${c.good} waited at matching prices`,
+        detail: `On ${plural(c.length, 'day')} from ${dayName(c.from)}, the best bid for ${c.good} at ${place(c.place)} was at or above the best ask at the end of the day. ` +
+          'Orders fill only when a drone buys or sells: a buyer that posts a bid and waits won\'t take an offer already there.',
+        links: [{ kind: 'market', place: c.place, good: c.good, day: c.from }] });
+    }
+  }
+
+  // ---- Ore running out where the colony mines ----
+  {
+    const start = history.days[0].reserves, end = history.days[days - 1].reserves;
+    for (let i = 0; i < end.length; i++) {
+      const [body, ore, left] = end[i];
+      const max = sim.world.bodies[body].deposits.find(x => x.ore === ore)?.max ?? start[i][2];
+      if (!sim.surveyed.has(body) || max <= 0 || left > max * 0.1 || start[i][2] - left < max * 0.5) continue;
+      let from = 0;
+      while (from < days - 1 && history.days[from].reserves[i][2] > max * 0.1) from++;
+      out.push({ id: `ore-${body}-${ore}`, severity: 'warning', day: from,
+        title: `${ore} at ${place(body)} ran low on ${dayName(from)}`,
+        detail: `Of ${Math.round(max)} ${ore}, ${Math.round(left)} is left. Deposits refill slowly: mining has to move to other bodies, which needs surveys (bought or made) and engines that last the trip.`,
+        links: [{ kind: 'market', place: sim.world.arrival, good: ore, day: from }, { kind: 'day', day: from }] });
+    }
+  }
+
+  // ---- Money held by few ----
+  {
+    const snap = history.days[days - 1].drones;
+    const total = snap.reduce((a, x) => a + x.cents, 0);
+    const working = snap.filter(x => x.hull > 0).length;
+    if (total > 0 && working >= 8) {
+      const sorted = [...snap].sort((a, b) => b.cents - a.cents);
+      const few = Math.max(1, Math.round(snap.length / 10));
+      const share = sorted.slice(0, few).reduce((a, x) => a + x.cents, 0) / total;
+      if (share >= 0.5) {
+        const roles = new Map<string, number>();
+        for (const x of sorted.slice(0, few)) roles.set(role(x.id), (roles.get(role(x.id)) ?? 0) + 1);
+        out.push({ id: 'money', severity: share >= 0.7 ? 'serious' : 'warning', day: days - 1,
+          title: `${plural(few, 'drone')} ${few === 1 ? 'holds' : 'hold'} ${Math.round(share * 100)}% of the money`,
+          detail: `The richest tenth of the drones (${[...roles].map(([r, n]) => plural(n, r)).join(', ')}) hold most of the colony's fixed money supply, so the rest can't buy. Money that isn't spent on inputs, wages for others' work or new drones stops the economy.`,
+          links: sorted.slice(0, 2).map(x => ({ kind: 'drone' as const, drone: x.id })) });
+      }
+    }
+  }
+
+  // ---- Drones stuck or idle with money: the last few days ----
+  {
+    const from = Math.max(0, days - 5) * 1440, to = days * 1440;
+    const stuck: { id: number; share: number }[] = [];
+    let idleCents = 0;
+    const snap = history.days[days - 1].drones;
+    for (const x of snap) {
+      if (x.hull <= 0 || sim.drones[x.id].station) continue;
+      const t = history.timeIn(x.id, from, to);
+      const all = Object.values(t).reduce((a, m) => a + m!, 0);
+      if (!all) continue;
+      if ((t.stuck ?? 0) / all >= 0.5) stuck.push({ id: x.id, share: (t.stuck ?? 0) / all });
+      if ((t.idle ?? 0) / all >= 0.95) idleCents += x.cents;
+    }
+    if (stuck.length) {
+      stuck.sort((a, b) => b.share - a.share);
+      const roles = new Map<string, number>();
+      for (const s of stuck) roles.set(role(s.id), (roles.get(role(s.id)) ?? 0) + 1);
+      const top = [...roles].sort((a, b) => b[1] - a[1])[0][0];
+      out.push({ id: 'stuck', severity: stuck.length >= snap.length / 4 ? 'serious' : 'warning', day: Math.max(0, days - 5),
+        title: `${plural(stuck.length, 'drone')} stuck most of the last days`,
+        detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} spent over half their time on failed actions or waiting with full holds. The drone explorer shows when each got stuck; its log and failed actions say why.`,
+        links: [...stuck.slice(0, 2).map(s => ({ kind: 'drone' as const, drone: s.id })), { kind: 'role', role: top }] });
+    }
+    const total = sim.moneySupply;
+    if (idleCents >= total * 0.3) {
+      out.push({ id: 'idle-money', severity: 'warning', day: Math.max(0, days - 5),
+        title: `Idle drones hold ${Math.round(idleCents / total * 100)}% of the money`,
+        detail: 'Drones that did nothing over the last days hold this much of the colony\'s credits. Waiting for a price that never comes takes their money out of the economy.',
+        links: [{ kind: 'day', day: days - 1 }] });
+    }
+  }
+
+  // ---- Programs that stopped, and worn-out drones ----
+  {
+    const stopped = sim.events.filter(e => e.kind === 'stopped' && e.time < days * 1440);
+    if (stopped.length) {
+      const first = stopped[0];
+      out.push({ id: 'stopped', severity: 'serious', day: Math.floor(first.time / 1440),
+        title: `${plural(stopped.length, 'drone')} stopped by a mistake in the program`,
+        detail: `The first: ${first.text}. A stopped drone does nothing more for the rest of the run.`,
+        links: stopped.slice(0, 2).map(e => ({ kind: 'drone' as const, drone: e.drone, day: Math.floor(e.time / 1440) })) });
+    }
+    const snap = history.days[days - 1].drones;
+    const worn = snap.filter(x => x.hull <= 0);
+    if (worn.length && worn.length >= snap.length / 5) {
+      out.push({ id: 'worn', severity: 'warning', day: days - 1,
+        title: `${plural(worn.length, 'drone')} worn out`,
+        detail: 'Hulls wear as drones work and can\'t be repaired: a fleet has to launch successors (and hand on their credits) to keep going.',
+        links: worn.slice(0, 2).map(x => ({ kind: 'drone' as const, drone: x.id })) });
+    }
+  }
+
+  // Trade stopping is the headline; the rest are its likely causes
+  return out.sort((a, b) => +(b.id === 'trade') - +(a.id === 'trade') || ORDER[a.severity] - ORDER[b.severity] || a.day - b.day);
+}

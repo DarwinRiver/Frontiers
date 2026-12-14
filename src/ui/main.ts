@@ -129,6 +129,7 @@ function start(): void {
   const rivals = workshop.rivals();
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
+  shownFindings = '';
   world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; mapState.picked = null;
   lookback();
   $('pause').textContent = 'Pause';
@@ -222,6 +223,7 @@ function render(): void {
   market(t);
   explorer(t);
   activityChart(t);
+  findingsPanel(t);
   inspector(t.inspect);
   droneExplorer(t);
 }
@@ -470,6 +472,50 @@ function setActivity(): void {
 }
 $<HTMLSelectElement>('act-fleet').onchange = setActivity;
 $<HTMLSelectElement>('act-role').onchange = setActivity;
+
+const SEVERITY = { serious: '● Serious', warning: '▲ Warning', note: 'ℹ Note' } as const;
+let shownFindings = '';
+function findingsPanel(t: Tick): void {
+  const key = JSON.stringify(t.findings);
+  if (key === shownFindings) return;
+  shownFindings = key;
+  $('findings-note').textContent = t.findings.length
+    ? 'Likely causes, found in the run\'s history. Each points to where to look: the explorers show the detail.'
+    : t.daysEnded < 3 ? 'Likely causes of a stall appear here once a few days have passed.' : 'Nothing looks wrong so far.';
+  $('findings').replaceChildren(...t.findings.map(f => {
+    const li = document.createElement('li');
+    li.className = `f-${f.severity}`;
+    const head = document.createElement('div');
+    const sev = document.createElement('span'); sev.className = 'sev'; sev.textContent = SEVERITY[f.severity];
+    const title = document.createElement('span'); title.className = 'title'; title.textContent = f.title;
+    head.append(sev, title);
+    const p = document.createElement('p'); p.textContent = f.detail;
+    li.append(head, p);
+    for (const l of f.links) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      if (l.kind === 'day') { b.textContent = `Look at ${dayName(l.day)}`; b.onclick = () => view(l.day); }
+      else if (l.kind === 'drone') {
+        b.textContent = `Follow drone ${l.drone}`;
+        b.onclick = () => {
+          inspecting = l.drone; send({ type: 'inspect', drone: l.drone });
+          $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+      } else if (l.kind === 'market') {
+        b.textContent = `Explore ${l.good} at ${world!.bodies[l.place].name}`;
+        b.onclick = () => { explore(l.place, l.good); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      } else {
+        b.textContent = `Show ${l.role}s`;
+        b.onclick = () => {
+          $<HTMLSelectElement>('act-role').value = l.role; setActivity();
+          document.querySelector('.activity-card')!.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+      }
+      li.appendChild(b);
+    }
+    return li;
+  }));
+}
 
 function activityChart(t: Tick): void {
   const several = (world?.fleets.length ?? 1) > 1;
