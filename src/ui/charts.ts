@@ -14,7 +14,7 @@ export const FLEET_COLOURS = COLOURS.slice(0, 4);
 const GRID = '#34353f', AXIS = '#828590';
 export const STORM = '#e0a43a';
 /** The day being looked back at (#25) */
-export const VIEWING = '#3987e5';
+export const VIEWING = '#c8cad3';
 
 export const num = (v: number | null | undefined): string => v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en');
 export const short = (v: number): string => {
@@ -272,15 +272,17 @@ export function lines(box: HTMLElement, series: LineSeries[], opts: LinesOptions
   if (hi === lo) hi = lo + 1;
   const f = frame(box, opts.first, opts.last, { ...opts, lo, hi });
   for (const s of series) {
-    let path = '', prev = false, runs = 0, lastP: { day: number; v: number } | null = null;
+    let path = '', prev = false;
     for (const p of s.points) {
       if (p.v === null) { prev = false; continue; }
-      if (!prev) runs++;
-      path += (prev ? 'L' : 'M') + f.x(p.day) + ',' + f.y(p.v); prev = true; lastP = { day: p.day, v: p.v };
+      path += (prev ? 'L' : 'M') + f.x(p.day) + ',' + f.y(p.v); prev = true;
     }
     el('path', { d: path, fill: 'none', stroke: s.colour, 'stroke-width': 2, 'stroke-linejoin': 'round' }, f.svg);
-    // A lone point (or one day's figure) wouldn't show as a line: a dot
-    if (runs && lastP && s.points.filter(p => p.v !== null).length === 1) el('circle', { cx: f.x(lastP.day), cy: f.y(lastP.v), r: 4, fill: s.colour }, f.svg);
+    // A lone point (a day's figure with none either side) wouldn't show as a line: a dot
+    s.points.forEach((p, i) => {
+      if (p.v === null || s.points[i - 1]?.v != null || s.points[i + 1]?.v != null) return;
+      el('circle', { cx: f.x(p.day), cy: f.y(p.v), r: 4, fill: s.colour, stroke: 'var(--panel)', 'stroke-width': 2 }, f.svg);
+    });
   }
   dayHover(box, f, day => {
     const out: TipLine[] = [dayName(day)];

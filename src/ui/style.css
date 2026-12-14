@@ -183,3 +183,11 @@ body.viewing .day-label { color: var(--accent); font-weight: 600; }
 #market td.want { color: #e0a43a; }
 .inspect-card .acts { max-height: 220px; overflow: auto; font-size: .85em; }
 .inspect-card .acts .failed { color: #e66767; }
+
+/* The market explorer (#25) */
+.explorer-card { grid-column: 1 / -1; }
+.explorer-card select { max-width: 14em; }
+.ex-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1em; }
+.ex-cols h3 { margin: .4em 0 0; }
+#market tbody tr { cursor: pointer; }
+#market tbody tr.picked { background: var(--line); }
