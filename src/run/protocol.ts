@@ -1,7 +1,7 @@
 // Messages between the run screen (the page) and the simulation worker (#7)
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
-import type { MarketDay } from './history.ts';
+import type { DroneHistoryDay, MarketDay } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -94,6 +94,8 @@ export interface Tick {
   /** The market being explored, day by day, and the places and goods there are to choose from */
   explorer: { place: number; good: string; days: MarketDay[] } | null;
   markets: { place: number; good: string }[];
+  /** The inspected drone over the run, day by day (#25) */
+  droneHistory: { id: number; days: DroneHistoryDay[] } | null;
   paused: boolean;
 }
 
