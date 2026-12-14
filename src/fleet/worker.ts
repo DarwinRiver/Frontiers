@@ -22,7 +22,7 @@
 // frozen, so nothing it changes can reach another drone.
 import type { Action, Result } from '../engine/sim.ts';
 import type { Survey } from '../engine/drone.ts';
-import type { BookEntry, ContractEntry, FromWorker, OwnContract, OwnOrder, PlaceView, Round, ToWorker, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
+import type { BarView, BookEntry, ContractEntry, FromWorker, MarketNews, OwnContract, OwnOrder, PlaceView, QuoteView, Round, ToWorker, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
 
 // ---- The channel to the host, kept before the sandbox removes it ----------
 
@@ -179,6 +179,36 @@ const show = (x: unknown): string => {
 let world: WorldInfo & { distance(a: number, b: number): number; now(): number };
 let now = 0;
 let places: Record<number, PlaceView> = {};
+/** Every place's day bars (the last 30 days) and week bars (the whole run), by good, oldest first */
+const bars = new Map<number, Map<string, { days: BarView[]; weeks: BarView[] }>>();
+/** Every place's best prices, as they were at `quoted` */
+let quotes: Record<number, Record<string, QuoteView>> = {};
+let quoted = 0;
+const DAY_BARS = 30;
+
+function upsert(list: BarView[], bar: BarView): void {
+  const last = list[list.length - 1];
+  if (last && last.day === bar.day) list[list.length - 1] = bar;
+  else if (!last || last.day < bar.day) list.push(bar);
+}
+
+function hearNews(news: MarketNews | undefined): void {
+  if (!news) return;
+  for (const [place, good, kind, bar] of news.bars ?? []) {
+    let byGood = bars.get(place);
+    if (!byGood) bars.set(place, byGood = new Map());
+    let b = byGood.get(good);
+    if (!b) byGood.set(good, b = { days: [], weeks: [] });
+    upsert(kind === 'day' ? b.days : b.weeks, bar);
+  }
+  if (news.quotes) quotes = { ...quotes, ...news.quotes };
+  if (news.quoted !== undefined) quoted = news.quoted;
+  const today = Math.floor(now / 1440);
+  for (const byGood of bars.values())
+    for (const b of byGood.values()) while (b.days.length && b.days[0].day <= today - DAY_BARS) b.days.shift();
+}
+
+type Price = { place: number; bid?: number; bidUnits?: number; ask?: number; askUnits?: number; ago: number };
 let logs: [number, string][] = [];
 let errors: [number, string][] = [];
 const LOGS_A_ROUND = 500, LOG_LENGTH = 300;
@@ -239,6 +269,55 @@ class Me {
     let units = 0, value = 0, low = Infinity, high = 0;
     for (const t of list) { units += t.units; value += t.units * t.price; low = Math.min(low, t.price); high = Math.max(high, t.price); }
     return { units, average: Math.round(value / units * 100) / 100, low, high, last: list[0].price };
+  }
+  /**
+   * A good's best prices at every place where someone offers or wants it:
+   * { place, bid, bidUnits, ask, askUnits, ago }. Here they're live (others'
+   * orders only); elsewhere they're brought up to date every game hour, and
+   * ago says how many game minutes old they are.
+   */
+  prices(good: string): Price[] {
+    const out: Price[] = [];
+    for (const key of Object.keys(quotes)) {
+      const place = +key;
+      if (place === this.place) continue;
+      const q = quotes[place][good];
+      if (q) out.push({ place, ...q, ago: now - quoted });
+    }
+    const here: Price = { place: this.place, ago: 0 };
+    for (const o of this.market(good)) {
+      if (o.side === 'sell') {
+        if (here.ask === undefined) { here.ask = o.price; here.askUnits = 0; }
+        if (o.price === here.ask) here.askUnits! += o.units;
+      } else {
+        if (here.bid === undefined) { here.bid = o.price; here.bidUnits = 0; }
+        if (o.price === here.bid) here.bidUnits! += o.units;
+      }
+    }
+    if (here.ask !== undefined || here.bid !== undefined) out.push(here);
+    return out.sort((a, b) => a.place - b.place);
+  }
+  /** The places a good is offered, cheapest first (nearest first at the same price) */
+  whereToBuy(good: string): Price[] {
+    return this.prices(good).filter(p => p.ask !== undefined)
+      .sort((a, b) => a.ask! - b.ask! || world.distance(this.place, a.place) - world.distance(this.place, b.place));
+  }
+  /** The places a good is wanted, best-paying first (nearest first at the same price) */
+  whereToSell(good: string): Price[] {
+    return this.prices(good).filter(p => p.bid !== undefined)
+      .sort((a, b) => b.bid! - a.bid! || world.distance(this.place, a.place) - world.distance(this.place, b.place));
+  }
+  /**
+   * A good's trades at a place (here if none is given) for each of the last
+   * 30 game days, newest first: { day, units, average, low, high, first, last }.
+   * Days with no trades are left out. Today's is included, so far.
+   */
+  daily(good: string, place: number = this.place): BarView[] {
+    return (bars.get(place)?.get(good)?.days ?? []).map(b => ({ ...b })).reverse();
+  }
+  /** The same, a week at a time, back to the start of the run (weeks start on days 0, 7, 14, ...) */
+  weekly(good: string, place: number = this.place): BarView[] {
+    return (bars.get(place)?.get(good)?.weeks ?? []).map(b => ({ ...b })).reverse();
   }
   /** Others' open contracts here that nobody has taken, best-paying first */
   contractsHere(good?: string): ContractEntry[] {
@@ -397,6 +476,7 @@ function round(m: Round): void {
   now = m.time;
   freezeData(m.places);           // shared by the drones there: none may change it for the others
   places = m.places;
+  hearNews(m.market);
   wakes = m.wakes;
   actions = new Array(wakes.length).fill(null);
   logs = [];

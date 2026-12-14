@@ -123,7 +123,38 @@ export type ToWorker =
   /** A Round, as JSON */
   | string;
 
-export interface Round { type: 'round'; time: number; places: Record<number, PlaceView>; wakes: WakeView[] }
+/** A summary of a good's trades at a place over a day or a week */
+export interface BarView {
+  /** The game day it starts on */
+  day: number;
+  units: number;
+  /** The average price, weighted by units */
+  average: number;
+  low: number;
+  high: number;
+  first: number;
+  last: number;
+}
+
+/** The best prices for a good at a place, and how many are offered or wanted at them */
+export interface QuoteView {
+  bid?: number;
+  bidUnits?: number;
+  ask?: number;
+  askUnits?: number;
+}
+
+/** What changed in the markets everywhere since the last round */
+export interface MarketNews {
+  /** Bars that changed: [place, good, 'day' or 'week', bar] */
+  bars?: [number, string, 'day' | 'week', BarView][];
+  /** Each place whose quotes changed, with all its quotes */
+  quotes?: Record<number, Record<string, QuoteView>>;
+  /** When the quotes everywhere were last brought up to date (every game hour) */
+  quoted?: number;
+}
+
+export interface Round { type: 'round'; time: number; places: Record<number, PlaceView>; wakes: WakeView[]; market?: MarketNews }
 
 export type FromWorker =
   | { type: 'ready'; error?: string }

@@ -3,7 +3,7 @@
 // their next actions (up to a time limit) and gives them to the engine.
 import { Rng } from '../engine/rng.ts';
 import type { Action, Sim } from '../engine/sim.ts';
-import { roundMessage, worldInfo, type Sent } from './batch.ts';
+import { newSent, roundMessage, worldInfo } from './batch.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 /** A worker as the host sees it: a Web Worker or a Node worker thread */
@@ -74,7 +74,7 @@ export async function runFleet(sim: Sim, source: string, options: RunOptions): P
 
   const stopped = new Set<number>();
   const idle = (): Action => ({ type: 'wait', minutes: sim.end - sim.time + 1 });
-  const sent: Sent = new Map();
+  const sent = newSent();
   try {
     const seed = Math.floor(new Rng(`${sim.world.seed}:fleet`).next() * 2 ** 32);
     const ready = await ask({ type: 'init', source, seed, world: worldInfo(sim), running: shared }, 'load');

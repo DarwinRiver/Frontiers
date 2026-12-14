@@ -2,10 +2,27 @@
 import { GOODS, RECIPES, RULES } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { Sim, Wake } from '../engine/sim.ts';
-import type { BookEntry, ContractEntry, OwnContract, OwnOrder, PlaceView, Round, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
+import type { Bar, Quote } from '../engine/market.ts';
+import type { BarView, BookEntry, ContractEntry, MarketNews, OwnContract, OwnOrder, PlaceView, QuoteView, Round, TradeEntry, WakeView, WorldInfo } from './protocol.ts';
 
-/** What each drone was last sent of what seldom changes */
-export type Sent = Map<number, { surveys: number; modules: string; record: string }>;
+/** What the fleet was last sent of what seldom changes */
+export interface Sent {
+  /** Each drone's surveys, modules and record */
+  drones: Map<number, { surveys: number; modules: string; record: string }>;
+  /** The game hour the quotes everywhere were last sent, and each place's quotes then */
+  hour: number;
+  quotes: Map<number, string>;
+  /** For each `place:good`, the start day of the last day and week bars sent */
+  days: Map<string, number>;
+  weeks: Map<string, number>;
+}
+
+export function newSent(): Sent {
+  return { drones: new Map(), hour: -1, quotes: new Map(), days: new Map(), weeks: new Map() };
+}
+
+/** How often the quotes everywhere are brought up to date, in game minutes */
+export const QUOTE_MINUTES = 60;
 
 const credits = (c: number) => c / 100;
 
@@ -89,8 +106,8 @@ export function roundMessage(sim: Sim, wakes: Wake[], sent: Sent): Round {
     const orders = ownOrders(sim, d), contracts = ownContracts(sim, d);
     if (orders.length) v.orders = orders;
     if (contracts.length) v.contracts = contracts;
-    let last = sent.get(d.id);
-    if (!last) sent.set(d.id, last = { surveys: -1, modules: '', record: '' });
+    let last = sent.drones.get(d.id);
+    if (!last) sent.drones.set(d.id, last = { surveys: -1, modules: '', record: '' });
     // Surveys only change by being made or bought, each newer than the last
     // of its place: their count and times tell whether anything changed
     let mark = d.knowledge.size * 1e9;
@@ -103,7 +120,54 @@ export function roundMessage(sim: Sim, wakes: Wake[], sent: Sent): Round {
     if (last.record !== r) { last.record = r; v.state.record = record; }
     out.push(v);
   }
-  return { type: 'round', time: sim.time, places, wakes: out };
+  const round: Round = { type: 'round', time: sim.time, places, wakes: out };
+  const market = marketNews(sim, sent);
+  if (market) round.market = market;
+  return round;
+}
+
+const barView = (b: Bar): BarView => ({ day: b.day, units: b.units, average: Math.round(b.value / b.units) / 100,
+  low: credits(b.low), high: credits(b.high), first: credits(b.first), last: credits(b.last) });
+
+function quoteView(q: Quote): QuoteView {
+  const v: QuoteView = {};
+  if (q.bid !== undefined) { v.bid = credits(q.bid); v.bidUnits = q.bidUnits; }
+  if (q.ask !== undefined) { v.ask = credits(q.ask); v.askUnits = q.askUnits; }
+  return v;
+}
+
+/** The bars that changed since the last round, and every game hour the quotes everywhere that changed */
+function marketNews(sim: Sim, sent: Sent): MarketNews | null {
+  const news: MarketNews = {};
+  const bars: NonNullable<MarketNews['bars']> = [];
+  for (const [place, good] of sim.market.takeTouched()) {
+    const key = `${place}:${good}`, b = sim.market.barsAt(place, good);
+    // Every bar since the last sent, so a day that closed between rounds isn't missed
+    const fromDay = sent.days.get(key) ?? -1, fromWeek = sent.weeks.get(key) ?? -1;
+    for (const bar of b.days) if (bar.day >= fromDay) bars.push([place, good, 'day', barView(bar)]);
+    for (const bar of b.weeks) if (bar.day >= fromWeek) bars.push([place, good, 'week', barView(bar)]);
+    if (b.days.length) sent.days.set(key, b.days[b.days.length - 1].day);
+    if (b.weeks.length) sent.weeks.set(key, b.weeks[b.weeks.length - 1].day);
+  }
+  if (bars.length) news.bars = bars;
+  const hour = Math.floor(sim.time / QUOTE_MINUTES);
+  if (hour !== sent.hour) {
+    sent.hour = hour;
+    const quotes: NonNullable<MarketNews['quotes']> = {};
+    let any = false;
+    for (const body of sim.world.bodies) {
+      const view: Record<string, QuoteView> = {};
+      for (const [good, q] of Object.entries(sim.market.quotesAt(body.id))) view[good] = quoteView(q!);
+      const text = JSON.stringify(view);
+      if ((sent.quotes.get(body.id) ?? '{}') === text) continue;
+      sent.quotes.set(body.id, text);
+      quotes[body.id] = view;
+      any = true;
+    }
+    if (any) news.quotes = quotes;
+    news.quoted = sim.time;          // the quotes not sent are still right as of now
+  }
+  return news.bars || news.quoted !== undefined ? news : null;
 }
 
 function state(sim: Sim, d: Drone): WakeView['state'] {

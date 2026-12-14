@@ -111,6 +111,30 @@ export interface TradeRecord {
 /** How long a place remembers its trades, in game minutes */
 export const HISTORY_MINUTES = 1440;
 
+/** A summary of a good's trades at a place over a day or a week (prices in hundredths) */
+export interface Bar {
+  /** The game day it starts on */
+  day: number;
+  units: number;
+  /** Credits traded, in hundredths */
+  value: number;
+  low: number;
+  high: number;
+  first: number;
+  last: number;
+}
+
+/** How many days of day bars a place keeps (week bars are kept for the whole run) */
+export const DAY_BARS = 30;
+
+/** The best prices for a good at a place (in hundredths), and how many are offered or wanted at them */
+export interface Quote {
+  bid?: number;
+  bidUnits?: number;
+  ask?: number;
+  askUnits?: number;
+}
+
 export interface MarketStats {
   trades: number;
   /** Credits traded, in hundredths (contract deliveries included) */
@@ -142,6 +166,10 @@ export class Market {
   private readonly byDrone = new Map<number, Map<number, Order>>();
   /** Each place's trades over the last HISTORY_MINUTES, oldest first */
   private readonly history = new Map<number, TradeRecord[]>();
+  /** Each place's day and week bars, by good */
+  private readonly bars = new Map<number, Map<Good, { days: Bar[]; weeks: Bar[] }>>();
+  /** The place and good of each bar changed since takeTouched() was last called, as `place:good` */
+  private touched = new Set<string>();
   private nextOrder = 1;
   private nextContract = 1;
   private host: MarketHost;
@@ -352,6 +380,51 @@ export class Market {
     if (!list) this.history.set(place, list = []);
     list.push({ time: this.host.time, good, units, cents: c });
     this.prune(list);
+    let byGood = this.bars.get(place);
+    if (!byGood) this.bars.set(place, byGood = new Map());
+    let b = byGood.get(good);
+    if (!b) byGood.set(good, b = { days: [], weeks: [] });
+    const day = Math.floor(this.host.time / 1440);
+    addToBar(b.days, day, units, c);
+    addToBar(b.weeks, day - day % 7, units, c);
+    while (b.days.length && b.days[0].day <= day - DAY_BARS) b.days.shift();
+    this.touched.add(`${place}:${good}`);
+  }
+
+  /** A good's day bars (the last DAY_BARS days) and week bars (the whole run) at a place, oldest first */
+  barsAt(place: number, good: Good): { days: readonly Bar[]; weeks: readonly Bar[] } {
+    const b = this.bars.get(place)?.get(good);
+    if (!b) return { days: [], weeks: [] };
+    const today = Math.floor(this.host.time / 1440);
+    while (b.days.length && b.days[0].day <= today - DAY_BARS) b.days.shift();
+    return b;
+  }
+
+  /** The places and goods whose bars changed since the last call */
+  takeTouched(): [number, Good][] {
+    const out = [...this.touched].map(k => { const i = k.indexOf(':'); return [+k.slice(0, i), k.slice(i + 1) as Good] as [number, Good]; });
+    this.touched = new Set();
+    return out;
+  }
+
+  /** The best bid and offer for each good at a place (surveys left out) */
+  quotesAt(place: number): Partial<Record<Good, Quote>> {
+    const out: Partial<Record<Good, Quote>> = {};
+    for (const owner of this.host.dronesAt(place))
+      for (const o of this.ordersOf(owner.id)) {
+        if (o.good === 'survey') continue;
+        const units = this.available(o);
+        if (units <= 0) continue;
+        const q = out[o.good] ??= {};
+        if (o.side === 'sell') {
+          if (q.ask === undefined || o.cents < q.ask) { q.ask = o.cents; q.askUnits = units; }
+          else if (o.cents === q.ask) q.askUnits! += units;
+        } else {
+          if (q.bid === undefined || o.cents > q.bid) { q.bid = o.cents; q.bidUnits = units; }
+          else if (o.cents === q.bid) q.bidUnits! += units;
+        }
+      }
+    return out;
   }
 
   private prune(list: TradeRecord[]): void {
@@ -514,4 +587,14 @@ export class Market {
       return v;
     });
   }
+}
+
+function addToBar(list: Bar[], day: number, units: number, c: number): void {
+  let b = list[list.length - 1];
+  if (!b || b.day !== day) list.push(b = { day, units: 0, value: 0, low: c, high: c, first: c, last: c });
+  b.units += units;
+  b.value += units * c;
+  if (c < b.low) b.low = c;
+  if (c > b.high) b.high = c;
+  b.last = c;
 }
