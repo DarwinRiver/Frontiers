@@ -191,3 +191,18 @@ body.viewing .day-label { color: var(--accent); font-weight: 600; }
 .ex-cols h3 { margin: .4em 0 0; }
 #market tbody tr { cursor: pointer; }
 #market tbody tr.picked { background: var(--line); }
+
+/* What went wrong (#25) */
+.findings-card { grid-column: 1 / -1; }
+.findings { list-style: none; margin: .6em 0 0; padding: 0; display: grid; gap: .6em; }
+.findings li { border-left: 3px solid var(--line); padding: .3em 0 .3em .8em; }
+.findings li.f-serious { border-color: #e66767; }
+.findings li.f-warning { border-color: #e0a43a; }
+.findings li.f-note { border-color: #8b8f9c; }
+.findings .sev { font-size: .8em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-right: .5em; }
+.findings li.f-serious .sev { color: #e66767; }
+.findings li.f-warning .sev { color: #e0a43a; }
+.findings li.f-note .sev { color: var(--muted); }
+.findings .title { font-weight: 600; }
+.findings p { margin: .2em 0 .4em; color: var(--muted); }
+.findings button { font-size: .85em; margin: 0 .4em .2em 0; }

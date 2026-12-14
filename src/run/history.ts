@@ -302,6 +302,18 @@ export class History {
     return out;
   }
 
+  /** Minutes a drone spent at each activity between two times (its actions alone, without its trades) */
+  timeIn(id: number, from: number, to: number): Partial<Record<Activity, number>> {
+    const list = this.acts.get(id) ?? [];
+    const now = Math.min(this.sim.time, this.sim.end);
+    const out: Partial<Record<Activity, number>> = {};
+    for (let i = 0; i < list.length; i += 4) {
+      const a = Math.max(from, list[i]), b = Math.min(to, i + 4 < list.length ? list[i + 4] : now);
+      if (b > a) { const k = ACTIVITIES[list[i + 3]]; out[k] = (out[k] ?? 0) + b - a; }
+    }
+    return out;
+  }
+
   logsOf(drone: number, from = 0, to = Infinity): { time: number; text: string }[] {
     return (this.logs.get(drone) ?? []).filter(l => l.time >= from && l.time < to);
   }

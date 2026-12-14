@@ -1,6 +1,7 @@
 // Messages between the run screen (the page) and the simulation worker (#7)
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
+import type { Finding } from './findings.ts';
 import type { Activity, DroneHistoryDay, MarketDay } from './history.ts';
 import type { DayRow } from './stats.ts';
 
@@ -100,6 +101,8 @@ export interface Tick {
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;
   /** What the drones did each day: the average number at each activity */
   activity: { day: number; drones: Partial<Record<Activity, number>> }[];
+  /** What went wrong: likely causes of a stall, from the days that have ended (#25) */
+  findings: Finding[];
   paused: boolean;
 }
 

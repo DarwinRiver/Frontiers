@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
+import { findings } from '../src/run/findings.ts';
 import { History } from '../src/run/history.ts';
 import { LiveView } from '../src/run/live.ts';
 import { Scorer } from '../src/run/score.ts';
@@ -134,4 +135,25 @@ test('the history keeps every trade, action and day, and the view can look back 
     const parts = byRole.reduce((a, days) => a + Object.values(days[r.day].drones).reduce((b, n) => b + n!, 0), 0);
     assert.ok(Math.abs(parts - Object.values(r.drones).reduce((a, n) => a + n!, 0)) < 1e-6);
   }
+});
+
+test('what went wrong: a stalled two-fleet game reports full holds, unmet wants and where the money sits (#25)', async () => {
+  const sim = new Sim({ seed: '1', scenario: FIRST_LANDING, days: 90, fleets: 2 });
+  const stats = new RunStats(sim), history = new History(sim);
+  const src = readFileSync(new URL('../samples/starter.js', import.meta.url), 'utf8');
+  const { runFleets } = await import('../src/fleet/host.ts');
+  await runFleets(sim, [src, src], { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); history.update(); } });
+  stats.update(); history.update();
+  const found = findings(sim, history, stats.rows);
+  const ids = found.map(f => f.id);
+  for (const id of ['full', 'wanted', 'unsold']) assert.ok(ids.includes(id), `finds ${id}: ${ids.join(', ')}`);
+  for (const f of found) {
+    assert.ok(f.day >= 0 && f.day < 90 && f.title && f.detail && f.links.length, f.id);
+    for (const l of f.links) if (l.kind === 'drone') assert.ok(sim.drones[l.drone]);
+  }
+  // Most serious first, the headline before its causes
+  const order = { serious: 0, warning: 1, note: 2 };
+  const rest = found.filter(f => f.id !== 'trade');
+  assert.ok(rest.every((f, i) => i === 0 || order[rest[i - 1].severity] <= order[f.severity]));
+  if (ids.includes('trade')) assert.equal(ids[0], 'trade');
 });

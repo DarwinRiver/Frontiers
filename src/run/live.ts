@@ -1,6 +1,7 @@
 // The run screen's view of a running game, built in the simulation worker (#7)
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
+import { findings, type Finding } from './findings.ts';
 import type { DroneDay, History } from './history.ts';
 import type { DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
@@ -29,6 +30,8 @@ export class LiveView {
   viewing: number | null = null;
   /** The market being explored */
   exploring: { place: number; good: string } | null = null;
+  /** Findings, worked out again only when a day ends */
+  private found: { days: number; list: Finding[] } = { days: -1, list: [] };
   /** Which drones the activity chart covers */
   activityOf: { fleet?: number; role?: string } = {};
 
@@ -45,7 +48,7 @@ export class LiveView {
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
       surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length,
       explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good) } : null,
-      markets: history.markets(), activity: history.activity(this.activityOf),
+      markets: history.markets(), activity: history.activity(this.activityOf), findings: this.findings(),
       droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
@@ -53,6 +56,11 @@ export class LiveView {
     base.events = sim.events.slice(Math.max(this.sentEvents, sim.events.length - MAX_EVENTS));
     this.sentEvents = sim.events.length;
     return this.viewing === null ? { ...base, ...this.now() } : { ...base, ...this.past(this.viewing) };
+  }
+
+  private findings(): Finding[] {
+    if (this.found.days !== this.history.days.length) this.found = { days: this.history.days.length, list: findings(this.sim, this.history, this.stats.rows) };
+    return this.found.list;
   }
 
   /** The colony as it is now */
