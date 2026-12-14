@@ -366,3 +366,23 @@ test('solar storms damage modules where drones are, wake waiting drones, and rep
   while (!calm.over) for (const w of calm.nextRound()) calm.act(w.drone.id, { type: 'wait', minutes: 100 * 1440 });
   assert.equal(calm.stats.storms, 0);
 });
+
+test('scrap destroys goods to make room; nobody gets them', () => {
+  const sim = new Sim({ seed: 1, scenario: FIRST_LANDING });
+  const miner = byIdentity(sim, 'miner');
+  const act = solo(sim, miner);
+  miner.add('ferrite', 50);
+  const free = miner.holdFree, money = sim.moneySupply;
+  const r = act({ type: 'scrap', good: 'ferrite', n: 20 });
+  assert.deepEqual([r.ok, r.ok && (r as { scrapped: number }).scrapped], [true, 20]);
+  assert.equal(miner.has('ferrite'), 30);
+  assert.equal(miner.holdFree, free + 20);
+  assert.ok(act({ type: 'scrap', good: 'ferrite' }).ok, 'all of it');
+  assert.equal(miner.has('ferrite'), 0);
+  assert.equal(sim.stats.scrapped.ferrite, 50);
+  assert.equal(sim.moneySupply, money, 'credits are untouched');
+  assert.match(act({ type: 'scrap', good: 'ferrite' }).ok ? '' : (act({ type: 'scrap', good: 'ferrite' }) as { why: string }).why, /it has no ferrite/);
+  assert.match((act({ type: 'scrap', good: 'gold' as never }) as { why: string }).why, /no good called gold/);
+  miner.add('ice', 5);
+  assert.match((act({ type: 'scrap', good: 'ice', n: 1.5 }) as { why: string }).why, /whole number/);
+});
