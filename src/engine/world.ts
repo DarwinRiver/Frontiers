@@ -123,6 +123,14 @@ export function generateWorld(seed: string | number): World {
     const max = Math.round(rng.range(3000, 6000) / 100) * 100;
     arrival.deposits.push({ ore: 'ice', abundance: rng.int(3, 5), reserve: max, max, refillPerDay: 5, updated: 0 });
   }
+  // And a little of each tier-2 ore: enough to start tier 2 without a long
+  // first trip, but slow to mine and soon gone, so bigger deposits farther
+  // out are still worth finding.
+  for (const ore of ['silicate', 'carbonite'] as const) {
+    if (arrival.deposits.some(d => d.ore === ore)) continue;
+    const max = Math.round(rng.range(1500, 3000) / 100) * 100;
+    arrival.deposits.push({ ore, abundance: rng.int(2, 3), reserve: max, max, refillPerDay: 2, updated: 0 });
+  }
   return { seed: String(seed), star, bodies, arrival: arrival.id };
 }
 

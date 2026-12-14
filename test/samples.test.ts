@@ -41,11 +41,18 @@ test('lesson 2: the refiner buys ice from the miner and makes fuel', async () =>
   assert.equal(sim.moneySupply, 6000 * 100);
 });
 
+// The starter spends effort on tier 2, so a colony can grow more slowly: it
+// must reach tier 2 on every seed and 25 drones on at least two of three.
+const grown: boolean[] = [];
 for (const seed of ['1', '2', '3']) {
-  test(`the starter card grows a colony (seed ${seed}, 120 days)`, async () => {
+  test(`the starter card grows a colony and reaches tier 2 (seed ${seed}, 120 days)`, async () => {
     const { sim, report, reached } = await play('starter.js', 120, seed);
     assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
-    for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10', 'drones-25']) assert.ok(reached.has(m), `reaches ${m}`);
-    assert.ok(sim.drones.filter(d => d.hull > 0).length >= 25);
+    for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10', 'mk2']) assert.ok(reached.has(m), `reaches ${m}`);
+    grown.push(reached.has('drones-25') && sim.drones.filter(d => d.hull > 0).length >= 25);
   });
 }
+test('the starter card reaches 25 working drones on at least two of three seeds', () => {
+  assert.equal(grown.length, 3);
+  assert.ok(grown.filter(Boolean).length >= 2, `grew on ${grown.filter(Boolean).length} of 3`);
+});

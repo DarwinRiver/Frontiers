@@ -44,7 +44,7 @@ A seed generates a star and 6–12 bodies: rocky planets, gas giants with moons,
 
 Every drone can see the bodies and their distances, but **not what's in them**. Each body has **deposits**: an ore, an **abundance** (units a mining run yields) and a **reserve** that refills slowly. Most kinds of body favour certain ores (asteroids: ferrite; comets and icy moons: ice; some rarer ores in few places), so no single place has everything, and the rare ores are worth finding.
 
-**The start must be possible.** The arrival body has been surveyed: every starting drone knows its deposits, but none may sell that survey. The generator guarantees that ice and ferrite are there or within reach of the starting fuel, with a margin, and that a starter card can bootstrap the system (see "Balance").
+**The start must be possible.** The arrival body has been surveyed: every starting drone knows its deposits, but none may sell that survey. The generator guarantees that ice and ferrite are there or within reach of the starting fuel, with a margin, and puts a small, slow deposit of each tier-2 ore (silicate and carbonite, 1,500–3,000 units) on the arrival body, and that a starter card can bootstrap the system (see "Balance").
 
 ### Time
 
@@ -303,3 +303,4 @@ Then: tier 2 and 3 goods and modules, stations, market reports, shocks, more sce
 2. **Run lengths.** Should leaderboards use a few fixed lengths (30, 90, 365 game days), so runs can be compared?
 3. **Storm strength.** Storms make replacements necessary, but they only restart a colony whose drones still have credits where they're needed. Are a storm every 10 days and 5–25% damage to half the modules the right levels? Tune when the starter card (#10) plays well.
 4. **Expanding past the home asteroid.** *Decided:* travel is 2 AU a game day (was 0.5) and an engine lasts 1,200 hours of travel (other modules 400), so a round trip to ferrite 0.5–2.5 AU away takes 0.5–2.5 days and an engine lasts dozens of them. The starter card now reaches a second body and sells surveys; its colonies still stall once prices hit their floors, which is a strategy problem for players.
+5. **Reaching tier 2.** *Decided:* the arrival body has a small, slow deposit of silicate and carbonite, so a colony can start tier 2 without a long first trip. With it, and contracts for ore, the starter makes Mk II modules on every seed tested; bigger deposits farther out are still worth finding.
