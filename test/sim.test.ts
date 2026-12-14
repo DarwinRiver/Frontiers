@@ -374,7 +374,7 @@ test('scrap destroys goods to make room; nobody gets them', () => {
   miner.add('ferrite', 50);
   const free = miner.holdFree, money = sim.moneySupply;
   const r = act({ type: 'scrap', good: 'ferrite', n: 20 });
-  assert.deepEqual([r.ok, r.ok && (r as { scrapped: number }).scrapped], [true, 20]);
+  assert.deepEqual([r.ok, r.ok && r.scrapped], [true, 20]);
   assert.equal(miner.has('ferrite'), 30);
   assert.equal(miner.holdFree, free + 20);
   assert.ok(act({ type: 'scrap', good: 'ferrite' }).ok, 'all of it');
