@@ -13,6 +13,7 @@ import type { Good } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { TradeNote } from '../engine/market.ts';
 import type { Sim } from '../engine/sim.ts';
+import { roleOf } from './stats.ts';
 
 const LOGS_PER_DRONE = 2000;
 
@@ -116,6 +117,8 @@ export class History {
   private act(d: Drone, doing: string, why: string | null): void {
     let list = this.acts.get(d.id);
     if (!list) this.acts.set(d.id, list = []);
+    // Its last action ends now: count it in the colony's activity
+    if (list.length) this.spend(d, list[list.length - 4], this.sim.time, list[list.length - 1], this.closed);
     const full = d.hold > 0 && d.holdFree < Math.max(5, d.hold * 0.1);
     list.push(this.sim.time, this.intern(doing), why === null ? -1 : this.intern(why), ACTIVITIES.indexOf(activityOf(doing, why, full)));
   }
@@ -258,6 +261,45 @@ export class History {
     // Days before it was launched are left out
     const born = list.length ? Math.floor(list[0] / 1440) : out.length;
     return out.slice(born);
+  }
+
+  /** The colony's activity by day, for actions that have ended: `fleet|role` → day → minutes by activity */
+  private closed = new Map<string, Float64Array[]>();
+
+  private spend(d: Drone, from: number, to: number, kind: number, into: Map<string, Float64Array[]>): void {
+    const key = `${d.fleet}|${roleOf(d.identity)}`;
+    let days = into.get(key);
+    if (!days) into.set(key, days = []);
+    for (let t = from; t < to;) {
+      const day = Math.floor(t / 1440), next = Math.min(to, (day + 1) * 1440);
+      (days[day] ??= new Float64Array(ACTIVITIES.length))[kind] += next - t;
+      t = next;
+    }
+  }
+
+  /** What the colony's drones did each day, as the average number of drones at each activity; for one fleet or role, or all */
+  activity(filter: { fleet?: number; role?: string } = {}): { day: number; drones: Partial<Record<Activity, number>> }[] {
+    const { sim } = this;
+    const now = Math.min(sim.time, sim.end);
+    // Actions still going count up to now
+    const open = new Map<string, Float64Array[]>();
+    for (const [id, list] of this.acts) if (list.length) this.spend(sim.drones[id], list[list.length - 4], now, list[list.length - 1], open);
+    const today = Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440) - 1);
+    const sum: Float64Array[] = [];
+    for (const source of [this.closed, open])
+      for (const [key, days] of source) {
+        const [fleet, role] = key.split('|');
+        if (filter.fleet !== undefined && +fleet !== filter.fleet) continue;
+        if (filter.role !== undefined && role !== filter.role) continue;
+        days.forEach((m, day) => { const s = sum[day] ??= new Float64Array(ACTIVITIES.length); for (let k = 0; k < m.length; k++) s[k] += m[k]; });
+      }
+    const out = [];
+    for (let day = 0; day <= today; day++) {
+      const drones: Partial<Record<Activity, number>> = {};
+      ACTIVITIES.forEach((k, i) => { const m = sum[day]?.[i] ?? 0; if (m > 0) drones[k] = m / 1440; });
+      out.push({ day, drones });
+    }
+    return out;
   }
 
   logsOf(drone: number, from = 0, to = Infinity): { time: number; text: string }[] {

@@ -1,7 +1,7 @@
 // Messages between the run screen (the page) and the simulation worker (#7)
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
-import type { DroneHistoryDay, MarketDay } from './history.ts';
+import type { Activity, DroneHistoryDay, MarketDay } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -16,7 +16,9 @@ export type ToSim =
   /** Look back at the end of a past day (0-based), or null for now (#25) */
   | { type: 'view'; day: number | null }
   /** Follow a good's market at a place over the run, or stop (#25) */
-  | { type: 'explore'; place: number; good: string } | { type: 'explore'; place: null };
+  | { type: 'explore'; place: number; good: string } | { type: 'explore'; place: null }
+  /** Which drones the activity chart covers: a fleet, a role, or all */
+  | { type: 'activity'; fleet?: number; role?: string };
 
 export interface BodyInfo {
   id: number; name: string; kind: string; x: number; y: number; parent?: number;
@@ -96,6 +98,8 @@ export interface Tick {
   markets: { place: number; good: string }[];
   /** The inspected drone over the run, day by day (#25) */
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;
+  /** What the drones did each day: the average number at each activity */
+  activity: { day: number; drones: Partial<Record<Activity, number>> }[];
   paused: boolean;
 }
 
