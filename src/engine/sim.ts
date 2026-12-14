@@ -23,6 +23,7 @@ export type Action =
   | { type: 'wait'; minutes: number; until?: WakeWhen }
   | { type: 'install'; module: Good }
   | { type: 'remove'; module: Good }
+  | { type: 'scrap'; good: Good; n?: number }
   // Trading (market.ts)
   | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
   | { type: 'bid'; good: Good; price: number; want: number }
@@ -66,6 +67,8 @@ export interface Stats {
   storms: number;
   /** Goods made by each fleet's drones */
   madeBy: Record<number, Record<string, number>>;
+  /** Goods destroyed to make room */
+  scrapped: Record<string, number>;
 }
 
 interface Pending {
@@ -108,6 +111,7 @@ function describe(a: Action, sim: Sim): string {
     case 'launch': return `launch ${a.identity}`;
     case 'install': return `fit ${a.module}`;
     case 'remove': return `remove ${a.module}`;
+    case 'scrap': return `scrap ${a.good}`;
     case 'wait': return a.until ? 'dormant' : 'wait';
     case 'offer': case 'bid': case 'buy': case 'sell': return `${a.type} ${a.good}`;
     default: return a.type;
@@ -129,7 +133,7 @@ export class Sim {
   /** The drones at each place (not travelling) */
   private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
-  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0, madeBy: {} };
+  readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0, madeBy: {}, scrapped: {} };
   /** How many fleets are playing, each run by its own program */
   readonly fleets: number;
   readonly market: Market = new Market(this);
@@ -299,6 +303,7 @@ export class Sim {
       case 'launch': return this.launch(d, a);
       case 'install': return this.install(d, a.module);
       case 'remove': return this.remove(d, a.module);
+      case 'scrap': return this.scrap(d, a.good, a.n);
       case 'wait': return this.wait(d, a.minutes, a.until);
       case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place));
       case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want));
@@ -355,6 +360,19 @@ export class Sim {
     d.take('fuel', n);
     d.fuel += n;
     return { minutes: RULES.refuelMinutes, pending: { result: { ok: true, fuel: d.fuel, added: n } } };
+  }
+
+  /** Destroys goods in its hold to make room (all of a good if no number is given). Nobody gets them */
+  private scrap(d: Drone, good: unknown, n?: unknown): Started {
+    if (!isGood(good)) return { why: `there's no good called ${String(good)}` };
+    const has = d.has(good as Good);
+    if (has === 0) return { why: `it has no ${good}` };
+    const m = n === undefined ? has : n;
+    if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) return { why: 'the number must be a whole number, at least 1' };
+    const k = Math.min(m, has);
+    d.take(good as Good, k);
+    this.stats.scrapped[good] = (this.stats.scrapped[good] ?? 0) + k;
+    return { minutes: RULES.tradeMinutes, pending: { result: { ok: true, scrapped: k } } };
   }
 
   private survey(d: Drone): Started {

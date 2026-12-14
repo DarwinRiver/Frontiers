@@ -335,6 +335,8 @@ class Me {
   survey() { return this._act({ type: 'survey' }); }
   mine(ore: string) { return this._act({ type: 'mine', ore } as Action); }
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
+  /** Destroys goods in its hold to make room: n of a good, or all of it. Nobody gets them */
+  scrap(good: string, n?: number) { return this._act({ type: 'scrap', good, ...(n === undefined ? {} : { n }) } as Action); }
   /** Launches a new drone from a hull kit in its hold, giving it credits: it starts with empty slots and an empty tank */
   /** Launches a new drone from a hull kit, or a station from a station frame (frame: 'station frame') */
   launch(identity: string, credits = 0, frame?: string) { return this._act(opt({ type: 'launch', identity, credits, frame } as unknown as Action)); }

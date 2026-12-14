@@ -75,6 +75,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 | `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
 | `me.refuel(amount?)` | Moves fuel from its hold into its tank |
 | `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots |
+| `me.scrap(good, n?)` | Destroys n of a good in its hold, or all of it, to make room. Nobody gets them. A drone with a full hold can't buy or make anything, so this is the way out when nobody will buy what it holds |
 | `me.launch(identity, credits, frame?)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel. With `frame` set to `'station frame'` it launches a station instead (see Stations) |
 | `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more. A solar storm also wakes it |
 
