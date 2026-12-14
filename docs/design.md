@@ -272,7 +272,7 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
   - *Built:* the drone explorer follows the inspected drone over the run: hours a day by activity (travel, mine, make, trade, survey, stuck, idle), credits held, earned and spent, hull and module condition, and hold used.
   - *Built:* the activity chart shows how many drones, on average, spent each day at each activity, for the colony, a role or a fleet.
   - *Built:* "what went wrong" findings, worked out from the history each time a day ends: trade collapse, full holds, goods wanted and not offered, offered and not sold, crossed books, ore running low, money held by few or by idle drones, stuck drones, stopped programs and worn-out drones, each with its day and links to the day, drone, market or role.
-  - *To come:* saving a run to a file.
+  - *Built:* saving a run to a file. The file holds the run's recipe (scenario, seed, length, storms, each fleet's name and program), the build of the game, and its result: a few kilobytes, not the history. Opening it replays the run at full speed and rebuilds the history, and the result is checked against the saved one.
 - **Results:** the final scorecard, compared with your earlier runs on the same scenario and length.
 
 ## How it's built

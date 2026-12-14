@@ -6,6 +6,7 @@ import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 import { findings } from '../src/run/findings.ts';
 import { History } from '../src/run/history.ts';
+import { parseRunFile, runFileName } from '../src/run/runfile.ts';
 import { LiveView } from '../src/run/live.ts';
 import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
@@ -156,4 +157,20 @@ test('what went wrong: a stalled two-fleet game reports full holds, unmet wants 
   const rest = found.filter(f => f.id !== 'trade');
   assert.ok(rest.every((f, i) => i === 0 || order[rest[i - 1].severity] <= order[f.severity]));
   if (ids.includes('trade')) assert.equal(ids[0], 'trade');
+});
+
+test('a saved run file is read back, and bad ones are refused with a reason (#25)', () => {
+  const file = { format: 'frontiers-run', version: 1, game: '0 (abc)', saved: '2026-12-14T00:00:00Z', scenario: 'first-landing',
+    seed: '7', days: 30, storms: true, fleets: [{ name: 'Starter', source: 'async function drone(me) {}' }, { name: 'Rival 2', source: '' }],
+    result: { points: 1200, ended: 'time', drones: 20, trades: 300 } };
+  const r = parseRunFile(JSON.stringify(file));
+  assert.ok(!('why' in r));
+  assert.deepEqual(r, file);
+  assert.equal(runFileName(r as never), 'frontiers-starter-vs-rival-2-seed-7-30d.json');
+  for (const [bad, why] of [['not json', /not JSON/], ['{"format":"other"}', /isn't a saved Frontiers run/],
+    [JSON.stringify({ ...file, version: 2 }), /newer version/], [JSON.stringify({ ...file, days: 0 }), /length/],
+    [JSON.stringify({ ...file, fleets: [] }), /fleets/]] as const) {
+    const x = parseRunFile(bad);
+    assert.ok('why' in x && why.test(x.why), bad);
+  }
 });

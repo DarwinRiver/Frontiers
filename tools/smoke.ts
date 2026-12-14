@@ -91,6 +91,14 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#day-now');
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
 
+    // Saving a run and opening it again replays it exactly (#25)
+    const [saved] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
+    const runPath = await saved.path();
+    await p.setInputFiles('#run-file', runPath!);
+    await statusIs(p, /The replay ended/);
+    const replay = (await p.textContent('#status')) ?? '';
+    check(/exactly as the saved run did/.test(replay), `a saved run (${saved.suggestedFilename()}) replays exactly: "${replay.match(/The replay[^.]*/)?.[0]}"`);
+
     // A game with a rival fleet: both play, and each has a standing
     await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
     await p.selectOption('#add-rival', { label: 'Starter' });

@@ -2,6 +2,7 @@
 // and the fleet worker, into site/, with the sample fleets built in.
 // node tools/build.ts [--watch]
 import { build, context, type BuildOptions } from 'esbuild';
+import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -14,12 +15,17 @@ const programs = Object.fromEntries([
   ['bootstrap', 'test/programs/bootstrap.js'],
 ].map(([name, file]) => [name, readFileSync(root + file, 'utf8')]));
 
+// Which build of the game this is, kept in saved runs: the package version and the commit
+let commit = 'dev';
+try { commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim(); } catch { /* not a git checkout */ }
+const game = `${JSON.parse(readFileSync(root + 'package.json', 'utf8')).version ?? '0'} (${commit})`;
+
 const options: BuildOptions = {
   entryPoints: { main: root + 'src/ui/main.ts', sim: root + 'src/run/sim-worker.ts', fleet: root + 'src/fleet/worker.ts' },
   outdir: out, bundle: true, format: 'esm', target: 'es2022', sourcemap: true, minify: true,
   // The fleet worker only imports node:worker_threads when it runs under Node
   external: ['node:*'],
-  define: { __PROGRAMS__: JSON.stringify(programs) },
+  define: { __PROGRAMS__: JSON.stringify(programs), __GAME__: JSON.stringify(game) },
   logLevel: 'info',
 };
 

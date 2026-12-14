@@ -17,6 +17,9 @@
       <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
       <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
       <button id="start" type="submit">Run</button>
+      <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
+      <button id="open-run" type="button" title="Open a saved run: it plays again and its history can be explored">Open run</button>
+      <input type="file" id="run-file" accept=".json,application/json" hidden>
     </form>
     <div class="run-controls" role="group" aria-label="Speed">
       <button id="pause" type="button" disabled>Pause</button>

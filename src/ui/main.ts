@@ -10,8 +10,10 @@ import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
+import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
 
 declare const __PROGRAMS__: Record<string, string>;
+declare const __GAME__: string;
 const PROGRAMS = __PROGRAMS__;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -77,6 +79,47 @@ $<HTMLInputElement>('filter').oninput = e => {
   filterTimer = window.setTimeout(() => send({ type: 'filter', text }), 150);
 };
 
+// ---- Saving and opening runs (#25) ------------------------------------------------
+
+$('save-run').onclick = () => {
+  if (!recipe || !ended || !last) return;
+  const file: RunFile = { format: RUN_FORMAT, version: 1, game: __GAME__, saved: new Date().toISOString(), ...recipe,
+    result: { points: last.score.total, ended: ended.ended, drones: last.totals.drones, trades: last.totals.trades } };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = runFileName(file);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status(`Saved the run as ${a.download}. Open it with "Open run" to replay it and look back at it.`);
+};
+$('open-run').onclick = () => $<HTMLInputElement>('run-file').click();
+$<HTMLInputElement>('run-file').onchange = async e => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (file) openRun(await file.text(), file.name);
+};
+// A saved run dropped anywhere outside the workshop opens it too
+document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files') && !(e.target as Element).closest('#drop')) e.preventDefault(); });
+document.addEventListener('drop', async e => {
+  if ((e.target as Element).closest('#drop')) return;
+  const file = e.dataTransfer?.files[0];
+  if (!file || !/\.json$/i.test(file.name)) return;
+  e.preventDefault();
+  openRun(await file.text(), file.name);
+});
+
+function openRun(text: string, name: string): void {
+  const r = parseRunFile(text);
+  if ('why' in r) { status(`Couldn't open ${name}: ${r.why}.`); return; }
+  replaying = r;
+  // Show the run's settings in the header; the workshop's code is left as it is
+  $<HTMLInputElement>('seed').value = r.seed;
+  $<HTMLInputElement>('days').value = String(r.days);
+  $<HTMLInputElement>('storms').checked = r.storms;
+  launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets });
+}
+
 // ---- Looking back (#25) -------------------------------------------------------
 
 const slider = $<HTMLInputElement>('day-slider');
@@ -123,10 +166,33 @@ $('setup').onsubmit = e => { e.preventDefault(); start(); };
 
 function send(m: ToSim): void { worker?.postMessage(m); }
 
+/** The run being played: its recipe, kept to save it */
+let recipe: Omit<RunFile, 'result' | 'saved' | 'game' | 'format' | 'version'> | null = null;
+/** A saved run being replayed, to compare its result */
+let replaying: RunFile | null = null;
+let ended: { ended: string } | null = null;
+
 function start(): void {
   const errors = workshop.errors();
   if (errors.length) { status(`Fix the code first: ${errors[0]}`); $<HTMLDetailsElement>('workshop').open = true; return; }
   const rivals = workshop.rivals();
+  const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
+  const fleets = [{ name: workshop.name(), source: workshop.code() }, ...rivals.map(r => ({ name: r.name, source: r.code }))];
+  // The same card twice: tell them apart
+  fleets.forEach((f, i) => {
+    const same = fleets.filter(g => g.name === f.name);
+    if (same.length > 1) f.name = `${f.name} ${same.indexOf(f) + 1}`;
+  });
+  replaying = null;
+  launch({ scenario: $<HTMLSelectElement>('scenario').value, seed: $<HTMLInputElement>('seed').value || '1', days,
+    storms: $<HTMLInputElement>('storms').checked, fleets });
+}
+
+/** Plays a run: one from the workshop, or a saved one again */
+function launch(r: NonNullable<typeof recipe>): void {
+  recipe = r;
+  ended = null;
+  $<HTMLButtonElement>('save-run').disabled = true;
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
   shownFindings = '';
@@ -142,19 +208,15 @@ function start(): void {
   worker = new Worker(new URL('./sim.js', import.meta.url), { type: 'module', name: 'simulation' });
   worker.onmessage = e => receive(e.data as FromSim);
   worker.onerror = e => status(`The simulation failed: ${e.message}`);
-  const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
-  const fleets = [{ name: workshop.name(), source: workshop.code() }, ...rivals.map(r => ({ name: r.name, source: r.code }))];
-  // The same card twice: tell them apart
-  fleets.forEach((f, i) => {
-    const same = fleets.filter(g => g.name === f.name);
-    if (same.length > 1) f.name = `${f.name} ${same.indexOf(f) + 1}`;
-  });
-  setup = { seed: $<HTMLInputElement>('seed').value || '1', days, storms: $<HTMLInputElement>('storms').checked,
+  const { days, fleets } = r;
+  setup = { seed: r.seed, days, storms: r.storms,
     fleet: fleets.map(f => f.name).join(' vs '), code: fingerprint(fleets.map(f => f.source).join('\u0000')), fleets: fleets.length };
-  kept = false;
+  // A replayed run's result was kept when it was first played
+  kept = replaying !== null;
   const several = fleets.length > 1;
   for (const id of ['standings-box', 'fleets-card', 'fleet-money-card']) $(id).hidden = !several;
-  send({ type: 'start', seed: setup.seed, days, fleets, speed, storms: setup.storms });
+  send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms });
+  if (replaying) status(`Replaying a saved run: ${setup.fleet}, seed ${r.seed}, ${days} days…`);
   showResults(null);
 }
 
@@ -180,8 +242,19 @@ function receive(m: FromSim): void {
         m.fleets.map((f, i) => f.why ? ` ${names[i]} was stopped: ${f.why}.` : '').join('')
       : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
     if (m.ended === 'time' && last) keep(last.score);
+    ended = { ended: m.ended };
+    $<HTMLButtonElement>('save-run').disabled = false;
+    // A replay should end as the run did when it was saved
+    let again = '';
+    if (replaying?.result && last) {
+      const same = replaying.result.points === last.score.total && replaying.result.drones === last.totals.drones;
+      again = same ? ' The replay ended exactly as the saved run did.'
+        : ` The replay ended differently from the saved run (${num(replaying.result.points)} points then, ${num(last.score.total)} now)` +
+          (replaying.game !== __GAME__ ? `: it was saved with an earlier build of the game (${replaying.game}).` : '.');
+    }
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
-      (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.');
+      (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' + again +
+      ' Look back with the slider, or save the run to replay it later.');
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
 }
 
