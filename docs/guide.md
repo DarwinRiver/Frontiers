@@ -49,6 +49,19 @@ Comment lines at the very top of the code set what the fleet's card shows: `// @
 | `me.contractsHere(good?)` | Open contracts here that nobody has taken |
 | `me.trades(good?)` | Trades made here over the last game day, newest first (at most 20 of each good): `{ good, units, price, ago }`, with `ago` in game minutes. Not who traded |
 | `me.recent(good)` | A summary of those trades for one good: `{ units, average, low, high, last }`, or `null` if none traded here |
+| `me.prices(good)` | The good's best prices at every place where someone offers or wants it: `{ place, bid, bidUnits, ask, askUnits, ago }`. Here they're live; elsewhere they're brought up to date every game hour, and `ago` says how many game minutes old they are |
+| `me.whereToBuy(good)`, `me.whereToSell(good)` | The same, only places with an offer (cheapest first) or a bid (best-paying first), nearest first at the same price |
+| `me.daily(good, place?)` | The good's trades at a place (here if none is given) for each of the last 30 game days, newest first: `{ day, units, average, low, high, first, last }`. Days with no trades are left out; today's is included so far |
+| `me.weekly(good, place?)` | The same a week at a time, back to the start of the run. Weeks start on days 0, 7, 14, ... |
+
+Drones can see prices and past trades everywhere, so they know where to go to buy or sell. They can only trade where they are.
+
+```js
+const best = me.whereToSell('metal')[0];        // the best bid for metal anywhere
+if (best && best.bid > me.recent('metal')?.average * 1.2) await me.travel(best.place);
+const week = me.daily('ice').slice(0, 7);       // the last 7 days here that had trades
+const average = week.reduce((s, d) => s + d.average * d.units, 0) / week.reduce((s, d) => s + d.units, 0);
+```
 
 ## Actions
 

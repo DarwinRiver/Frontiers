@@ -170,6 +170,66 @@ test('drones see the trades made where they are over the last day, but not who m
   assert.equal(sim.drones.length, 6);
 });
 
+test('drones see prices everywhere, and day and week bars of past trades', async () => {
+  const source = `async function drone(me) {
+    if (me.identity === 'miner') {
+      while (me.has('ice') < 40) await me.mine('ice');
+      await me.offer('ice', 3);
+      await me.wait(30);
+      await me.cancel(me.orders.find(o => o.good === 'ice').id);
+      await me.offer('ice', 5);
+      while (true) await me.wait(24);
+    }
+    if (me.identity === 'refiner') {
+      while (me.bestOffer('ice') !== 3) await me.wait(1);     // the miner's first offer, on day 0
+      await me.buy('ice', 4, 3);
+      await me.wait(1);
+      await me.buy('ice', 2, 3);
+      while (me.bestOffer('ice') !== 5) await me.wait(1);     // the miner's new price, on day 1
+      await me.buy('ice', 3, 5);
+      await me.wait(8 * 24 - me.time / 60 + 1);
+      await me.buy('ice', 1, 5);
+      await me.bid('fuel', 2, 10);
+      const say = (k, v) => console.log(k + ' ' + JSON.stringify(v));
+      say('daily', me.daily('ice')); say('weekly', me.weekly('ice')); say('here', me.prices('ice'));
+      while (true) await me.wait(24);
+    }
+    if (me.identity === 'transporter') {
+      const there = world.bodies.filter(b => b.id !== me.place).sort((a, b) => world.distance(me.place, a.id) - world.distance(me.place, b.id))[0];
+      await me.travel(there.id);
+      await me.wait(9 * 24 - me.time / 60);
+      const say = (k, v) => console.log(k + ' ' + JSON.stringify(v));
+      say('ice', me.prices('ice')); say('buy', me.whereToBuy('ice')); say('sell', me.whereToSell('fuel'));
+      say('home', me.daily('ice', world.arrival)); say('weeks', me.weekly('ice', world.arrival)); say('local', me.daily('ice'));
+      say('arrival', world.arrival);
+      while (true) await me.wait(24);
+    }
+    while (true) await me.wait(24);
+  }`;
+  const { report } = await run(source, { days: 10 });
+  assert.deepEqual(report.stopped, []);
+  const line = (d: number) => Object.fromEntries(report.logs.filter(l => l.drone === d)
+    .map(l => { const i = l.text.indexOf(' '); return [l.text.slice(0, i), JSON.parse(l.text.slice(i + 1))]; }));
+  const refiner = line(2), transporter = line(5);
+  const day = (b: { day: number; units: number; average: number; low: number; high: number; first: number; last: number }) =>
+    [b.day, b.units, b.average, b.low, b.high, b.first, b.last];
+  assert.deepEqual(refiner.daily.map(day), [[8, 1, 5, 5, 5, 5, 5], [1, 3, 5, 5, 5, 5, 5], [0, 6, 3, 3, 3, 3, 3]], 'newest first, days without trades left out');
+  assert.deepEqual(refiner.weekly.map(day), [[7, 1, 5, 5, 5, 5, 5], [0, 9, 3.67, 3, 5, 3, 5]]);
+  assert.equal(refiner.here[0].ask, 5);
+  assert.equal(refiner.here[0].ago, 0, 'live where it is');
+  // From another body: the prices at home, and its bars
+  const home = transporter.arrival;
+  const ice = transporter.ice.find((p: { place: number }) => p.place === home);
+  assert.equal(ice.ask, 5);
+  assert.equal(ice.askUnits, refiner.here[0].askUnits, 'what the miner has left');
+  assert.ok(ice.ago >= 0 && ice.ago < 60, 'at most an hour old');
+  assert.equal(transporter.buy[0].place, home);
+  assert.deepEqual([transporter.sell[0].place, transporter.sell[0].bid, transporter.sell[0].bidUnits], [home, 2, 10]);
+  assert.deepEqual(transporter.home.map(day), refiner.daily.map(day));
+  assert.deepEqual(transporter.weeks.map(day), refiner.weekly.map(day));
+  assert.deepEqual(transporter.local, [], 'nothing traded where it is');
+});
+
 test('drones share nothing but the market: each has its own variables, and nothing global can carry a message', async () => {
   const source = `
 let mine = 0;                     // each drone's own

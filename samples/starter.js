@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 1.2
+// @version 1.3
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -116,8 +116,11 @@ const clampPrice = (good, p) => Math.round(Math.min(START[good] * 5, Math.max(ST
 
 /** What a good is worth where the drone is */
 function worth(me, good) {
-  const r = me.recent(good);
-  if (r) seen[good] = r.average;
+  // The average price at home over the last 7 days that had trades
+  const week = me.daily(good, HOME).slice(0, 7);
+  let units = 0, value = 0;
+  for (const d of week) { units += d.units; value += d.units * d.average; }
+  if (units > 0) seen[good] = value / units;
   if (seen[good] !== undefined) return seen[good];
   // Never traded: at least what it costs to make, plus a margin
   return world.recipes[good] ? Math.max(START[good], cost(me, good) * (1 + MARGIN_SELL)) : START[good];
