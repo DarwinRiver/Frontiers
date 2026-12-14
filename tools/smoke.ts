@@ -71,6 +71,20 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');
 
+    // A game with a rival fleet: both play, and each has a standing
+    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await p.selectOption('#add-rival', { label: 'Starter' });
+    check(await p.locator('#rivals li').count() === 1, 'a rival fleet is added');
+    await p.click('#start');
+    await statusIs(p, /The run is over/);
+    const standings = await p.locator('#standings tbody tr').count();
+    const swatches = await p.locator('#drones tbody .swatch').count();
+    check(standings === 2 && await p.isVisible('#fleets-card') && swatches > 6,
+      `a run with a rival fleet ranks both (${standings} standings, ${swatches} drones marked by fleet)`);
+    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await p.click('#rivals li button');
+    check(await p.locator('#rivals li').count() === 0, 'the rival is removed');
+
     // An endless loop stops the fleet, naming the drone (this needs shared memory)
     await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
     await p.fill('.code-input', LOOP);

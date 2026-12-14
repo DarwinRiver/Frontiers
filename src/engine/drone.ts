@@ -45,6 +45,8 @@ export class Drone {
   knowledge = new Map<number, Survey>();
   /** A station (#16): 8 slots and a big hold, but it can't take an engine, so it stays where it was launched */
   readonly station: boolean;
+  /** The fleet it belongs to (0 in a game with one), whose program runs it. Other drones can't tell */
+  fleet = 0;
 
   constructor(id: number, identity: string, place: number, modules: ModuleType[], fuel: number, cents: number, station = false) {
     this.id = id;

@@ -3,7 +3,7 @@
 // what changed a few times a second.
 import { FIRST_LANDING } from '../engine/scenario.ts';
 import { Sim } from '../engine/sim.ts';
-import { runFleet } from '../fleet/host.ts';
+import { runFleets } from '../fleet/host.ts';
 import { browserWorker } from './browser.ts';
 import { LiveView, worldView } from './live.ts';
 import type { FromSim, Speed, ToSim } from './protocol.ts';
@@ -43,14 +43,14 @@ scope.onmessage = e => {
 
 async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
   try {
-    sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, ...(m.storms ? {} : { shocks: null }) });
+    sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, fleets: m.fleets.length, ...(m.storms ? {} : { shocks: null }) });
     const stats = new RunStats(sim);
     const scorer = new Scorer(sim, stats);
     view = new LiveView(sim, stats, scorer);
-    post({ type: 'world', world: worldView(sim) });
+    post({ type: 'world', world: worldView(sim, m.fleets.map(f => f.name)) });
     repace();
     tick();
-    const report = await runFleet(sim, m.source, {
+    const report = await runFleets(sim, m.fleets.map(f => f.source), {
       newWorker: () => browserWorker(new URL('./fleet.js', import.meta.url)),
       timeLimit: 1000,
       onLog: line => view!.log(line.drone, line.time, line.text),
@@ -79,7 +79,7 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
     scorer.update();
     tick();
     post({ type: 'done', ended: report.ended, why: report.why, decisions: report.decisions, ms: report.ms,
-      stopped: report.stopped.map(s => ({ drone: s.drone, why: s.why })) });
+      stopped: report.stopped.map(s => ({ drone: s.drone, why: s.why })), fleets: report.fleets.map(f => (f.why ? { why: f.why } : {})) });
   } catch (err) {
     post({ type: 'error', why: err instanceof Error ? err.message : String(err) });
   }

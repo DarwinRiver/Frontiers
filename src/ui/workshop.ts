@@ -3,8 +3,14 @@
 // (src/cards/cards.ts); the code is kept in this browser as it's typed.
 import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';
+import { FLEET_COLOURS } from './charts.ts';
 
-const STORE = 'frontiers:code';
+const STORE = 'frontiers:code', RIVALS = 'frontiers:rivals';
+/** Rivals a game can have besides the player's own fleet */
+export const MAX_RIVALS = 3;
+
+/** Another fleet in the game: its name and program */
+export interface Rival { name: string; code: string }
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface Workshop {
@@ -14,6 +20,8 @@ export interface Workshop {
   name(): string;
   /** Problems that stop it running (none: []) */
   errors(): string[];
+  /** The rival fleets chosen for the game */
+  rivals(): Rival[];
 }
 
 /** Finds mistakes that stop the code running at all, without running it */
@@ -96,20 +104,29 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     showChecks();
   }
 
-  async function loadFile(file: File): Promise<void> {
+  /** Reads a fleet's program from a card image or a .js file, or says why it can't (null) */
+  async function readCode(file: File): Promise<string | null> {
     if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
       notice = { text: `Reading ${file.name}…`, kind: 'ok' }; showChecks();
       let image: ImageBitmap;
-      try { image = await createImageBitmap(file); } catch { fail(`${file.name} couldn't be opened as an image.`); return; }
+      try { image = await createImageBitmap(file); } catch { fail(`${file.name} couldn't be opened as an image.`); return null; }
       const result = await Cards.read(image);
-      if (!result.ok) { fail(`${file.name}: ${result.reason}`); return; }
-      const repaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
-      load(result.code, `Loaded the card ${file.name}.${repaired} Read the code before you run it.`);
-    } else {
-      const text = await file.text();
-      if (!/\bdrone\b/.test(text)) { fail(`${file.name} doesn't look like a fleet program: it should have an async function drone(me).`); return; }
-      load(text, `Loaded ${file.name}.`);
+      if (!result.ok) { fail(`${file.name}: ${result.reason}`); return null; }
+      lastRepaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
+      return result.code;
     }
+    const text = await file.text();
+    if (!/\bdrone\b/.test(text)) { fail(`${file.name} doesn't look like a fleet program: it should have an async function drone(me).`); return null; }
+    lastRepaired = '';
+    return text;
+  }
+  let lastRepaired = '';
+
+  async function loadFile(file: File): Promise<void> {
+    const code = await readCode(file);
+    if (code === null) return;
+    const card = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+    load(code, card ? `Loaded the card ${file.name}.${lastRepaired} Read the code before you run it.` : `Loaded ${file.name}.`);
   }
 
   function download(blob: Blob, name: string): void {
@@ -168,9 +185,60 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   Editor.refresh(textarea);
   changed(false);
 
+  // ---- Rival fleets ---------------------------------------------------------
+
+  let rivals: Rival[] = [];
+  try { rivals = (JSON.parse(localStorage.getItem(RIVALS) ?? '[]') as Rival[]).filter(r => typeof r?.code === 'string').slice(0, MAX_RIVALS); } catch { rivals = []; }
+  const rivalSelect = $<HTMLSelectElement>('add-rival');
+  for (const [file, code] of Object.entries(samples)) rivalSelect.add(new Option(Cards.describe(code).name, file));
+  rivalSelect.add(new Option('From a card or .js file…', '__file'));
+  const rivalFile = $<HTMLInputElement>('rival-file');
+
+  function showRivals(): void {
+    try { localStorage.setItem(RIVALS, JSON.stringify(rivals)); } catch { /* not kept */ }
+    $('rivals').replaceChildren(...rivals.map((r, i) => {
+      const li = document.createElement('li');
+      const sw = document.createElement('span');
+      sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[i + 1];
+      const name = document.createElement('span');
+      name.className = 'name'; name.textContent = `Fleet ${i + 2}: ${r.name}`;
+      const bad = problems(r.code).errors[0];
+      if (bad) { name.textContent += ` (can't run: ${bad})`; li.className = 'error'; }
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove ${r.name}`);
+      remove.onclick = () => { rivals.splice(i, 1); showRivals(); };
+      li.append(sw, name, remove);
+      return li;
+    }));
+    rivalSelect.disabled = rivals.length >= MAX_RIVALS;
+    rivalSelect.options[0].text = rivals.length >= MAX_RIVALS ? `at most ${MAX_RIVALS} rivals` : 'a rival fleet…';
+  }
+  function addRival(code: string, message: string): void {
+    if (rivals.length >= MAX_RIVALS) return;
+    rivals.push({ name: Cards.describe(code).name, code });
+    notice = { text: message, kind: 'ok' };
+    showChecks();
+    showRivals();
+  }
+  rivalSelect.onchange = () => {
+    const v = rivalSelect.value;
+    rivalSelect.value = '';
+    if (v === '__file') rivalFile.click();
+    else if (v) addRival(samples[v], `Added the sample fleet ${Cards.describe(samples[v]).name} as a rival.`);
+  };
+  rivalFile.onchange = async () => {
+    const file = rivalFile.files?.[0];
+    rivalFile.value = '';
+    if (!file) return;
+    const code = await readCode(file);
+    if (code !== null) addRival(code, `Added ${file.name} as a rival. Read its code before you run it.`);
+  };
+  showRivals();
+
   return {
     code: () => textarea.value,
     name: () => Cards.describe(textarea.value).name,
     errors: () => current.errors,
+    rivals: () => rivals.map(r => ({ ...r })),
   };
 }

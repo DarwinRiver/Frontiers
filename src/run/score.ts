@@ -3,7 +3,7 @@
 // runs in the simulation worker, the balance tool and tests.
 import { GOODS, type Good } from '../engine/data.ts';
 import type { Sim } from '../engine/sim.ts';
-import type { RunStats } from './stats.ts';
+import { weighted, type RunStats } from './stats.ts';
 
 /** A milestone reached at the very end of a run is still worth this share of its points */
 export const LATE_SHARE = 0.25;
@@ -69,6 +69,17 @@ export interface Scorecard {
   records: RecordScore[];
   /** The scorecard is final: the run is over */
   final: boolean;
+  /** In a game with several fleets: each fleet's standing, which decides who wins (in fleet order) */
+  fleets?: FleetStanding[];
+}
+
+/** One fleet's standing in a game with several (#22) */
+export interface FleetStanding {
+  fleet: number;
+  /** 1 for the leader; fleets with the same points share a place */
+  place: number;
+  points: number;
+  records: RecordScore[];
 }
 
 /**
@@ -133,7 +144,7 @@ export class Scorer {
     const last = rows.slice(-Math.max(1, Math.ceil(rows.length / 10)));
     const avg = (f: (r: (typeof rows)[number]) => number) => last.length ? last.reduce((a, r) => a + f(r), 0) / last.length : 0;
     const volume = avg(r => r.volume);
-    const output = avg(r => Object.entries(r.made).reduce((a, [g, k]) => a + k * (GOODS[g as Good]?.tier ?? 1), 0));
+    const output = avg(r => weighted(r.made));
 
     const working = this.countWorking();
     const places = new Set<number>();
@@ -160,6 +171,44 @@ export class Scorer {
         value: tier, shown: `tier ${tier}`, points: 100 * tier },
     ];
     const total = milestones.reduce((a, m) => a + m.points, 0) + records.reduce((a, r) => a + r.points, 0);
-    return { total, milestones, records, final: sim.over };
+    const card: Scorecard = { total, milestones, records, final: sim.over };
+    if (sim.fleets > 1) card.fleets = this.standings(last);
+    return card;
+  }
+
+  /**
+   * Each fleet's standing: its working drones, the credits it holds, the
+   * credits it trades and the goods it makes a day (over the last tenth of
+   * the run), and the highest tier it has made, each scored as the colony's
+   * records are
+   */
+  private standings(last: RunStats['rows']): FleetStanding[] {
+    const { sim } = this;
+    const out: FleetStanding[] = [];
+    for (let f = 0; f < sim.fleets; f++) {
+      let working = 0, cents = 0;
+      for (const d of sim.drones) if (d.fleet === f) { if (d.hull > 0) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
+      const credits = cents / 100;
+      const avg = (pick: (fd: NonNullable<RunStats['rows'][number]['fleets']>[number]) => number) =>
+        last.length ? last.reduce((a, r) => a + (r.fleets ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
+      const volume = avg(fd => fd.volume), output = avg(fd => fd.output);
+      const made = sim.stats.madeBy[f] ?? {};
+      const tier = Math.max(0, ...Object.keys(made).filter(g => made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
+      const records: RecordScore[] = [
+        { id: 'population', name: 'Population', how: 'its working drones; 100 points each time its starting six double',
+          value: working, shown: `${n(working)} drones`, points: doubling(working, 6) },
+        { id: 'wealth', name: 'Wealth', how: 'credits its drones hold; 100 points a doubling of 1,000',
+          value: credits, shown: `${n(credits)} credits`, points: doubling(credits, 1000) },
+        { id: 'trade', name: 'Trade', how: 'credits its drones trade a day, over the last tenth of the run; 100 points a doubling of 50',
+          value: volume, shown: `${n(volume)} credits a day`, points: doubling(volume, 50) },
+        { id: 'output', name: 'Output', how: 'goods its drones make a day, weighted by tier, over the last tenth of the run; 100 points a doubling of 25',
+          value: output, shown: `${n(output)} a day`, points: doubling(output, 25) },
+        { id: 'tech', name: 'Tech level', how: 'highest tier of goods it has made; 100 points a tier',
+          value: tier, shown: `tier ${tier}`, points: 100 * tier },
+      ];
+      out.push({ fleet: f, place: 0, points: records.reduce((a, r) => a + r.points, 0), records });
+    }
+    for (const s of out) s.place = 1 + out.filter(o => o.points > s.points).length;
+    return out;
   }
 }

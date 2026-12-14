@@ -146,6 +146,10 @@ export interface MarketStats {
   value: Record<string, number>;
   surveysSold: number;
   contracts: Record<Outcome | 'posted', number>;
+  /** Credits each fleet's drones traded, in hundredths: a trade counts for the buyer's fleet and the seller's */
+  byFleet: Record<number, number>;
+  /** Credits traded between drones of different fleets, in hundredths */
+  between: number;
 }
 
 type Done = { ok: true; [k: string]: unknown } | { why: string };
@@ -158,7 +162,7 @@ export class Market {
   readonly orders = new Map<number, Order>();
   readonly contracts = new Map<number, Contract>();
   readonly stats: MarketStats = { trades: 0, volume: 0, traded: {}, lastPrice: {}, value: {}, surveysSold: 0,
-    contracts: { posted: 0, kept: 0, broken: 0, expired: 0, cancelled: 0 } };
+    contracts: { posted: 0, kept: 0, broken: 0, expired: 0, cancelled: 0 }, byFleet: {}, between: 0 };
   /** Each drone's open contracts (as buyer or seller), and its record as a seller */
   private readonly parties = new Map<number, Set<Contract>>();
   private readonly records = new Map<number, { kept: number; broken: number }>();
@@ -168,8 +172,10 @@ export class Market {
   private readonly history = new Map<number, TradeRecord[]>();
   /** Each place's day and week bars, by good */
   private readonly bars = new Map<number, Map<Good, { days: Bar[]; weeks: Bar[] }>>();
-  /** The place and good of each bar changed since takeTouched() was last called, as `place:good` */
-  private touched = new Set<string>();
+  /** When each place's bars of each good last changed, as `place:good` → a change number */
+  private touched = new Map<string, number>();
+  /** Counts changes to bars, so each reader can ask what changed since it last looked */
+  changes = 0;
   private nextOrder = 1;
   private nextContract = 1;
   private host: MarketHost;
@@ -388,7 +394,7 @@ export class Market {
     addToBar(b.days, day, units, c);
     addToBar(b.weeks, day - day % 7, units, c);
     while (b.days.length && b.days[0].day <= day - DAY_BARS) b.days.shift();
-    this.touched.add(`${place}:${good}`);
+    this.touched.set(`${place}:${good}`, ++this.changes);
   }
 
   /** A good's day bars (the last DAY_BARS days) and week bars (the whole run) at a place, oldest first */
@@ -400,10 +406,10 @@ export class Market {
     return b;
   }
 
-  /** The places and goods whose bars changed since the last call */
-  takeTouched(): [number, Good][] {
-    const out = [...this.touched].map(k => { const i = k.indexOf(':'); return [+k.slice(0, i), k.slice(i + 1) as Good] as [number, Good]; });
-    this.touched = new Set();
+  /** The places and goods whose bars changed after change number `since` (see `changes`) */
+  changedSince(since: number): [number, Good][] {
+    const out: [number, Good][] = [];
+    for (const [k, n] of this.touched) if (n > since) { const i = k.indexOf(':'); out.push([+k.slice(0, i), k.slice(i + 1) as Good]); }
     return out;
   }
 
@@ -445,7 +451,16 @@ export class Market {
   private pay(from: Drone, to: Drone, c: number): void {
     from.cents -= c;
     to.cents += c;
-    this.stats.volume += c;
+    this.counted(from, to, c);
+  }
+
+  /** Counts a payment in the market's volume, overall and by fleet */
+  private counted(buyer: Drone, seller: Drone, c: number): void {
+    const s = this.stats;
+    s.volume += c;
+    s.byFleet[buyer.fleet] = (s.byFleet[buyer.fleet] ?? 0) + c;
+    s.byFleet[seller.fleet] = (s.byFleet[seller.fleet] ?? 0) + c;
+    if (buyer.fleet !== seller.fleet) s.between += c;
   }
 
   // ---- Contracts ----------------------------------------------------------
@@ -513,7 +528,7 @@ export class Market {
     k.delivered += m;
     k.escrow -= k.cents * m;
     d.cents += k.cents * m;
-    this.stats.volume += k.cents * m;
+    this.counted(buyer, d, k.cents * m);
     this.stats.traded[k.good] = (this.stats.traded[k.good] ?? 0) + m;
     this.stats.value[k.good] = (this.stats.value[k.good] ?? 0) + k.cents * m;
     this.stats.lastPrice[k.good] = k.cents;

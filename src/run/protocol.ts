@@ -7,7 +7,7 @@ import type { DayRow } from './stats.ts';
 export type Speed = number | 'max';
 
 export type ToSim =
-  | { type: 'start'; seed: string; days: number; source: string; speed: Speed; storms: boolean }
+  | { type: 'start'; seed: string; days: number; fleets: { name: string; source: string }[]; speed: Speed; storms: boolean }
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }
@@ -18,13 +18,13 @@ export interface BodyInfo {
   ores: string[];
 }
 
-export interface WorldView { star: string; arrival: number; bodies: BodyInfo[]; end: number }
+export interface WorldView { star: string; arrival: number; bodies: BodyInfo[]; end: number; /** Each fleet's name, in fleet order */ fleets: string[] }
 
-export interface Flight { drone: number; role: string; from: number; to: number; progress: number }
+export interface Flight { drone: number; role: string; fleet: number; from: number; to: number; progress: number }
 
 /** One line of the drone table */
 export interface DroneRow {
-  id: number; identity: string; role: string;
+  id: number; identity: string; role: string; fleet: number;
   /** Where it is, or where it's going */
   where: string;
   doing: string; hull: number; credits: number;
@@ -74,5 +74,7 @@ export interface Tick {
 export type FromSim =
   | { type: 'world'; world: WorldView }
   | Tick
-  | { type: 'done'; ended: string; why?: string; decisions: number; ms: number; stopped: { drone: number; why: string }[] }
+  | { type: 'done'; ended: string; why?: string; decisions: number; ms: number; stopped: { drone: number; why: string }[];
+      /** Each fleet: why its program was stopped, if it was */
+      fleets: { why?: string }[] }
   | { type: 'error'; why: string };

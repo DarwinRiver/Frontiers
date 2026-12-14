@@ -6,7 +6,7 @@ import type { DroneDetail, FromSim, Speed, Tick, ToSim, WorldView } from '../run
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { GOODS } from '../engine/data.ts';
-import { COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
+import { COLOURS, FLEET_COLOURS, GREY, STORM, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 
@@ -28,11 +28,13 @@ let dirty = false;
 const mapState: MapState = { whole: false, picked: null };
 let inspecting: number | null = null;
 /** What this run is, for keeping its result */
-let setup: { seed: string; days: number; storms: boolean; fleet: string; code: string } | null = null;
+let setup: { seed: string; days: number; storms: boolean; fleet: string; code: string; fleets: number } | null = null;
 let kept = false;
 
 /** A run's result, kept in this browser (no server) */
-interface Result { when: number; seed: string; days: number; storms: boolean; fleet: string; code: string; total: number; records: Record<string, number> }
+interface Result { when: number; seed: string; days: number; storms: boolean; fleet: string; code: string; total: number; records: Record<string, number>;
+  /** How many fleets played (1 if left out); with several, `fleet` names them all and `winner` the one that won */
+  fleets?: number; winner?: string }
 const RESULTS = 'frontiers:results', KEEP = 300;
 const results = (): Result[] => { try { return JSON.parse(localStorage.getItem(RESULTS) ?? '[]') as Result[]; } catch { return []; } };
 /** A short fingerprint of a fleet's code, so runs of the same code can be told apart */
@@ -79,6 +81,7 @@ function send(m: ToSim): void { worker?.postMessage(m); }
 function start(): void {
   const errors = workshop.errors();
   if (errors.length) { status(`Fix the code first: ${errors[0]}`); $<HTMLDetailsElement>('workshop').open = true; return; }
+  const rivals = workshop.rivals();
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
   world = null; rows = []; last = null; paused = false; inspecting = null; mapState.picked = null;
@@ -93,10 +96,18 @@ function start(): void {
   worker.onmessage = e => receive(e.data as FromSim);
   worker.onerror = e => status(`The simulation failed: ${e.message}`);
   const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
+  const fleets = [{ name: workshop.name(), source: workshop.code() }, ...rivals.map(r => ({ name: r.name, source: r.code }))];
+  // The same card twice: tell them apart
+  fleets.forEach((f, i) => {
+    const same = fleets.filter(g => g.name === f.name);
+    if (same.length > 1) f.name = `${f.name} ${same.indexOf(f) + 1}`;
+  });
   setup = { seed: $<HTMLInputElement>('seed').value || '1', days, storms: $<HTMLInputElement>('storms').checked,
-    fleet: workshop.name(), code: fingerprint(workshop.code()) };
+    fleet: fleets.map(f => f.name).join(' vs '), code: fingerprint(fleets.map(f => f.source).join('\u0000')), fleets: fleets.length };
   kept = false;
-  send({ type: 'start', seed: setup.seed, days, source: workshop.code(), speed, storms: setup.storms });
+  const several = fleets.length > 1;
+  for (const id of ['standings-box', 'fleets-card', 'fleet-money-card']) $(id).hidden = !several;
+  send({ type: 'start', seed: setup.seed, days, fleets, speed, storms: setup.storms });
   showResults(null);
 }
 
@@ -116,7 +127,11 @@ function receive(m: FromSim): void {
     dirty = true;
   } else if (m.type === 'done') {
     ($('pause') as HTMLButtonElement).disabled = true;
-    const why = m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
+    const names = world?.fleets ?? [];
+    const why = names.length > 1
+      ? (m.ended === 'stopped' ? 'Every fleet was stopped.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : 'The run is over.') +
+        m.fleets.map((f, i) => f.why ? ` ${names[i]} was stopped: ${f.why}.` : '').join('')
+      : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
     if (m.ended === 'time' && last) keep(last.score);
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
       (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.');
@@ -164,7 +179,8 @@ function tiles(t: Tick | null): void {
   const today = t?.current;
   const items: [string, string][] = [
     [t && world ? dayName(Math.min(Math.floor(t.time / 1440), Math.ceil(world.end / 1440) - 1)) : '–', `of ${world ? Math.round(world.end / 1440) : '–'}`],
-    [num(t?.score.total ?? 0), 'points'],
+    [num(t?.score.total ?? 0), (world?.fleets.length ?? 1) > 1 ? 'colony points' : 'points'],
+    ...(t?.score.fleets ? [[world!.fleets[t.score.fleets.find(s => s.place === 1)!.fleet] ?? '–', 'leads'] as [string, string]] : []),
     [num(t?.totals.drones ?? 6), 'working drones'],
     [num(t?.totals.launched ?? 0), 'launched'],
     [num(today?.trades ?? 0), 'trades today'],
@@ -231,6 +247,15 @@ function charts(t: Tick): void {
     Object.entries(r.made).filter(([g]) => is(g)).reduce((s, [, n]) => s + n, 0)) })), madeSeries,
   { partial, marks, unitWord: 'units', empty: 'Nothing made yet.' });
 
+  if (world && world.fleets.length > 1) {
+    const fleetSeries = world.fleets.map((name, i) => ({ name, colour: FLEET_COLOURS[i] }));
+    legend($('lg-fleets'), fleetSeries);
+    if (!busy('ch-fleets')) stacked($('ch-fleets'), all.map(r => ({ day: r.day, values: world!.fleets.map((_, i) => r.fleets?.[i]?.drones ?? 0) })),
+      fleetSeries, { partial, marks, unitWord: 'drones', minStep: 1 });
+    if (!busy('ch-fleet-money')) hbars($('ch-fleet-money'), world.fleets.map((name, i) => ({ label: name, colour: FLEET_COLOURS[i],
+      segs: [t.current.fleets?.[i]?.money ?? 0] })), [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
+  }
+
   const ores = ['ferrite', 'ice', 'silicate', 'carbonite'];
   const oreSeries = ores.map((o, i) => ({ name: o, colour: COLOURS[i] }));
   legend($('lg-ore'), oreSeries.map(s => ({ ...s, kind: 'line' as const })));
@@ -270,6 +295,13 @@ function table(t: Tick): void {
       if (cls) td.className = cls;
       tr.appendChild(td);
     }
+    if (world && world.fleets.length > 1) {
+      // Which fleet it's in: a swatch before its identity
+      const sw = document.createElement('span');
+      sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[r.fleet];
+      sw.title = world.fleets[r.fleet];
+      tr.children[1].prepend(sw);
+    }
     tr.onclick = () => { inspecting = r.id; send({ type: 'inspect', drone: r.id }); };
     return tr;
   }));
@@ -287,8 +319,9 @@ function inspector(d: DroneDetail | null): void {
   if (!d) return;
   const box = $('inspect');
   const cargo = Object.entries(d.cargo).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ') || 'empty';
+  const fleet = world && world.fleets.length > 1 ? `<dt>Fleet</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span>${esc(world.fleets[d.fleet])}</dd>` : '';
   box.innerHTML = `<h2>Drone ${d.id}: ${esc(d.identity)}</h2>
-    <dl>
+    <dl>${fleet}
       <dt>Where</dt><dd>${esc(d.where)}</dd>
       <dt>Doing</dt><dd>${esc(d.doing)}</dd>
       <dt>Hull</dt><dd>${meter(d.hull)}</dd>
@@ -323,6 +356,24 @@ function scorecard(card: Scorecard): void {
     }));
     return li;
   }));
+  if (card.fleets && world) {
+    const order = [...card.fleets].sort((a, b) => a.place - b.place || a.fleet - b.fleet);
+    $('standings').querySelector('tbody')!.replaceChildren(...order.map(s => {
+      const tr = document.createElement('tr');
+      tr.title = s.records.map(r => `${r.name}: ${r.shown} (${num(r.points)})`).join('\n');
+      const value = (id: string) => s.records.find(r => r.id === id)?.value ?? 0;
+      for (const [text, cls] of [[String(s.place), 'n'], [world!.fleets[s.fleet], ''], [num(value('population')), 'n'],
+        [short(value('wealth')), 'n'], [num(s.points), 'n']]) {
+        const td = document.createElement('td');
+        td.textContent = text; if (cls) td.className = cls;
+        tr.appendChild(td);
+      }
+      const sw = document.createElement('span');
+      sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[s.fleet];
+      tr.children[1].prepend(sw);
+      return tr;
+    }));
+  }
   $('records').querySelector('tbody')!.replaceChildren(...card.records.map(r => {
     const tr = document.createElement('tr');
     tr.title = r.how;
@@ -341,6 +392,7 @@ function keep(card: Scorecard): void {
   kept = true;
   const r: Result = { when: Date.now(), ...setup, total: card.total,
     records: Object.fromEntries(card.records.map(x => [x.id, x.points])) };
+  if (card.fleets && world) r.winner = card.fleets.filter(s => s.place === 1).map(s => world!.fleets[s.fleet]).join(' and ');
   const all = [...results(), r].slice(-KEEP);
   try { localStorage.setItem(RESULTS, JSON.stringify(all)); } catch { /* storage full or off: the result just isn't kept */ }
   showResults(r);
@@ -350,11 +402,11 @@ function keep(card: Scorecard): void {
 function showResults(now: Result | null): void {
   if (!setup) return;
   const s = setup;
-  const same = results().filter(r => r.seed === s.seed && r.days === s.days && r.storms === s.storms)
+  const same = results().filter(r => r.seed === s.seed && r.days === s.days && r.storms === s.storms && (r.fleets ?? 1) === s.fleets)
     .sort((a, b) => b.total - a.total);
   const rank = now ? same.findIndex(r => r.when === now.when) : -1;
   $('results-note').textContent = same.length
-    ? `Seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
+    ? `Seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'}${s.fleets > 1 ? `, ${s.fleets} fleets` : ''}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
       (now ? `; this run places ${same.filter(r => r.total > now.total).length + 1}` +
         (same.filter(r => r.total === now.total).length > 1 ? ' (tied).' : '.') : '.')
     : `No earlier runs of seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'} in this browser.`;
@@ -364,7 +416,8 @@ function showResults(now: Result | null): void {
     const tr = document.createElement('tr');
     if (now && r.when === now.when) tr.className = 'this';
     const when = new Date(r.when).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    for (const [text, cls] of [[when, ''], [`${r.fleet} (${r.code.slice(0, 4)})`, ''], [num(r.total), 'n']]) {
+    const who = `${r.fleet} (${r.code.slice(0, 4)})${r.winner ? `: ${r.winner} won` : ''}`;
+    for (const [text, cls] of [[when, ''], [who, ''], [num(r.total), 'n']]) {
       const td = document.createElement('td');
       td.textContent = text; if (cls) td.className = cls;
       tr.appendChild(td);
