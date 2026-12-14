@@ -270,7 +270,8 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
   - *Built:* a day slider under the tiles shows the end of any past day: the tiles, map, drone table, market panel and inspector show that day, and the charts mark it. The market panel lists each good at each place: what traded (units, average, low–high) and the book, marking goods wanted but not offered and goods offered but not sold. The inspector adds the drone's actions and trades that day, with the drone on the other side of each trade.
   - *Built:* the market explorer follows a good at a place over the run: price (average paid, best bid and ask), units traded, and units wanted and offered, with a line in words on where it got stuck.
   - *Built:* the drone explorer follows the inspected drone over the run: hours a day by activity (travel, mine, make, trade, survey, stuck, idle), credits held, earned and spent, hull and module condition, and hold used.
-  - *To come:* an activity chart (what the colony's drones spent each day doing), "what went wrong" findings that point to the day and the drones or goods involved, and saving a run to a file.
+  - *Built:* the activity chart shows how many drones, on average, spent each day at each activity, for the colony, a role or a fleet.
+  - *To come:* "what went wrong" findings that point to the day and the drones or goods involved, and saving a run to a file.
 - **Results:** the final scorecard, compared with your earlier runs on the same scenario and length.
 
 ## How it's built

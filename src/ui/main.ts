@@ -129,7 +129,7 @@ function start(): void {
   const rivals = workshop.rivals();
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
-  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; exploring = null; mapState.picked = null;
+  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; mapState.picked = null;
   lookback();
   $('pause').textContent = 'Pause';
   ($('pause') as HTMLButtonElement).disabled = false;
@@ -221,6 +221,7 @@ function render(): void {
   table(t);
   market(t);
   explorer(t);
+  activityChart(t);
   inspector(t.inspect);
   droneExplorer(t);
 }
@@ -460,6 +461,43 @@ function explorer(t: Tick): void {
  *  the categorical colours, stuck in the critical red with its own label, and idle a neutral grey */
 const ACTIVITY_COLOURS: Record<string, string> = { travel: COLOURS[0], mine: COLOURS[1], make: COLOURS[2], trade: COLOURS[3], survey: COLOURS[5],
   stuck: CRITICAL, idle: '#8b8f9c' };
+
+let activityFilter: { fleet?: number; role?: string } = {};
+function setActivity(): void {
+  const f = $<HTMLSelectElement>('act-fleet').value, r = $<HTMLSelectElement>('act-role').value;
+  activityFilter = { ...(f ? { fleet: +f } : {}), ...(r ? { role: r } : {}) };
+  send({ type: 'activity', ...activityFilter });
+}
+$<HTMLSelectElement>('act-fleet').onchange = setActivity;
+$<HTMLSelectElement>('act-role').onchange = setActivity;
+
+function activityChart(t: Tick): void {
+  const several = (world?.fleets.length ?? 1) > 1;
+  $('act-fleet').hidden = !several;
+  if (several) options($('act-fleet'), [['', 'All fleets'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])],
+    activityFilter.fleet === undefined ? '' : String(activityFilter.fleet));
+  options($('act-role'), [['', 'All drones'], ...t.roles.map(r => [r, `${r}s`] as [string, string])], activityFilter.role ?? '');
+  const days = t.activity;
+  const kinds = ACTIVITIES.filter(k => days.some(x => (x.drones[k] ?? 0) > 0));
+  const series = kinds.map(k => ({ name: k, colour: ACTIVITY_COLOURS[k] }));
+  legend($('lg-act'), series);
+  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  if (!busy('ch-act')) stacked($('ch-act'), days.map(x => ({ day: x.day, values: kinds.map(k => x.drones[k] ?? 0) })), series,
+    { partial: t.current.partial ? t.current.day : -1, marks, unitWord: 'drones', fmt: v => v.toFixed(1), empty: 'No actions yet.' });
+  // In words: when the drones stopped working
+  const ended = days.filter(x => !(t.current.partial && x.day === t.current.day));
+  const share = (x: typeof days[0]) => {
+    const all = Object.values(x.drones).reduce((a, b) => a + b!, 0);
+    return all ? ((x.drones.stuck ?? 0) + (x.drones.idle ?? 0)) / all : 0;
+  };
+  const from = ended.findIndex((x, i) => ended.slice(i).every(y => share(y) > 0.5));
+  const worst = [...ended].sort((a, b) => (b.drones.stuck ?? 0) - (a.drones.stuck ?? 0))[0];
+  const who = activityFilter.role ? `${activityFilter.role}s` : 'drones';
+  $('act-note').textContent = 'Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full.' +
+    (from >= 0 && ended.length > 2 ? ` From ${dayName(ended[from].day)} on, the ${who} were stuck or idle more than half the time.` : '') +
+    (worst && (worst.drones.stuck ?? 0) >= 1 ? ` Most stuck: ${dayName(worst.day)} (${worst.drones.stuck!.toFixed(1)} ${who} on average).` : '');
+}
 
 function droneExplorer(t: Tick): void {
   const h = t.droneHistory;

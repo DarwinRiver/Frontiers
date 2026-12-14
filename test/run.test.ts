@@ -118,4 +118,20 @@ test('the history keeps every trade, action and day, and the view can look back 
   assert.ok(Math.abs(one.reduce((a, r) => a + r.earned, 0) - mine.reduce((a, x) => a + x.units * x.cents / 100, 0)) < 1e-6, 'what it earned');
   view.inspecting = 1;
   assert.equal(view.tick(false).droneHistory?.id, 1);
+
+  // The colony's activity: each day sums to the drones' days, by role it adds up to the whole
+  const act = history.activity();
+  assert.equal(act.length, 10);
+  const perDrone = sim.drones.map(x => history.drone(x.id));
+  for (const r of act) {
+    const sum = Object.values(r.drones).reduce((a, n) => a + n!, 0);
+    const want = perDrone.reduce((a, days) => a + Object.values(days.find(x => x.day === r.day)?.activity ?? {}).reduce((b, m) => b + m!, 0), 0) / 1440;
+    assert.ok(Math.abs(sum - want) < 1e-6, `day ${r.day}: ${sum} drones' days, ${want} by drone`);
+  }
+  const roles = [...new Set(sim.drones.map(x => x.identity.split(':')[0]))];
+  const byRole = roles.map(role => history.activity({ role }));
+  for (const r of act) {
+    const parts = byRole.reduce((a, days) => a + Object.values(days[r.day].drones).reduce((b, n) => b + n!, 0), 0);
+    assert.ok(Math.abs(parts - Object.values(r.drones).reduce((a, n) => a + n!, 0)) < 1e-6);
+  }
 });
