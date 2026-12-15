@@ -9,7 +9,7 @@ import { INACTION_BANDS, History } from '../src/run/history.ts';
 import { parseRunFile, runFileName } from '../src/run/runfile.ts';
 import { LiveView } from '../src/run/live.ts';
 import { Scorer } from '../src/run/score.ts';
-import { RunStats } from '../src/run/stats.ts';
+import { RunStats, roleOf } from '../src/run/stats.ts';
 
 test('the run screen\'s daily rows add up to the engine\'s totals, and ticks send only what changed', async () => {
   const sim = new Sim({ seed: 'screen', scenario: FIRST_LANDING, days: 12 });
@@ -223,6 +223,23 @@ test('the history keeps every trade, action and day, and the view can look back 
   const surveyedDeposits = sim.world.bodies.filter(b => sim.surveyed.has(b.id)).reduce((n, b) => n + b.deposits.length, 0);
   assert.equal(deps.done + deps.open, surveyedDeposits);
   assert.ok(history.waits({ kind: 'deposit', good: 'ferrite' }).done >= 1, 'the home ferrite was mined');
+
+  // The overview: one row a kind, matching its question; time lost recounted for drones
+  const rows = history.overview();
+  assert.deepEqual(rows.map(r => r.kind), ['drone', 'equipment', 'resource', 'bid', 'offer', 'deposit', 'body']);
+  for (const r of rows) {
+    const a = history.waits({ kind: r.kind });
+    assert.equal(r.open, a.open, r.kind);
+    assert.equal(r.median, a.median, r.kind);
+    assert.equal(r.trend.length, history.days.length);
+    assert.ok(r.top === null || (r.top.lost <= r.lost && r.top.query.kind === r.kind), r.kind);
+    if (r.top) assert.ok(history.waits(r.top.query).done + history.waits(r.top.query).open > 0, `${r.kind}: its top contributor is a question with an answer`);
+  }
+  assert.equal(rows[0].lost, waitedAll, 'drones lose exactly their idle and stuck time');
+  assert.equal(rows[0].top!.lost, Math.max(...roles.map(role => history['allWaits']('drone')
+    .filter((w: { who: number }) => roleOf(sim.drones[w.who].identity) === role)
+    .reduce((t: number, w: { start: number; end: number | null }) => t + (w.end ?? now) - w.start, 0))));
+  assert.deepEqual(view.tick(false).waitOverview, rows);
 });
 
 test('what went wrong: a stalled two-fleet game reports full holds, unmet wants and where the money sits (#25)', async () => {
@@ -239,6 +256,10 @@ test('what went wrong: a stalled two-fleet game reports full holds, unmet wants 
     assert.ok(f.day >= 0 && f.day < 90 && f.title && f.detail && f.links.length, f.id);
     for (const l of f.links) if (l.kind === 'drone') assert.ok(sim.drones[l.drone]);
   }
+  // Findings link to the latency questions behind them, and each has an answer
+  const asks = found.flatMap(f => f.links.filter(l => l.kind === 'waits'));
+  assert.ok(asks.length >= 2, 'findings link to wait questions');
+  for (const l of asks) if (l.kind === 'waits') { const a = history.waits(l.query); assert.ok(a.done + a.open + a.cancelled + a.lapsed > 0, JSON.stringify(l.query)); }
   // Most serious first, the headline before its causes
   const order = { serious: 0, warning: 1, note: 2 };
   const rest = found.filter(f => f.id !== 'trade');

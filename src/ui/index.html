@@ -121,6 +121,10 @@
       <div class="ex-legend" id="lg-idle"></div><div class="ex-chart" id="ch-idle" aria-label="Drones inactive all day, by how many days in a row"></div></section>
     <section class="card waits-card" id="waits-card">
       <h2>How long things wait</h2>
+      <p class="note">Every kind of wait at a glance. Time lost is how many waited times how long, so 10 units waiting 3 days is 30 unit-days; compare it within a row's kind. Ask about one to see it in detail below</p>
+      <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th>Waiting now</th><th>Half within</th><th>1 in 10 over</th>
+        <th>Waiting at each day's end</th><th>Time lost</th><th>Lost most on</th><th></th></tr></thead><tbody></tbody></table></div>
+      <h3 id="wq-ask">Ask about one</h3>
       <p class="question">How long do <select id="wq-kind" aria-label="What waits">
           <option value="drone">drones</option><option value="bid">bids</option><option value="offer">offers</option><option value="body">bodies</option>
           <option value="equipment">modules</option><option value="resource">goods</option><option value="deposit">deposits</option>

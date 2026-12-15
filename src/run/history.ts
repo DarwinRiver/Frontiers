@@ -93,6 +93,26 @@ export interface Wait {
   /** How many units wait together (resources); 1 otherwise */
   units?: number;
 }
+/** Every kind of wait, in the order the overview lists them */
+export const WAIT_KINDS: WaitKind[] = ['drone', 'equipment', 'resource', 'bid', 'offer', 'deposit', 'body'];
+/** One kind of wait at a glance */
+export interface WaitRow {
+  kind: WaitKind;
+  /** Waiting now (units for goods) and ended so far */
+  open: number;
+  ended: number;
+  median: number | null;
+  p90: number | null;
+  /** How many were waiting at the end of each day */
+  trend: number[];
+  /** Amount × time lost, in minutes (unit-minutes for goods) */
+  lost: number;
+  /** What lost the most, as a question to ask */
+  top: { query: WaitQuery; lost: number } | null;
+  /** The longest still waiting */
+  worst: WaitAnswer['longest'][0] | null;
+  now: number;
+}
 export interface WaitQuery { kind: WaitKind; role?: string; fleet?: number; good?: string; place?: number; bodyKind?: string }
 /** How long open waits had waited at the end of a day, for the waiting-by-age chart: up to so many minutes */
 export const AGE_BANDS: [string, number][] = [['under 1 day', 1440], ['1–3 days', 4320], ['3–7 days', 10080], ['1–2 weeks', 20160], ['2+ weeks', Infinity]];
@@ -320,6 +340,55 @@ export class History {
     return out;
   }
 
+  /** Every wait of a kind, so far */
+  private allWaits(kind: WaitKind): Wait[] {
+    const { sim } = this, home = sim.world.arrival;
+    if (kind === 'drone') return this.droneWaits();
+    if (kind === 'body') return sim.world.bodies.filter(b => b.id !== home).map(b => {
+      const at = this.surveyedAt.get(b.id);
+      return { kind: 'body' as const, who: b.id, start: 0, end: at ?? null, how: at === undefined ? null : 'done' as const };
+    });
+    if (kind === 'resource') return this.resourceWaits;
+    if (kind === 'equipment') return this.equipmentWaits;
+    if (kind === 'deposit') return this.depositWaits();
+    return this.orderWaits.filter(w => w.kind === kind);
+  }
+
+  /**
+   * Every kind of wait at a glance: how many wait now, how long they take,
+   * how many waited at each day's end, and the time lost (amount × time),
+   * with what lost the most. Recomputed when a day ends.
+   */
+  overview(): WaitRow[] {
+    const key = `${this.days.length}|${this.sim.over}`;
+    if (this.overviewCache?.key === key) return this.overviewCache.rows;
+    const { sim } = this, now = Math.min(sim.time, sim.end);
+    const rows = WAIT_KINDS.map(kind => {
+      const a = this.waits({ kind });
+      const all = this.allWaits(kind);
+      // Time lost, by what it was lost on: goods by good and place, drones by role, bodies by kind
+      const groups = new Map<string, { query: WaitQuery; lost: number }>();
+      let lost = 0;
+      for (const w of all) {
+        const l = ((w.end ?? now) - w.start) * (w.units ?? 1);
+        lost += l;
+        const query: WaitQuery = kind === 'drone' ? { kind, role: roleOf(sim.drones[w.who].identity) }
+          : kind === 'body' ? { kind, bodyKind: sim.world.bodies[w.who].kind }
+          : kind === 'equipment' || kind === 'deposit' ? { kind, good: w.good }
+          : { kind, good: w.good, place: w.place };
+        const k = JSON.stringify(query), g = groups.get(k);
+        if (g) g.lost += l; else groups.set(k, { query, lost: l });
+      }
+      const top = [...groups.values()].sort((x, y) => y.lost - x.lost)[0] ?? null;
+      return { kind, open: a.open, ended: a.done + a.cancelled + a.lapsed, median: a.median, p90: a.p90,
+        trend: a.byDay.map(d => d.bands.reduce((t, n) => t + n, 0)), lost, top,
+        worst: a.longest.find(l => l.end === null) ?? null, now: a.now };
+    });
+    this.overviewCache = { key, rows };
+    return rows;
+  }
+  private overviewCache: { key: string; rows: WaitRow[] } | null = null;
+
   /**
    * Answers a latency question: how long waits of one kind lasted, for some
    * drones, goods, places or kinds of body.
@@ -328,16 +397,7 @@ export class History {
     const key = `${this.days.length}|${this.sim.over}|${JSON.stringify(q)}`;
     if (this.waitCache?.key === key) return this.waitCache.answer;
     const { sim } = this, now = Math.min(sim.time, sim.end), home = sim.world.arrival;
-    let all: Wait[];
-    if (q.kind === 'drone') all = this.droneWaits();
-    else if (q.kind === 'body') all = sim.world.bodies.filter(b => b.id !== home).map(b => {
-      const at = this.surveyedAt.get(b.id);
-      return { kind: 'body' as const, who: b.id, start: 0, end: at ?? null, how: at === undefined ? null : 'done' as const };
-    });
-    else if (q.kind === 'resource') all = this.resourceWaits;
-    else if (q.kind === 'equipment') all = this.equipmentWaits;
-    else if (q.kind === 'deposit') all = this.depositWaits();
-    else all = this.orderWaits.filter(w => w.kind === q.kind);
+    const all = this.allWaits(q.kind);
     const roleOfDrone = (id: number) => roleOf(sim.drones[id].identity);
     const list = all.filter(w => {
       if (w.kind === 'body') return q.bodyKind === undefined || sim.world.bodies[w.who].kind === q.bodyKind;
