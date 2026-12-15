@@ -42,6 +42,7 @@ scope.onmessage = e => {
   else if (m.type === 'filter' && view) { view.filter = m.text; tick(); }
   else if (m.type === 'view' && view) { view.viewing = m.day; tick(); }
   else if (m.type === 'activity' && view) { view.activityOf = { fleet: m.fleet, role: m.role }; tick(); }
+  else if (m.type === 'waits' && view) { view.waitQuery = m.query; tick(); }
   else if (m.type === 'explore' && view) { view.exploring = m.place === null ? null : { place: m.place, good: m.good }; tick(); }
 };
 

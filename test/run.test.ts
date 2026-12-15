@@ -164,6 +164,32 @@ test('the history keeps every trade, action and day, and the view can look back 
   const idleByRole = roles.map(role => history.inaction({ role }));
   idle.forEach((r, day) => assert.deepEqual(r.bands, INACTION_BANDS.map((_, i) => idleByRole.reduce((a, days) => a + days[day].bands[i], 0))));
   assert.deepEqual(view.tick(false).inaction, history.inaction());
+
+  // Waits (latency): drones' waits add up to their idle and stuck time
+  const now = Math.min(sim.time, sim.end);
+  const droneWaits = history.waits({ kind: 'drone' });
+  const quietAll = sim.drones.reduce((a, x) => a + Object.entries(history.timeIn(x.id, 0, now))
+    .filter(([k]) => k === 'idle' || k === 'stuck').reduce((b, [, m]) => b + m!, 0), 0);
+  const waitedAll = history['droneWaits']().reduce((a: number, w: { start: number; end: number | null }) => a + (w.end ?? now) - w.start, 0);
+  assert.equal(waitedAll, quietAll, 'drones wait exactly while idle or stuck');
+  // Every market trade ends one wait of the order it filled
+  const bids = history.waits({ kind: 'bid' }), offers = history.waits({ kind: 'offer' });
+  assert.equal(bids.done + offers.done, sim.market.stats.trades, 'one wait ends with each market trade');
+  for (const w of history.orderWaits) assert.ok(w.end === null ? w.how === null : w.end >= w.start && w.how !== null);
+  for (const a of [droneWaits, bids, offers]) {
+    assert.equal(a.bands.reduce((n, b) => n + b.done, 0), a.done);
+    assert.equal(a.bands.reduce((n, b) => n + b.open, 0), a.open);
+    assert.equal(a.bands.reduce((n, b) => n + b.ended, 0), a.cancelled + a.lapsed);
+    if (a.median !== null) assert.ok(a.median <= a.p90!);
+  }
+  // By good, bids add up to all bids
+  assert.equal(bids.goods.reduce((n, g) => n + history.waits({ kind: 'bid', good: g }).done, 0), bids.done);
+  // Bodies: surveyed ones have waited until their first survey; the arrival body is left out
+  const bodies = history.waits({ kind: 'body' });
+  assert.equal(bodies.done, sim.surveyed.size - 1);
+  assert.equal(bodies.done + bodies.open, sim.world.bodies.length - 1);
+  view.waitQuery = { kind: 'offer' };
+  assert.deepEqual(view.tick(false).waits, offers);
 });
 
 test('what went wrong: a stalled two-fleet game reports full holds, unmet wants and where the money sits (#25)', async () => {

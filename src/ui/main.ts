@@ -5,7 +5,7 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
-import { ACTIVITIES, INACTION_BANDS } from '../run/history.ts';
+import { ACTIVITIES, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
@@ -151,6 +151,15 @@ $('day-now').onclick = () => view(null);
 let marketFilter = '';
 /** The market being explored (#25) */
 let exploring: { place: number; good: string } | null = null;
+/** Picks a body on the map, and shows the drones there in the table (null: none) */
+function pickBody(id: number | null): void {
+  mapState.picked = id;
+  const f = $<HTMLInputElement>('filter');
+  f.value = id === null ? '' : world!.bodies[id].name;
+  send({ type: 'filter', text: f.value });
+  dirty = true;
+}
+
 function explore(place: number, good: string): void {
   exploring = { place, good };
   send({ type: 'explore', place, good });
@@ -198,7 +207,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
   shownFindings = '';
-  world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; mapState.picked = null;
+  world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
   $('pause').textContent = 'Pause';
   ($('pause') as HTMLButtonElement).disabled = false;
@@ -288,13 +297,7 @@ function render(): void {
   if (t && paused) status('Paused.');
   $('progress-bar').style.width = `${Math.min(100, day / (world.end / 1440) * 100)}%`;
   tiles(t);
-  drawMap($('map'), world, t, mapState, id => {
-    mapState.picked = id;
-    const f = $<HTMLInputElement>('filter');
-    f.value = id === null ? '' : world!.bodies[id].name;
-    send({ type: 'filter', text: f.value });
-    dirty = true;
-  });
+  drawMap($('map'), world, t, mapState, pickBody);
   if (!t) return;
   lookback();
   charts(t);
@@ -304,6 +307,7 @@ function render(): void {
   explorer(t);
   activityChart(t);
   inactionChart(t);
+  waitsCard(t);
   findingsPanel(t);
   inspector(t.inspect);
   droneExplorer(t);
@@ -624,6 +628,128 @@ function activityChart(t: Tick): void {
   $('act-note').textContent = 'Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full.' +
     (from >= 0 && ended.length > 2 ? ` From ${dayName(ended[from].day)} on, the ${who} were stuck or idle more than half the time.` : '') +
     (worst && (worst.drones.stuck ?? 0) >= 1 ? ` Most stuck: ${dayName(worst.day)} (${worst.drones.stuck!.toFixed(1)} ${who} on average).` : '');
+}
+
+// ---- How long things wait (latency) ------------------------------------------
+
+let waitQuery: WaitQuery = { kind: 'drone' };
+const WAIT_ENDS: Record<WaitKind, string> = { drone: 'to work again', bid: 'to be filled', offer: 'to sell', body: 'to be surveyed' };
+const WAIT_DEFINE: Record<WaitKind, string> = {
+  drone: 'A drone waits from when it goes idle or gets stuck (an action failed, or it waited with a full hold) until it next works.',
+  bid: 'A bid waits from when it is open where its drone is (with credits and room to buy) until its next trade. It lapses if its drone flies off, runs out of credits or room; a bid cancelled and posted again within 2 hours (a new price) keeps waiting.',
+  offer: 'An offer waits from when it is open where its drone is (with goods to sell) until its next sale. It lapses if its drone flies off or uses the goods itself; an offer cancelled and posted again within 2 hours (a new price) keeps waiting.',
+  body: 'A body waits from the start of the run until a drone first surveys it. The arrival body is surveyed from the start and left out.',
+};
+/** A length of game time in words */
+function span(m: number): string {
+  const n = (v: number, digits: number) => v.toFixed(digits).replace(/\.0$/, '');
+  if (m < 60) return `${Math.round(m)} min`;
+  if (m < 1440) return `${n(m / 60, m < 600 ? 1 : 0)} h`;
+  const d = n(m / 1440, m < 14400 ? 1 : 0);
+  return `${d} ${d === '1' ? 'day' : 'days'}`;
+}
+function sendWaits(): void { send({ type: 'waits', query: waitQuery }); }
+$<HTMLSelectElement>('wq-kind').onchange = ev => { waitQuery = { kind: (ev.target as HTMLSelectElement).value as WaitKind }; sendWaits(); };
+
+/** A menu in the question; changing it changes one part of the query */
+function waitSelect(id: string, label: string, items: [string, string][], value: string, set: (v: string) => void): HTMLSelectElement {
+  let s = document.getElementById(id) as HTMLSelectElement | null;
+  if (!s) {
+    s = document.createElement('select');
+    s.id = id; s.setAttribute('aria-label', label);
+    s.onchange = () => { set(s!.value); sendWaits(); };
+  }
+  options(s, items, value);
+  return s;
+}
+
+function waitsCard(t: Tick): void {
+  const a = t.waits, q = waitQuery, kind = q.kind;
+  const kindSel = $<HTMLSelectElement>('wq-kind');
+  if (document.activeElement !== kindSel) kindSel.value = kind;
+  // The rest of the question, by what is asked about
+  const parts: HTMLElement[] = [];
+  const several = (world?.fleets.length ?? 1) > 1;
+  const pick = (k: keyof WaitQuery, v: string, num = false) => {
+    const next = { ...waitQuery } as Record<string, unknown>;
+    if (v === '') delete next[k]; else next[k] = num ? +v : v;
+    waitQuery = next as unknown as WaitQuery;
+  };
+  if (kind === 'bid' || kind === 'offer') {
+    parts.push(waitSelect('wq-good', 'Which good', [['', 'for any good'], ...a.goods.map(g => [g, `for ${g}`] as [string, string])], q.good ?? '', v => pick('good', v)));
+    parts.push(waitSelect('wq-place', 'Where', [['', 'anywhere'], ...a.places.map(p => [String(p), `at ${world!.bodies[p].name}`] as [string, string])],
+      q.place === undefined ? '' : String(q.place), v => pick('place', v, true)));
+  }
+  if (kind !== 'body') {
+    parts.push(waitSelect('wq-role', 'Which drones', [['', kind === 'drone' ? 'of every role' : 'by any drone'],
+      ...a.roles.map(r => [r, kind === 'drone' ? `that are ${r}s` : `by ${r}s`] as [string, string])], q.role ?? '', v => pick('role', v)));
+    if (several) parts.push(waitSelect('wq-fleet', 'Which fleet', [['', 'in any fleet'], ...world!.fleets.map((n, i) => [String(i), `in ${n}`] as [string, string])],
+      q.fleet === undefined ? '' : String(q.fleet), v => pick('fleet', v, true)));
+  } else parts.push(waitSelect('wq-bodykind', 'Which bodies', [['', 'of every kind'], ...a.bodyKinds.map(k => [k, `that are ${k}s`] as [string, string])],
+    q.bodyKind ?? '', v => pick('bodyKind', v)));
+  const box = $('wq-filters');
+  if (box.children.length !== parts.length || parts.some((p, i) => box.children[i] !== p)) box.replaceChildren(...parts);
+  $('wq-end').textContent = WAIT_ENDS[kind];
+  $('wq-define').textContent = WAIT_DEFINE[kind];
+  $('wq-answer').textContent = waitAnswer(a);
+
+  // How long they waited, by band: ended done, ended otherwise, and still waiting (how long so far)
+  const doneName = { drone: 'worked again', bid: 'filled', offer: 'sold', body: 'surveyed' }[kind];
+  const series = [{ name: doneName, colour: COLOURS[0] }, { name: 'cancelled or lapsed', colour: GREY }, { name: 'still waiting (so far)', colour: COLOURS[0] }];
+  const used = [a.done > 0, a.cancelled + a.lapsed > 0, a.open > 0];
+  legend($('lg-waits'), series.map((s, i) => ({ ...s, ...(i === 2 ? { kind: 'hatch' as const } : {}) })).filter((_, i) => used[i]));
+  if (!busy('ch-waits')) hbars($('ch-waits'), WAIT_BANDS.map(([label], i) => ({ label, segs: [a.bands[i].done, a.bands[i].ended, a.bands[i].open] })),
+    series, { hatched: [2], total: true, fmt: v => num(v), empty: 'Nothing has waited yet.' });
+  if (a.done + a.cancelled + a.lapsed + a.open === 0) $('ch-waits').replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Nothing has waited yet.' }));
+
+  // The longest waits, each with a way to look closer
+  const list = $('wq-longest');
+  const key = JSON.stringify([q, a.longest, a.now]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...a.longest.map(l => {
+    const li = document.createElement('li');
+    const len = span((l.end ?? a.now) - l.start);
+    const when = l.end === null ? `still waiting, since ${dayName(Math.floor(l.start / 1440))}` : `${dayName(Math.floor(l.start / 1440))} to ${dayName(Math.floor(l.end / 1440))}${l.how !== 'done' ? `, then ${l.how}` : ''}`;
+    const what = kind === 'body' ? world!.bodies[l.who].name
+      : kind === 'drone' ? `Drone ${l.who} (${l.role})`
+      : `Drone ${l.who} (${l.role}): ${kind === 'bid' ? 'bid' : 'offer'} for ${l.good} at ${world!.bodies[l.place!].name}`;
+    li.append(`${what}: ${len}, ${when}`);
+    const button = (text: string, go: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = go; li.append(b); };
+    if (kind === 'body') button('Show on the map', () => { pickBody(l.who); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    else {
+      button(`Follow drone ${l.who}`, () => {
+        inspecting = l.who; send({ type: 'inspect', drone: l.who });
+        $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      if (l.good !== undefined && l.place !== undefined)
+        button(`Explore ${l.good}`, () => { explore(l.place!, l.good!); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    }
+    return li;
+  }));
+}
+
+/** The answer to a latency question, in words */
+function waitAnswer(a: WaitAnswer): string {
+  const k = a.query.kind;
+  const total = a.done + a.cancelled + a.lapsed + a.open;
+  if (!total) return k === 'body' ? 'Every body here was surveyed from the start.' : 'Nothing has waited yet.';
+  const spread = (after: string) => a.median === null ? '' : `half within ${span(a.median)}${after}, 1 in 10 after more than ${span(a.p90!)}`;
+  const longOpen = a.longest.find(l => l.end === null);
+  const whose = (l: NonNullable<typeof longOpen>) => k === 'body' ? world!.bodies[l.who].name
+    : k === 'drone' ? `drone ${l.who} (${l.role})` : `drone ${l.who}'s ${l.good} ${k} (a ${l.role})`;
+  const oldest = longOpen ? ` The longest so far: ${whose(longOpen)}, ${span(a.now - longOpen.start)}.` : '';
+  const times = (n: number) => n === 1 ? 'once' : `${num(n)} times`;
+  if (k === 'drone')
+    return (a.done ? `Drones went back to work ${times(a.done)} after stopping: ${spread('')}.` : 'No drone has gone back to work after stopping yet.') +
+      (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'is' : 'are'} idle or stuck now.${oldest}` : '');
+  if (k === 'body')
+    return `${num(a.done)} of ${num(total)} bodies have been surveyed${a.done ? `: ${spread(' of the start')}` : ''}.` +
+      (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'has' : 'have'} not been surveyed yet.` : '');
+  const noun = k === 'bid' ? 'Bids were filled' : 'Offers sold';
+  return (a.done ? `${noun} ${times(a.done)}: ${spread(k === 'bid' ? ' of being posted' : ' of being offered')}.` : `No ${k} has ${k === 'bid' ? 'been filled' : 'sold'} yet.`) +
+    (a.cancelled + a.lapsed ? ` ${num(a.cancelled)} ${a.cancelled === 1 ? 'was' : 'were'} cancelled and ${num(a.lapsed)} lapsed before a trade.` : '') +
+    (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'is' : 'are'} waiting now.${oldest}` : '');
 }
 
 // Days in a row inactive: one hue, darker to lighter as the run gets longer (it stands out against the dark panel)
