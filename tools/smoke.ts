@@ -90,7 +90,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.selectOption('#wq-kind', 'offer');
     await p.waitForFunction(() => /^(Offers sold|No offer)/.test(document.querySelector('#wq-answer')!.textContent ?? '')
       && !!document.querySelector('#wq-good'), null, { timeout: 10000 });
-    check(await p.locator('#ch-waits svg').count() === 1 && await p.locator('#wq-longest li').count() > 0, 'latency questions get an answer, a chart and the longest waits');
+    check(await p.locator('#ch-waits svg').count() === 1 && await p.locator('#wq-longest li').count() > 0
+      && await p.locator('#ch-waits-age svg').count() === 1 && await p.locator('#ch-waits-start svg').count() === 1,
+      'latency questions get an answer, charts over the run and the longest waits');
     await p.selectOption('#wq-kind', 'drone');
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');

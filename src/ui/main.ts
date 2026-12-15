@@ -5,7 +5,7 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
-import { ACTIVITIES, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery } from '../run/history.ts';
+import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
@@ -701,6 +701,29 @@ function waitsCard(t: Tick): void {
   if (!busy('ch-waits')) hbars($('ch-waits'), WAIT_BANDS.map(([label], i) => ({ label, segs: [a.bands[i].done, a.bands[i].ended, a.bands[i].open] })),
     series, { hatched: [2], total: true, fmt: v => num(v), empty: 'Nothing has waited yet.' });
   if (a.done + a.cancelled + a.lapsed + a.open === 0) $('ch-waits').replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Nothing has waited yet.' }));
+
+  // Over the run: how many were waiting at each day's end, by how long so far
+  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  const ageSeries: Series[] = AGE_BANDS.map(([name], i) => ({ name, colour: INACTION_COLOURS[i] }));
+  legend($('lg-waits-age'), ageSeries);
+  if (!busy('ch-waits-age')) stacked($('ch-waits-age'), a.byDay.map(x => ({ day: x.day, values: x.bands })), ageSeries,
+    { marks, unitWord: 'waiting', fmt: v => num(v), empty: 'Nothing was waiting at the end of a day.', onPick: day => view(day) });
+  // And how long waits took, by the day they started (in hours)
+  const speed = [{ name: 'median', colour: COLOURS[0] }, { name: '1 in 10 took longer than', colour: COLOURS[1] }];
+  legend($('lg-waits-start'), speed.map(s => ({ ...s, kind: 'line' as const })));
+  const last = Math.max(a.byDay.length - 1, ...a.byStart.map(x => x.day), 0);
+  // Every day, with a gap where no wait that started then has ended
+  const byDay = new Map(a.byStart.map(x => [x.day, x]));
+  const pts = (f: (x: WaitAnswer['byStart'][0]) => number) => Array.from({ length: last + 1 }, (_, day) => {
+    const x = byDay.get(day);
+    return { day, v: x ? f(x) / 60 : null };
+  });
+  // The median drawn last, so it shows where the two meet
+  if (!busy('ch-waits-start')) lines($('ch-waits-start'), [{ ...speed[1], points: pts(x => x.p90) }, { ...speed[0], points: pts(x => x.median) }],
+    { first: 0, last, marks, fmt: v => span(v * 60), empty: 'Nothing has finished waiting yet.' });
+  $('wq-start-note').textContent = 'In hours. Of the waits that started each day and have ended, half took less than the median, and 1 in 10 longer than the other line. ' +
+    'A gap: none that started that day has ended. Recent days look quicker: their long waits haven\'t ended yet.';
 
   // The longest waits, each with a way to look closer
   const list = $('wq-longest');

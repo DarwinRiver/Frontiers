@@ -320,7 +320,7 @@ export function hbars(box: HTMLElement, rows: { label: string; colour?: string; 
   const fmt = opts.fmt ?? num;
   const rh = 26, H = rows.length * rh + 22;
   const { W, svg } = svgIn(box, H);
-  const probe = el('text', {}, svg);
+  const probe = el('text', { class: 'ex-strong' }, svg);
   let lw = 40;
   for (const r of rows) { probe.textContent = r.label; lw = Math.max(lw, probe.getComputedTextLength()); }
   probe.remove();
@@ -337,7 +337,7 @@ export function hbars(box: HTMLElement, rows: { label: string; colour?: string; 
     const lab = el('text', { x: lw - 8, y: y + 13, 'text-anchor': 'end', class: 'ex-strong' }, svg);
     let name = r.label;
     lab.textContent = name;
-    while (lab.getComputedTextLength() > lw - 12 && name.length > 3) { name = name.slice(0, -2); lab.textContent = name + '…'; }
+    while (lab.getComputedTextLength() > lw - 10 && name.length > 3) { name = name.slice(0, -2); lab.textContent = name + '…'; }
     let acc = 0;
     r.segs.forEach((v, j) => {
       if (v <= 0) return;
