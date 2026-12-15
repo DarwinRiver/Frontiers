@@ -64,6 +64,18 @@ export interface MarketDay {
 export interface ActionNote { time: number; doing: string; why?: string }
 
 /** What a drone was doing, in a few kinds: stuck is a failed action, or waiting with its hold (nearly) full */
+/** How long drones have been inactive, in days in a row: the bands of the inaction chart */
+export const INACTION_BANDS: [number, number][] = [[1, 1], [2, 3], [4, 7], [8, 14], [15, Infinity]];
+export interface InactionDay {
+  day: number;
+  /** Inactive drones, by band of days in a row */
+  bands: number[];
+  /** Inactive drones whose hulls are worn out */
+  worn: number;
+  /** The drones inactive longest */
+  longest: { id: number; role: string; days: number }[];
+}
+
 export const ACTIVITIES = ['travel', 'mine', 'make', 'trade', 'survey', 'stuck', 'idle'] as const;
 export type Activity = typeof ACTIVITIES[number];
 
@@ -301,6 +313,54 @@ export class History {
     }
     return out;
   }
+
+  /**
+   * Drones inactive all day: idle or stuck for at least 90% of the time they
+   * existed that day. Each ended day counts them by how many days in a row they
+   * have been inactive, and names the longest. Drones with worn-out hulls are
+   * counted apart, since they can do little else.
+   */
+  inaction(filter: { fleet?: number; role?: string } = {}): InactionDay[] {
+    const key = `${this.days.length}|${filter.fleet ?? ''}|${filter.role ?? ''}`;
+    if (this.inactionCache?.key === key) return this.inactionCache.days;
+    const days = this.days.length;                  // only days that have ended
+    const idle = ACTIVITIES.indexOf('idle'), stuck = ACTIVITIES.indexOf('stuck');
+    const out: InactionDay[] = [];
+    for (let day = 0; day < days; day++) out.push({ day, bands: INACTION_BANDS.map(() => 0), worn: 0, longest: [] });
+    for (const [id, list] of this.acts) {
+      const d = this.sim.drones[id];
+      if (!list.length || !d) continue;
+      if (filter.fleet !== undefined && d.fleet !== filter.fleet) continue;
+      const role = roleOf(d.identity);
+      if (filter.role !== undefined && role !== filter.role) continue;
+      // Minutes alive and minutes inactive, day by day
+      const alive = new Float64Array(days), still = new Float64Array(days);
+      for (let i = 0; i < list.length; i += 4) {
+        const from = list[i], to = i + 4 < list.length ? list[i + 4] : days * 1440;
+        const kind = list[i + 3], quiet = kind === idle || kind === stuck;
+        for (let t = from; t < to && t < days * 1440;) {
+          const day = Math.floor(t / 1440), next = Math.min(to, (day + 1) * 1440);
+          alive[day] += next - t;
+          if (quiet) still[day] += next - t;
+          t = next;
+        }
+      }
+      let run = 0;
+      for (let day = 0; day < days; day++) {
+        if (alive[day] < 360) { run = 0; continue; }                 // launched late in the day
+        if (still[day] < 0.9 * alive[day]) { run = 0; continue; }
+        run++;
+        const row = out[day];
+        if ((this.days[day].drones[id]?.hull ?? 1) <= 0) { row.worn++; continue; }
+        row.bands[INACTION_BANDS.findIndex(([lo, hi]) => run >= lo && run <= hi)]++;
+        row.longest.push({ id, role, days: run });
+      }
+    }
+    for (const row of out) row.longest = row.longest.sort((a, b) => b.days - a.days || a.id - b.id).slice(0, 3);
+    this.inactionCache = { key, days: out };
+    return out;
+  }
+  private inactionCache: { key: string; days: InactionDay[] } | null = null;
 
   /** Minutes a drone spent at each activity between two times (its actions alone, without its trades) */
   timeIn(id: number, from: number, to: number): Partial<Record<Activity, number>> {

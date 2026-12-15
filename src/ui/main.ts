@@ -5,7 +5,7 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
-import { ACTIVITIES } from '../run/history.ts';
+import { ACTIVITIES, INACTION_BANDS } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { drawMap, type MapState } from './map.ts';
@@ -296,6 +296,7 @@ function render(): void {
   market(t);
   explorer(t);
   activityChart(t);
+  inactionChart(t);
   findingsPanel(t);
   inspector(t.inspect);
   droneExplorer(t);
@@ -616,6 +617,44 @@ function activityChart(t: Tick): void {
   $('act-note').textContent = 'Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full.' +
     (from >= 0 && ended.length > 2 ? ` From ${dayName(ended[from].day)} on, the ${who} were stuck or idle more than half the time.` : '') +
     (worst && (worst.drones.stuck ?? 0) >= 1 ? ` Most stuck: ${dayName(worst.day)} (${worst.drones.stuck!.toFixed(1)} ${who} on average).` : '');
+}
+
+// Days in a row inactive: one hue, darker to lighter as the run gets longer (it stands out against the dark panel)
+const INACTION_COLOURS = ['#1757ac', '#257de0', '#519ced', '#84b9f3', '#cce3fd'];
+const bandName = ([lo, hi]: [number, number]) => lo === hi ? `${lo} day` : hi === Infinity ? `${lo}+ days` : `${lo}–${hi} days`;
+
+function inactionChart(t: Tick): void {
+  const days = t.inaction;
+  const series: Series[] = INACTION_BANDS.map((b, i) => ({ name: bandName(b), colour: INACTION_COLOURS[i] }));
+  const worn = days.some(x => x.worn > 0);
+  if (worn) series.push({ name: 'worn-out hull', colour: GREY });
+  legend($('lg-idle'), series);
+  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
+  const byDay = new Map(days.map(x => [x.day, x]));
+  if (!busy('ch-idle')) stacked($('ch-idle'), days.map(x => ({ day: x.day, values: worn ? [...x.bands, x.worn] : x.bands })), series, {
+    marks, unitWord: 'drones', fmt: v => String(v), empty: 'No drone has been inactive for a whole day.',
+    more: day => {
+      const x = byDay.get(day);
+      return x?.longest.length ? ['Longest: ' + x.longest.map(l => `drone ${l.id} (${l.role}, ${l.days} d)`).join(', ')] : [];
+    },
+    onPick: day => {
+      const top = byDay.get(day)?.longest[0];
+      view(day);
+      if (top) { inspecting = top.id; send({ type: 'inspect', drone: top.id }); $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    },
+  });
+  // In words: how many drones sat out the last day, and for how long
+  const lastDay = days[days.length - 1];
+  const who = activityFilter.role ? `${activityFilter.role}s` : 'drones';
+  let note = 'Drones idle or stuck all day, by how many days in a row. Click a day to look back at it and follow the drone inactive longest.';
+  if (lastDay) {
+    const n = lastDay.bands.reduce((a, b) => a + b, 0), long = lastDay.bands.slice(2).reduce((a, b) => a + b, 0);
+    if (n) note += ` On ${dayName(lastDay.day)}, ${n} ${who} were inactive` + (long ? `, ${long} of them for 4 days or more` : '') + '.';
+    if (lastDay.longest[0]) note += ` Longest: drone ${lastDay.longest[0].id} (${lastDay.longest[0].role}), ${lastDay.longest[0].days} days.`;
+    if (lastDay.worn) note += ` ${lastDay.worn} more have worn-out hulls.`;
+  }
+  $('idle-note').textContent = note;
 }
 
 function droneExplorer(t: Tick): void {

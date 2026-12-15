@@ -232,7 +232,13 @@ function partialBar(svg: SVGSVGElement, x: number, w: number, y0: number, y1: nu
 const SO_FAR = ' (so far: the day isn\'t over)';
 
 export interface Series { name: string; colour: string }
-export interface StackedOptions extends Partial<FrameOptions> { partial?: number; empty?: string; unitWord?: string; fmt?: (v: number) => string }
+export interface StackedOptions extends Partial<FrameOptions> {
+  partial?: number; empty?: string; unitWord?: string; fmt?: (v: number) => string;
+  /** More lines for a day's tooltip */
+  more?: (day: number) => TipLine[];
+  /** Called when a day is clicked */
+  onPick?: (day: number) => void;
+}
 
 /** Stacked bars a day: days [{day, values: [..by series]}] */
 export function stacked(box: HTMLElement, days: { day: number; values: number[] }[], series: Series[], opts: StackedOptions): void {
@@ -257,8 +263,16 @@ export function stacked(box: HTMLElement, days: { day: number; values: number[] 
     const lines: TipLine[] = [dayName(day) + (day === opts.partial ? SO_FAR : '')];
     series.forEach((s, i) => { if (d?.values[i]) lines.push({ colour: s.colour, text: `${s.name}: ${fmt(d.values[i])}` }); });
     if (d && series.length > 1) lines.push('Total: ' + fmt(d.values.reduce((a, b) => a + b, 0)) + (opts.unitWord ? ' ' + opts.unitWord : ''));
+    if (opts.more) lines.push(...opts.more(day));
     return lines;
   });
+  if (opts.onPick) {
+    const pick = opts.onPick;
+    box.style.cursor = 'pointer';
+    box.onclick = () => { if (box.dataset.day !== undefined) pick(Number(box.dataset.day)); };
+    const keys = box.onkeydown;
+    box.onkeydown = ev => { if (ev.key === 'Enter' && box.dataset.day !== undefined) pick(Number(box.dataset.day)); else keys?.call(box, ev); };
+  }
 }
 
 export interface LineSeries extends Series { points: { day: number; v: number | null }[] }
