@@ -679,7 +679,7 @@ function inspector(d: DroneDetail | null): void {
   const fleet = world && world.fleets.length > 1 ? `<dt>Fleet</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span>${esc(world.fleets[d.fleet])}</dd>` : '';
   const when = viewing === null ? 'today' : `on ${dayName(viewing)}`;
   const clock = (time: number) => `${dayName(Math.floor(time / 1440))} ${String(Math.floor(time % 1440 / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
-  const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${esc(a.doing === 'failed' && a.why ? 'failed' : a.doing)}${a.why ? `: ${esc(a.why)}` : ''}</li>`).join('');
+  const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${a.why ? `${esc(a.doing)} failed: ${esc(a.why)}` : esc(a.doing)}</li>`).join('');
   const trades = d.trades.map(x => `<li>${clock(x.time)} ${x.side} ${x.units > 1 || !x.good.startsWith('survey') ? `${num(x.units)} ` : ''}${esc(x.good)} at ${x.price.toFixed(2)} ${x.side === 'bought' ? 'from' : 'to'} drone ${x.with}${x.how === 'contract' ? ' (contract)' : ''}</li>`).join('');
   box.innerHTML = `<h2>Drone ${d.id}: ${esc(d.identity)}${viewing === null ? '' : ` <span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
     <dl>${fleet}

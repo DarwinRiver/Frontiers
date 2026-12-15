@@ -119,6 +119,7 @@ export class RunStats {
       money[r] = (money[r] ?? 0) + (d.cents + (sim.launching.get(d.id) ?? 0)) / 100;   // with what it's giving a drone it's launching
       if (d.hull > 0) { drones++; byRole[r] = (byRole[r] ?? 0) + 1; }
     }
+    if (sim.market.held > 0) money['in contracts'] = sim.market.held / 100;   // escrow and deposits, nobody's yet
     const price: Record<string, number> = {};
     for (const g of Object.keys(now.traded)) {
       const n = now.traded[g] - (base.traded[g] ?? 0);

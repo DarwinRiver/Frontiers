@@ -253,7 +253,8 @@ export class Sim {
     const place = d.place;
     const started = this.start(d, action);
     d.doing = 'why' in started ? 'failed' : describe(action, this);
-    if (this.onAct) { const p = d.place; d.place = place; this.onAct(d, action, d.doing, 'why' in started ? started.why : null); d.place = p; }
+    // The history keeps what was tried, even when it failed
+    if (this.onAct) { const p = d.place; d.place = place; this.onAct(d, action, describe(action, this), 'why' in started ? started.why : null); d.place = p; }
     if ('why' in started) return this.schedule(d, RULES.failMinutes, { result: fail(started.why) });
     if (started.wears) this.wear(d, started.wears, started.minutes);
     if (action.type !== 'wait') this.wearHull(d, started.minutes);

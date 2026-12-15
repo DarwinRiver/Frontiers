@@ -75,7 +75,7 @@ test('the history keeps every trade, action and day, and the view can look back 
   const last = history.days[9];
   assert.equal(last.drones.length, sim.drones.length);
   for (const x of last.drones) assert.equal(x.cents, sim.drones[x.id].cents + (sim.launching.get(x.id) ?? 0));
-  assert.equal(last.drones.reduce((s, x) => s + x.cents, 0), sim.moneySupply, 'all the money');
+  assert.equal(last.drones.reduce((s, x) => s + x.cents, 0) + sim.market.held, sim.moneySupply, 'all the money, with what contracts hold');
 
   // Looking back at day 2: the table and totals are that day's
   view.viewing = 2;
