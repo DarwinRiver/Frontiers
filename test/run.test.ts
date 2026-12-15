@@ -172,6 +172,15 @@ test('the history keeps every trade, action and day, and the view can look back 
     .filter(([k]) => k === 'idle' || k === 'stuck').reduce((b, [, m]) => b + m!, 0), 0);
   const waitedAll = history['droneWaits']().reduce((a: number, w: { start: number; end: number | null }) => a + (w.end ?? now) - w.start, 0);
   assert.equal(waitedAll, quietAll, 'drones wait exactly while idle or stuck');
+  // Over the run: each day's open waits recounted from the waits themselves; and by the day they started
+  const spells = history['droneWaits']() as { start: number; end: number | null; how: string | null }[];
+  droneWaits.byDay.forEach(({ day, bands }) => {
+    const t = (day + 1) * 1440;
+    assert.equal(bands.reduce((a, b) => a + b, 0), spells.filter(w => w.start <= t && (w.end === null || w.end > t)).length, `day ${day}: waiting at its end`);
+  });
+  assert.equal(droneWaits.byDay.length, history.days.length);
+  assert.equal(droneWaits.byStart.reduce((n, x) => n + x.n, 0), droneWaits.done, 'every ended wait counted by the day it started');
+  assert.ok(droneWaits.byStart.every(x => x.median <= x.p90));
   // Every market trade ends one wait of the order it filled
   const bids = history.waits({ kind: 'bid' }), offers = history.waits({ kind: 'offer' });
   assert.equal(bids.done + offers.done, sim.market.stats.trades, 'one wait ends with each market trade');

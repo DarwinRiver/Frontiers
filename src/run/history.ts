@@ -86,6 +86,8 @@ export interface Wait {
   place?: number;
 }
 export interface WaitQuery { kind: WaitKind; role?: string; fleet?: number; good?: string; place?: number; bodyKind?: string }
+/** How long open waits had waited at the end of a day, for the waiting-by-age chart: up to so many minutes */
+export const AGE_BANDS: [string, number][] = [['under 1 day', 1440], ['1–3 days', 4320], ['3–7 days', 10080], ['1–2 weeks', 20160], ['2+ weeks', Infinity]];
 /** An order cancelled and posted again within this many minutes (a new price) keeps waiting */
 export const REPRICE_MINUTES = 120;
 /** The bands of the latency histogram: up to so many minutes */
@@ -102,6 +104,10 @@ export interface WaitAnswer {
   bands: { done: number; ended: number; open: number }[];
   /** The longest waits, ended or not */
   longest: { who: number; role?: string; start: number; end: number | null; how: Wait['how']; good?: string; place?: number }[];
+  /** Each ended day: the waits still open at its end, by how long they had waited (AGE_BANDS) */
+  byDay: { day: number; bands: number[] }[];
+  /** By the day waits started: how long those that ended done took (median and 1 in 10, minutes), and how many */
+  byStart: { day: number; n: number; median: number; p90: number }[];
   /** What the question builder can offer */
   goods: string[]; places: number[]; roles: string[]; bodyKinds: string[];
 }
@@ -260,8 +266,25 @@ export class History {
     const longest = [...list].sort((a, b) => length(b) - length(a) || a.start - b.start).slice(0, 8).map(w => ({
       who: w.who, start: w.start, end: w.end, how: w.how, ...(w.kind === 'body' ? {} : { role: roleOfDrone(w.who) }),
       ...(w.good !== undefined ? { good: w.good } : {}), ...(w.place !== undefined ? { place: w.place } : {}) }));
+    // Over the run: open at each day's end, by age; and how long waits took by the day they started
+    const ended = this.days.length;
+    const byDay = Array.from({ length: ended }, (_, day) => ({ day, bands: AGE_BANDS.map(() => 0) }));
+    const started = new Map<number, number[]>();
+    for (const w of list) {
+      const first = Math.floor(w.start / 1440), last = w.end === null ? ended - 1 : Math.ceil(w.end / 1440) - 1;
+      for (let day = first; day <= Math.min(last, ended - 1); day++) {
+        const t = (day + 1) * 1440;
+        if (w.end !== null && w.end <= t) continue;          // ended before the day did
+        byDay[day].bands[AGE_BANDS.findIndex(([, hi]) => t - w.start < hi)]++;
+      }
+      if (w.how === 'done') { const l = started.get(first); if (l) l.push(length(w)); else started.set(first, [length(w)]); }
+    }
+    const byStart = [...started].sort((a, b) => a[0] - b[0]).map(([day, l]) => {
+      l.sort((a, b) => a - b);
+      return { day, n: l.length, median: l[Math.floor(l.length / 2)], p90: l[Math.min(l.length - 1, Math.floor(l.length * 0.9))] };
+    });
     const answer: WaitAnswer = {
-      query: q, now, done: done.length, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest,
+      query: q, now, done: done.length, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest, byDay, byStart,
       goods: [...new Set(this.orderWaits.map(w => w.good!))].sort(),
       places: [...new Set(this.orderWaits.map(w => w.place!))].sort((a, b) => a - b),
       roles: [...new Set(sim.drones.map(d => roleOf(d.identity)))].sort(),
