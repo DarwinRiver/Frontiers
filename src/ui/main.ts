@@ -633,12 +633,16 @@ function activityChart(t: Tick): void {
 // ---- How long things wait (latency) ------------------------------------------
 
 let waitQuery: WaitQuery = { kind: 'drone' };
-const WAIT_ENDS: Record<WaitKind, string> = { drone: 'to work again', bid: 'to be filled', offer: 'to sell', body: 'to be surveyed' };
+const WAIT_ENDS: Record<WaitKind, string> = { drone: 'to work again', bid: 'to be filled', offer: 'to sell', body: 'to be surveyed',
+  equipment: 'to be used again', resource: 'to be used', deposit: 'to be mined' };
 const WAIT_DEFINE: Record<WaitKind, string> = {
   drone: 'A drone waits from when it goes idle or gets stuck (an action failed, or it waited with a full hold) until it next works.',
   bid: 'A bid waits from when it is open where its drone is (with credits and room to buy) until its next trade. It lapses if its drone flies off, runs out of credits or room; a bid cancelled and posted again within 2 hours (a new price) keeps waiting.',
   offer: 'An offer waits from when it is open where its drone is (with goods to sell) until its next sale. It lapses if its drone flies off or uses the goods itself; an offer cancelled and posted again within 2 hours (a new price) keeps waiting.',
   body: 'A body waits from the start of the run until a drone first surveys it. The arrival body is surveyed from the start and left out.',
+  equipment: 'A fitted module (not a cargo pod) waits from the end of its drone\'s last action that used it until the next: engines are used by travel, mining bots by mining, scanners by surveys, and refineries, fabricators and assemblers by making. It ends otherwise if it is taken out while unused.',
+  resource: 'Goods wait, a unit at a time, from being mined or made until they are used: made into something, burned as fuel, fitted, or launched as a drone. Selling them doesn\'t end the wait: the buyer takes the oldest ones on. Scrapped goods end otherwise. Counted in units, by where they were made and who holds them now.',
+  deposit: 'A deposit waits from its body\'s first survey until a drone first mines it. The arrival body\'s deposits are known from the start.',
 };
 /** A length of game time in words */
 function span(m: number): string {
@@ -675,14 +679,25 @@ function waitsCard(t: Tick): void {
     if (v === '') delete next[k]; else next[k] = num ? +v : v;
     waitQuery = next as unknown as WaitQuery;
   };
+  if (kind === 'resource') {
+    parts.push(waitSelect('wq-good', 'Which good', [['', 'of every kind'], ...a.goods.map(g => [g, `that are ${g}`] as [string, string])], q.good ?? '', v => pick('good', v)));
+    parts.push(waitSelect('wq-place', 'Made where', [['', 'made anywhere'], ...a.places.map(p => [String(p), `made at ${world!.bodies[p].name}`] as [string, string])],
+      q.place === undefined ? '' : String(q.place), v => pick('place', v, true)));
+  }
+  if (kind === 'equipment')
+    parts.push(waitSelect('wq-good', 'Which modules', [['', 'of every type'], ...a.goods.map(g => [g, `that are ${g}s`] as [string, string])], q.good ?? '', v => pick('good', v)));
+  if (kind === 'deposit')
+    parts.push(waitSelect('wq-good', 'Which ore', [['', 'of every ore'], ...a.goods.map(g => [g, `of ${g}`] as [string, string])], q.good ?? '', v => pick('good', v)));
   if (kind === 'bid' || kind === 'offer') {
     parts.push(waitSelect('wq-good', 'Which good', [['', 'for any good'], ...a.goods.map(g => [g, `for ${g}`] as [string, string])], q.good ?? '', v => pick('good', v)));
     parts.push(waitSelect('wq-place', 'Where', [['', 'anywhere'], ...a.places.map(p => [String(p), `at ${world!.bodies[p].name}`] as [string, string])],
       q.place === undefined ? '' : String(q.place), v => pick('place', v, true)));
   }
-  if (kind !== 'body') {
-    parts.push(waitSelect('wq-role', 'Which drones', [['', kind === 'drone' ? 'of every role' : 'by any drone'],
-      ...a.roles.map(r => [r, kind === 'drone' ? `that are ${r}s` : `by ${r}s`] as [string, string])], q.role ?? '', v => pick('role', v)));
+  if (kind !== 'body' && kind !== 'deposit') {
+    const [anyRole, role] = kind === 'drone' ? ['of every role', (r: string) => `that are ${r}s`]
+      : kind === 'resource' ? ['held by any drone', (r: string) => `held by ${r}s`]
+      : kind === 'equipment' ? ['on any drone', (r: string) => `on ${r}s`] : ['by any drone', (r: string) => `by ${r}s`];
+    parts.push(waitSelect('wq-role', 'Which drones', [['', anyRole], ...a.roles.map(r => [r, role(r)] as [string, string])], q.role ?? '', v => pick('role', v)));
     if (several) parts.push(waitSelect('wq-fleet', 'Which fleet', [['', 'in any fleet'], ...world!.fleets.map((n, i) => [String(i), `in ${n}`] as [string, string])],
       q.fleet === undefined ? '' : String(q.fleet), v => pick('fleet', v, true)));
   } else parts.push(waitSelect('wq-bodykind', 'Which bodies', [['', 'of every kind'], ...a.bodyKinds.map(k => [k, `that are ${k}s`] as [string, string])],
@@ -694,8 +709,9 @@ function waitsCard(t: Tick): void {
   $('wq-answer').textContent = waitAnswer(a);
 
   // How long they waited, by band: ended done, ended otherwise, and still waiting (how long so far)
-  const doneName = { drone: 'worked again', bid: 'filled', offer: 'sold', body: 'surveyed' }[kind];
-  const series = [{ name: doneName, colour: COLOURS[0] }, { name: 'cancelled or lapsed', colour: GREY }, { name: 'still waiting (so far)', colour: COLOURS[0] }];
+  const doneName = { drone: 'worked again', bid: 'filled', offer: 'sold', body: 'surveyed', equipment: 'used again', resource: 'used', deposit: 'mined' }[kind];
+  const otherName = kind === 'resource' ? 'scrapped' : kind === 'equipment' ? 'taken out' : 'cancelled or lapsed';
+  const series = [{ name: doneName, colour: COLOURS[0] }, { name: otherName, colour: GREY }, { name: 'still waiting (so far)', colour: COLOURS[0] }];
   const used = [a.done > 0, a.cancelled + a.lapsed > 0, a.open > 0];
   legend($('lg-waits'), series.map((s, i) => ({ ...s, ...(i === 2 ? { kind: 'hatch' as const } : {}) })).filter((_, i) => used[i]));
   if (!busy('ch-waits')) hbars($('ch-waits'), WAIT_BANDS.map(([label], i) => ({ label, segs: [a.bands[i].done, a.bands[i].ended, a.bands[i].open] })),
@@ -708,7 +724,7 @@ function waitsCard(t: Tick): void {
   const ageSeries: Series[] = AGE_BANDS.map(([name], i) => ({ name, colour: INACTION_COLOURS[i] }));
   legend($('lg-waits-age'), ageSeries);
   if (!busy('ch-waits-age')) stacked($('ch-waits-age'), a.byDay.map(x => ({ day: x.day, values: x.bands })), ageSeries,
-    { marks, unitWord: 'waiting', fmt: v => num(v), empty: 'Nothing was waiting at the end of a day.', onPick: day => view(day) });
+    { marks, unitWord: kind === 'resource' ? 'units waiting' : 'waiting', fmt: v => num(v), empty: 'Nothing was waiting at the end of a day.', onPick: day => view(day) });
   // And how long waits took, by the day they started (in hours)
   const speed = [{ name: 'median', colour: COLOURS[0] }, { name: '1 in 10 took longer than', colour: COLOURS[1] }];
   legend($('lg-waits-start'), speed.map(s => ({ ...s, kind: 'line' as const })));
@@ -735,17 +751,20 @@ function waitsCard(t: Tick): void {
     const len = span((l.end ?? a.now) - l.start);
     const when = l.end === null ? `still waiting, since ${dayName(Math.floor(l.start / 1440))}` : `${dayName(Math.floor(l.start / 1440))} to ${dayName(Math.floor(l.end / 1440))}${l.how !== 'done' ? `, then ${l.how}` : ''}`;
     const what = kind === 'body' ? world!.bodies[l.who].name
+      : kind === 'deposit' ? `${l.good} on ${world!.bodies[l.who].name}`
       : kind === 'drone' ? `Drone ${l.who} (${l.role})`
+      : kind === 'equipment' ? `Drone ${l.who} (${l.role}): its ${l.good}`
+      : kind === 'resource' ? `${num(l.units ?? 1)} ${l.good} made at ${world!.bodies[l.place!].name}, held by drone ${l.who} (${l.role})`
       : `Drone ${l.who} (${l.role}): ${kind === 'bid' ? 'bid' : 'offer'} for ${l.good} at ${world!.bodies[l.place!].name}`;
     li.append(`${what}: ${len}, ${when}`);
     const button = (text: string, go: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = go; li.append(b); };
-    if (kind === 'body') button('Show on the map', () => { pickBody(l.who); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    if (kind === 'body' || kind === 'deposit') button('Show on the map', () => { pickBody(l.who); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     else {
       button(`Follow drone ${l.who}`, () => {
         inspecting = l.who; send({ type: 'inspect', drone: l.who });
         $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-      if (l.good !== undefined && l.place !== undefined)
+      if (l.good !== undefined && l.place !== undefined && kind !== 'equipment')
         button(`Explore ${l.good}`, () => { explore(l.place!, l.good!); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     }
     return li;
@@ -756,16 +775,30 @@ function waitsCard(t: Tick): void {
 function waitAnswer(a: WaitAnswer): string {
   const k = a.query.kind;
   const total = a.done + a.cancelled + a.lapsed + a.open;
-  if (!total) return k === 'body' ? 'Every body here was surveyed from the start.' : 'Nothing has waited yet.';
+  if (!total) return k === 'body' ? 'Every body here was surveyed from the start.' : k === 'deposit' ? 'No deposit has been found yet.' : 'Nothing has waited yet.';
   const spread = (after: string) => a.median === null ? '' : `half within ${span(a.median)}${after}, 1 in 10 after more than ${span(a.p90!)}`;
   const longOpen = a.longest.find(l => l.end === null);
   const whose = (l: NonNullable<typeof longOpen>) => k === 'body' ? world!.bodies[l.who].name
+    : k === 'deposit' ? `the ${l.good} on ${world!.bodies[l.who].name}`
+    : k === 'equipment' ? `drone ${l.who}'s ${l.good} (a ${l.role})`
+    : k === 'resource' ? `${num(l.units ?? 1)} ${l.good} held by drone ${l.who} (a ${l.role})`
     : k === 'drone' ? `drone ${l.who} (${l.role})` : `drone ${l.who}'s ${l.good} ${k} (a ${l.role})`;
   const oldest = longOpen ? ` The longest so far: ${whose(longOpen)}, ${span(a.now - longOpen.start)}.` : '';
   const times = (n: number) => n === 1 ? 'once' : `${num(n)} times`;
   if (k === 'drone')
     return (a.done ? `Drones went back to work ${times(a.done)} after stopping: ${spread('')}.` : 'No drone has gone back to work after stopping yet.') +
       (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'is' : 'are'} idle or stuck now.${oldest}` : '');
+  if (k === 'deposit')
+    return `${num(a.done)} of ${num(total)} known deposits have been mined${a.done ? `: ${spread(' of being found')}` : ''}.` +
+      (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'has' : 'have'} not been mined yet.${oldest}` : '');
+  if (k === 'equipment')
+    return (a.done ? `Modules were used again ${times(a.done)} after a pause: ${spread('')}.` : 'No module has been used again yet.') +
+      (a.lapsed ? ` ${num(a.lapsed)} ${a.lapsed === 1 ? 'was' : 'were'} taken out unused.` : '') +
+      (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'is' : 'are'} unused now.${oldest}` : '');
+  if (k === 'resource')
+    return (a.done ? `${num(a.done)} units were used: ${spread(' of being made')}.` : 'No goods have been used yet.') +
+      (a.lapsed ? ` ${num(a.lapsed)} ${a.lapsed === 1 ? 'was' : 'were'} scrapped.` : '') +
+      (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'unit is' : 'units are'} waiting now.${oldest}` : '');
   if (k === 'body')
     return `${num(a.done)} of ${num(total)} bodies have been surveyed${a.done ? `: ${spread(' of the start')}` : ''}.` +
       (a.open ? ` ${num(a.open)} ${a.open === 1 ? 'has' : 'have'} not been surveyed yet.` : '');

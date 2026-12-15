@@ -187,7 +187,10 @@ The run screen keeps the whole run's history, so once a run is over (or while it
   - **drones:** from going idle or stuck until working again;
   - **bids:** from being open (the drone has credits and room) until the next trade, or until cancelled or lapsed (the drone flew off or ran out of credits or room);
   - **offers:** the same, until the next sale;
-  - **bodies:** from the start of the run until first surveyed.
+  - **bodies:** from the start of the run until first surveyed;
+  - **modules:** a fitted module (not a cargo pod), from the end of its drone's last action that used it until the next one (engines by travel, mining bots by mining, scanners by surveys, refineries, fabricators and assemblers by making), or until taken out unused;
+  - **goods:** counted in units, from being mined or made until used: made into something, burned as fuel, fitted, or launched as a drone. Selling goods doesn't end their wait: the buyer takes the oldest ones on. Scrapped goods end without being used. You can pick the good, where it was made, and the role of the drone holding it now;
+  - **deposits:** from their body's first survey until a drone first mines them. The arrival body's deposits are known from the start.
 
   An order cancelled and posted again within 2 hours, as when a drone changes its price, keeps waiting.
 

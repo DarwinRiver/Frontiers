@@ -93,6 +93,14 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.locator('#ch-waits svg').count() === 1 && await p.locator('#wq-longest li').count() > 0
       && await p.locator('#ch-waits-age svg').count() === 1 && await p.locator('#ch-waits-start svg').count() === 1,
       'latency questions get an answer, charts over the run and the longest waits');
+    // Goods, modules and deposits too, each with its own answer and the longest waits
+    const kinds: [string, RegExp][] = [['resource', /units were used|No goods/], ['equipment', /Modules were used again|No module/], ['deposit', /deposits have been mined|No deposit/]];
+    for (const [kind, said] of kinds) {
+      await p.selectOption('#wq-kind', kind);
+      await p.waitForFunction(r => new RegExp(r).test(document.querySelector('#wq-answer')!.textContent ?? ''), said.source, { timeout: 10000 });
+    }
+    check(await p.locator('#wq-longest li').count() > 0 && await p.locator('#wq-longest button', { hasText: 'Show on the map' }).count() > 0,
+      'goods, modules and deposits get answers, and a deposit can be shown on the map');
     await p.selectOption('#wq-kind', 'drone');
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');

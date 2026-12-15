@@ -244,6 +244,8 @@ export class Sim {
   /** Gives a woken drone its next action, which starts now */
   /** Called as each action starts (or fails to), for the run's history (#25) */
   onAct: ((d: Drone, action: Action, doing: string, why: string | null) => void) | null = null;
+  /** Called when goods come into being (mined, made), are used up (made into something, fuelled, fitted, launched) or scrapped, for the run's history */
+  onGoods: ((how: 'made' | 'used' | 'scrapped', d: Drone, good: Good, n: number) => void) | null = null;
 
   act(id: number, action: Action): void {
     if (!this.awake.delete(id)) throw new Error(`drone ${id} isn't waiting for an action`);
@@ -364,6 +366,7 @@ export class Sim {
     if (d.has('fuel') === 0) return { why: 'it has no fuel in its hold' };
     if (n <= 0) return { why: 'its tank is full' };
     d.take('fuel', n);
+    this.onGoods?.('used', d, 'fuel', n);
     d.fuel += n;
     return { minutes: RULES.refuelMinutes, pending: { result: { ok: true, fuel: d.fuel, added: n } } };
   }
@@ -377,6 +380,7 @@ export class Sim {
     if (typeof m !== 'number' || !Number.isInteger(m) || m < 1) return { why: 'the number must be a whole number, at least 1' };
     const k = Math.min(m, has);
     d.take(good as Good, k);
+    this.onGoods?.('scrapped', d, good as Good, k);
     this.stats.scrapped[good] = (this.stats.scrapped[good] ?? 0) + k;
     return { minutes: RULES.tradeMinutes, pending: { result: { ok: true, scrapped: k } } };
   }
@@ -413,6 +417,7 @@ export class Sim {
       if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : 'its hold is full');
       deposit.reserve -= amount;
       d.add(ore, amount);
+      this.onGoods?.('made', d, ore, amount);
       this.stats.mined[ore] = (this.stats.mined[ore] ?? 0) + amount;
       return { ok: true, ore, amount };
     } } };
@@ -432,7 +437,7 @@ export class Sim {
     }
     for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) room -= GOODS[g].bulk * n * batches;
     if (d.holdFree + room < 0) return { why: `not enough room in its hold for the ${name}` };
-    for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) d.take(g, n * batches);
+    for (const [g, n] of Object.entries(r.inputs) as [Good, number][]) { d.take(g, n * batches); this.onGoods?.('used', d, g, n * batches); }
     // Room for the products is set aside, so buy orders filled meanwhile can't take it
     let out = 0;
     for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) out += GOODS[g].bulk * n * batches;
@@ -442,6 +447,7 @@ export class Sim {
       const made: Partial<Record<Good, number>> = {};
       for (const [g, n] of Object.entries(r.outputs) as [Good, number][]) {
         d.add(g, n * batches);
+        this.onGoods?.('made', d, g, n * batches);
         made[g] = n * batches;
         this.stats.made[g] = (this.stats.made[g] ?? 0) + n * batches;
         const mine = this.stats.madeBy[d.fleet] ??= {};
@@ -466,6 +472,7 @@ export class Sim {
     if (!(cents >= 0)) return { why: 'credits must be 0 or more' };
     if (cents > d.cents) return { why: `it has only ${(d.cents / 100).toFixed(2)} credits` };
     d.take(frame, 1);
+    this.onGoods?.('used', d, frame, 1);
     d.cents -= cents;
     this.launching.set(d.id, (this.launching.get(d.id) ?? 0) + cents);
     const place = d.place!;
@@ -511,6 +518,7 @@ export class Sim {
     const worn = d.modules.filter(m => m.type === type).sort((a, b) => a.condition * a.mk - b.condition * b.mk)[0];
     if (d.modules.length >= d.slots && !worn) return { why: `its ${d.slots} slots are full: remove a module first` };
     d.take(good, 1);
+    this.onGoods?.('used', d, good, 1);
     return { minutes: RULES.installMinutes, pending: { result: { ok: true }, finish: (): Result => {
       const fresh = { type, mk, condition: 1 };
       if (d.modules.length < d.slots) { d.modules.push(fresh); return { ok: true, module: good, replaced: null }; }
