@@ -8,7 +8,7 @@ import { PRICED, type DayRow } from '../run/stats.ts';
 import { ACTIVITIES, INACTION_BANDS } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
-import { drawMap, type MapState } from './map.ts';
+import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
 
@@ -25,6 +25,8 @@ let worker: Worker | null = null;
 let world: WorldView | null = null;
 let rows: DayRow[] = [];
 let last: Tick | null = null;
+/** Storms counted so far in the live run, to pulse the map when one strikes */
+let stormsSeen = 0;
 let speed: Speed = 1;
 let paused = false;
 let dirty = false;
@@ -196,7 +198,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   $<HTMLDetailsElement>('workshop').open = false;
   worker?.terminate();
   shownFindings = '';
-  world = null; rows = []; last = null; paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; mapState.picked = null;
+  world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; mapState.picked = null;
   lookback();
   $('pause').textContent = 'Pause';
   ($('pause') as HTMLButtonElement).disabled = false;
@@ -231,6 +233,11 @@ function receive(m: FromSim): void {
     dirty = true;
   } else if (m.type === 'tick') {
     rows.push(...m.rows);
+    // A storm while watching the run live: a pulse of light from the star
+    if (m.viewing === null) {
+      if (m.totals.storms > stormsSeen) stormPulse();
+      stormsSeen = m.totals.storms;
+    }
     last = m;
     addEvents(m.events);
     dirty = true;
