@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 1.4
+// @version 1.5
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -16,6 +16,10 @@
 // - Jobs: miners dig ice and ferrite, refiners make fuel and metal,
 //   manufacturers make plates and circuits, assemblers make hull kits and
 //   modules, the explorer surveys other bodies and sells the surveys.
+// - The transporter hauls: a miner away from home with a full hold offers
+//   its ore there at a discount and waits a while; the transporter sees the
+//   offer (me.whereToBuy), flies out when the load is worth its fuel, buys
+//   it and sells it at home. The miner mines on instead of flying home.
 // - Prices: every drone sets its own, from what its goods cost to make and
 //   what has traded here lately (me.recent). Buyers pay up to what their
 //   products are worth, and bid when nobody sells that cheaply, so sellers
@@ -33,8 +37,9 @@
 //   job pays best (me.recent could tell it).
 // - It can make tier-2 goods, Mk II modules and stations, but rarely gets
 //   that far: most colonies stall before the first Mk II module.
-// - Nothing uses contracts yet (me.contract), and no drone hauls goods
-//   between bodies for others.
+// - Miners rarely work away from home until the home ferrite runs out, so
+//   the transporter is idle most of the time. Between hauls it could do
+//   more: carry fuel out, or keep stock for drones with full holds.
 
 const HOME = world.arrival;
 const MODULES = {
@@ -89,6 +94,7 @@ async function drone(me) {
     else if (role === 'manufacturer') await manufacturer(me);
     else if (role === 'assembler') await assembler(me);
     else if (role === 'explorer') await explorer(me);
+    else if (role === 'transporter') await transporter(me);
     else await me.wait(24);
   }
 }
@@ -373,6 +379,8 @@ const ranOut = {};                 // ore -> when it found the home deposit gone
 async function prospector(me, ore) {
   const full = me.holdFree < 20;
   if (me.place !== HOME) {
+    // Without a contract to deliver at home, it sells to a transporter here if one comes
+    if (full && !me.contracts.some(k => k.role === 'seller') && await waitForHauler(me)) return;
     if (full || engineHours(me) < MARGIN * tripHours(me, me.place, HOME)) { await me.travel(HOME); return; }
     const r = await me.mine(ore);
     if (!r.ok) await me.travel(HOME);
@@ -418,6 +426,123 @@ async function prospector(me, ore) {
   else await me.wait(3);
 }
 
+// ---- Hauling ----------------------------------------------------------------
+
+const ORES = ['ferrite', 'ice', 'silicate', 'carbonite'];
+/** Away from home, a miner sells its ore for this share of what it's worth at home: the hauler's cut */
+const HAUL_SHARE = 0.6;
+let waitingSince = null;           // when it began waiting for a hauler with a full hold
+let haulerCame = null;             // when a hauler last bought from it away from home
+let heldAway = 0;                  // ore it held at its last look
+
+/**
+ * A miner away from home with a full hold offers its ore where it is, at a
+ * discount, and waits a while for a transporter to buy it: then it can
+ * mine on instead of flying home. If none comes, it flies home itself.
+ * It waits longer once a transporter has come before.
+ */
+async function waitForHauler(me) {
+  const held = ORES.reduce((s, g) => s + me.has(g), 0);
+  if (waitingSince !== null && held < heldAway) haulerCame = me.time;
+  heldAway = held;
+  if (me.holdFree >= 20) { waitingSince = null; return false; }
+  waitingSince ??= me.time;
+  const patience = haulerCame !== null && me.time - haulerCame < 20 * 1440 ? 36 * 60 : 24 * 60;
+  if (me.time - waitingSince > patience) {
+    // Nobody came: it takes its ore home itself
+    for (const o of me.orders.filter(o => o.side === 'sell')) await me.cancel(o.id);
+    waitingSince = null;
+    return false;
+  }
+  for (const g of ORES) {
+    if (me.has(g) === 0) continue;
+    const price = Math.round(worth(me, g) * HAUL_SHARE * 100) / 100;
+    const bid = me.bestBid(g);
+    if (bid !== null && bid >= price) { await me.sell(g, undefined, price); return true; }
+    const order = me.orders.find(o => o.side === 'sell' && o.good === g);
+    if (!order || Math.abs(order.price - price) >= 0.01) {
+      if (order) await me.cancel(order.id);
+      await me.offer(g, price);
+      return true;
+    }
+  }
+  await me.wait(3);
+  return true;
+}
+
+const paid = {};                   // good -> what the transporter paid a unit for what it carries
+let hauled = false;                // it has fetched a load: it looks for the next more often
+
+/**
+ * The transporter buys ore that miners offer away from home, where it can
+ * see it on me.whereToBuy, and brings it home to sell. It goes only when
+ * the load is worth more than the fuel, and takes fuel along for drones
+ * bidding for it there.
+ */
+async function transporter(me) {
+  const carrying = Object.keys(me.cargo).filter(g => me.has(g) > 0 && paid[g] !== undefined);
+  if (me.place === HOME) {
+    // Sell what it brought or stocked: into any bid that pays, else on offer, never at a loss
+    for (const g of carrying) {
+      const floor = (paid[g] ?? 0) * 1.05;
+      const price = Math.max(floor, ask(me, g));
+      const bid = me.bestBid(g);
+      if (bid !== null && bid >= floor) { await me.sell(g, undefined, Math.max(floor, Math.min(bid, price))); return; }
+      const order = me.orders.find(o => o.side === 'sell' && o.good === g);
+      if (!order || Math.abs(order.price - price) >= 0.01) { if (order) await me.cancel(order.id); await me.offer(g, price); return; }
+    }
+    const trip = bestHaul(me);
+    if (trip) {
+      if (!(await refuelFor(me, trip.place))) { await me.wait(3); return; }
+      // Some fuel to sell there, if drones there are bidding for it
+      const fuelBid = me.prices('fuel').find(p => p.place === trip.place && p.bid !== null && p.bid > worth(me, 'fuel') * 1.2);
+      if (fuelBid && me.has('fuel') < 20 && await buyUpTo(me, 'fuel', 20 - me.has('fuel'), worth(me, 'fuel') * 1.1)) return;
+      // Its offers here go with it: take them off first
+      for (const o of me.orders) await me.cancel(o.id);
+      await me.travel(trip.place);
+      hauled = true;
+      return;
+    }
+    await me.wait(hauled ? 6 : 24);
+    return;
+  }
+  // Away: sell fuel into bids, buy ore while it's worth hauling, then home
+  if (me.has('fuel') > 0 && me.bestBid('fuel') !== null && me.bestBid('fuel') > worth(me, 'fuel')) { await me.sell('fuel', undefined, me.bestBid('fuel')); return; }
+  const room = Math.floor(me.holdFree);
+  for (const g of ORES) {
+    const best = me.bestOffer(g), max = worth(me, g) * 0.85;
+    if (room >= 10 && best !== null && best <= max) {
+      const before = me.has(g);
+      const r = await me.buy(g, room, max);
+      if (r.ok) note(me, g, before, best);
+      return;
+    }
+  }
+  if (!(await refuelFor(me, HOME)) && me.fuel < Math.ceil(world.distance(me.place, HOME) * world.rules.fuelPerAu)) { await me.wait(6); return; }
+  await me.travel(HOME);
+}
+
+/** Keeps track of what it paid a unit for what it holds */
+function note(me, good, before, price) {
+  const n = me.has(good) - before;
+  if (n > 0) paid[good] = ((paid[good] ?? 0) * before + price * n) / me.has(good);
+}
+
+/** The best place to fetch ore from: what the load would earn at home, less its fuel */
+function bestHaul(me) {
+  const room = me.holdFree - 20;
+  if (room < 40) return null;
+  let best = null;
+  for (const g of ORES) for (const p of me.whereToBuy(g)) {
+    if (p.place === HOME || p.ask === null) continue;
+    const units = Math.min(p.askUnits, room / world.goods[g].bulk);
+    const fuel = world.distance(HOME, p.place) * world.rules.fuelPerAu * 2 * worth(me, 'fuel');
+    const gain = units * (worth(me, g) * 0.85 - p.ask) - fuel;
+    if (units >= 30 && gain > 15 && (!best || gain > best.gain)) best = { place: p.place, gain };
+  }
+  return best;
+}
+
 async function miner(me) {
   const target = me.identity.split(':')[1];
   if (ORE_FOUND[target]) return prospector(me, target);
@@ -425,7 +550,8 @@ async function miner(me) {
   const ore = me.has('ice') < 30 ? 'ice' : 'ferrite';
   const full = me.holdFree < 20;
   if (me.place !== HOME) {
-    // Home when full, or while its engine can still get it there
+    // Full: sell to a transporter here if one comes, else home; home too while its engine can still get it there
+    if (full && await waitForHauler(me)) return;
     if (full || engineHours(me) < MARGIN * tripHours(me, me.place, HOME)) { await me.travel(HOME); return; }
     const r = await me.mine(ore);
     if (!r.ok) await me.travel(HOME);
