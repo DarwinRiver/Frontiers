@@ -121,6 +121,8 @@ export interface TradeNote {
   /** How it was made: at the market, by contract delivery, or a survey sale (`survey` is the place it covers) */
   how: 'market' | 'contract' | 'survey';
   survey?: number;
+  /** The standing order it filled (a market trade or survey sale) */
+  order?: number;
 }
 
 /** How long a place remembers its trades, in game minutes */
@@ -323,7 +325,7 @@ export class Market {
       if (room <= 0) { why = `its hold has no room for ${good}`; break; }
       if (afford <= 0) { why = `it has only ${credits(d.cents).toFixed(2)} credits`; break; }
       const k = Math.min(want - got, this.available(o), room, afford);
-      this.trade(this.host.drones[o.drone], d, good, k, o.cents);
+      this.trade(this.host.drones[o.drone], d, good, k, o.cents, o.id);
       got += k; total += k * o.cents;
     }
     if (!got) return { why };
@@ -348,7 +350,7 @@ export class Market {
     for (const o of book) {
       if (o.cents < limit || sold >= want) break;
       const k = Math.min(want - sold, this.available(o));
-      this.trade(d, this.host.drones[o.drone], good, k, o.cents);
+      this.trade(d, this.host.drones[o.drone], good, k, o.cents, o.id);
       sold += k; total += k * o.cents;
     }
     return { ok: true, good, units: sold, total: credits(total), price: credits(Math.round(total / sold)) };
@@ -376,7 +378,7 @@ export class Market {
     d.knowledge.set(place, { ...theirs, deposits: theirs.deposits.map(x => ({ ...x })) });
     this.pay(d, seller, o.cents);
     this.stats.surveysSold++;
-    this.onTrade?.({ time: this.host.time, place: d.place!, good: 'survey', units: 1, cents: o.cents, buyer: d.id, seller: seller.id, how: 'survey', survey: place });
+    this.onTrade?.({ time: this.host.time, place: d.place!, good: 'survey', units: 1, cents: o.cents, buyer: d.id, seller: seller.id, how: 'survey', survey: place, order: o.id });
     this.host.note('survey sold', seller.id, `drone ${seller.id} sold its survey of place ${place} to drone ${d.id} for ${credits(o.cents).toFixed(2)}`);
     return { ok: true, survey: place, time: theirs.time, price: credits(o.cents) };
   }
@@ -388,7 +390,7 @@ export class Market {
     return c >= 0 ? c : { why: 'the price limit must be a number, 0 or more' };
   }
 
-  private trade(seller: Drone, buyer: Drone, good: Good, n: number, c: number): void {
+  private trade(seller: Drone, buyer: Drone, good: Good, n: number, c: number, order: number): void {
     seller.take(good, n);
     buyer.add(good, n);
     this.pay(buyer, seller, c * n);
@@ -397,7 +399,7 @@ export class Market {
     this.stats.value[good] = (this.stats.value[good] ?? 0) + c * n;
     this.stats.lastPrice[good] = c;
     this.remember(buyer.place!, good, n, c);
-    this.onTrade?.({ time: this.host.time, place: buyer.place!, good, units: n, cents: c, buyer: buyer.id, seller: seller.id, how: 'market' });
+    this.onTrade?.({ time: this.host.time, place: buyer.place!, good, units: n, cents: c, buyer: buyer.id, seller: seller.id, how: 'market', order });
   }
 
   private remember(place: number, good: Good, units: number, c: number): void {

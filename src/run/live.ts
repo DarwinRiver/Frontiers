@@ -2,7 +2,7 @@
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import { findings, type Finding } from './findings.ts';
-import type { DroneDay, History } from './history.ts';
+import type { DroneDay, History, WaitQuery } from './history.ts';
 import type { DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
@@ -34,6 +34,8 @@ export class LiveView {
   private found: { days: number; list: Finding[] } = { days: -1, list: [] };
   /** Which drones the activity chart covers */
   activityOf: { fleet?: number; role?: string } = {};
+  /** The latency question being asked */
+  waitQuery: WaitQuery = { kind: 'drone' };
 
   private scorer: Scorer;
   private history: History;
@@ -48,7 +50,7 @@ export class LiveView {
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
       surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length,
       explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good) } : null,
-      markets: history.markets(), activity: history.activity(this.activityOf), inaction: history.inaction(this.activityOf), findings: this.findings(),
+      markets: history.markets(), activity: history.activity(this.activityOf), inaction: history.inaction(this.activityOf), waits: history.waits(this.waitQuery), findings: this.findings(),
       droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;

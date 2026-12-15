@@ -217,16 +217,20 @@ function bar(svg: SVGSVGElement, x: number, w: number, y0: number, y1: number, f
 
 // Today's game day isn't over: its bars are faded and hatched, and its tooltip says so
 let hatchN = 0;
-function partialBar(svg: SVGSVGElement, x: number, w: number, y0: number, y1: number, fill: string) {
-  const r = bar(svg, x, w, y0, y1, fill, { 'fill-opacity': 0.45 });
-  if (!r) return r;
+/** The id of a chart's hatch pattern, made the first time it's needed */
+function hatchIn(svg: SVGSVGElement): string {
   let id = svg.dataset.hatch;
   if (!id) {
     id = svg.dataset.hatch = 'ex-hatch-' + (++hatchN);
     const p = el('pattern', { id, width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, el('defs', {}, svg));
     el('line', { x1: 0, y1: 0, x2: 0, y2: 5, stroke: '#e9e9ef', 'stroke-width': 1.5, 'stroke-opacity': 0.55 }, p);
   }
-  el('rect', { x: x - w / 2, y: Math.min(y0, y1), width: w, height: Math.max(0.75, Math.abs(y1 - y0)), fill: `url(#${id})` }, svg);
+  return id;
+}
+function partialBar(svg: SVGSVGElement, x: number, w: number, y0: number, y1: number, fill: string) {
+  const r = bar(svg, x, w, y0, y1, fill, { 'fill-opacity': 0.45 });
+  if (!r) return r;
+  el('rect', { x: x - w / 2, y: Math.min(y0, y1), width: w, height: Math.max(0.75, Math.abs(y1 - y0)), fill: `url(#${hatchIn(svg)})` }, svg);
   return r;
 }
 const SO_FAR = ' (so far: the day isn\'t over)';
@@ -311,7 +315,7 @@ export function lines(box: HTMLElement, series: LineSeries[], opts: LinesOptions
 }
 
 /** Horizontal bars: rows [{label, segs: [v...]}], one colour a segment */
-export function hbars(box: HTMLElement, rows: { label: string; colour?: string; segs: number[] }[], segs: Series[], opts: { empty?: string; fmt?: (v: number) => string; total?: boolean }): void {
+export function hbars(box: HTMLElement, rows: { label: string; colour?: string; segs: number[] }[], segs: Series[], opts: { empty?: string; fmt?: (v: number) => string; total?: boolean; hatched?: number[] }): void {
   if (!rows.length) return empty(box, opts.empty ?? 'Nothing yet.');
   const fmt = opts.fmt ?? num;
   const rh = 26, H = rows.length * rh + 22;
@@ -338,7 +342,9 @@ export function hbars(box: HTMLElement, rows: { label: string; colour?: string; 
     r.segs.forEach((v, j) => {
       if (v <= 0) return;
       const x0 = X(acc) + (acc > 0 ? 1 : 0), x1 = X(acc + v);
-      el('rect', { x: x0, y: y + 2, width: Math.max(0.75, x1 - x0), height: 16, rx: 2, fill: r.colour ?? segs[j].colour }, svg);
+      const hatch = opts.hatched?.includes(j);
+      el('rect', { x: x0, y: y + 2, width: Math.max(0.75, x1 - x0), height: 16, rx: 2, fill: r.colour ?? segs[j].colour, ...(hatch ? { 'fill-opacity': 0.45 } : {}) }, svg);
+      if (hatch) el('rect', { x: x0, y: y + 2, width: Math.max(0.75, x1 - x0), height: 16, rx: 2, fill: `url(#${hatchIn(svg)})` }, svg);
       acc += v;
     });
     const hit = el('rect', { x: 0, y, width: W, height: rh - 2, fill: 'transparent' }, svg);
@@ -347,7 +353,7 @@ export function hbars(box: HTMLElement, rows: { label: string; colour?: string; 
   });
 }
 
-export function legend(box: HTMLElement, items: { name: string; colour: string; kind?: 'line' | 'dot' }[]): void {
+export function legend(box: HTMLElement, items: { name: string; colour: string; kind?: 'line' | 'dot' | 'hatch' }[]): void {
   box.replaceChildren();
   for (const it of items) {
     const s = document.createElement('span'), i = document.createElement('i');

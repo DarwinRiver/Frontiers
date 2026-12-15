@@ -119,6 +119,17 @@
       <h3>Inactive drones</h3>
       <p class="note" id="idle-note">Drones idle or stuck all day, by how many days in a row. Click a day to look back at it and follow the drone inactive longest</p>
       <div class="ex-legend" id="lg-idle"></div><div class="ex-chart" id="ch-idle" aria-label="Drones inactive all day, by how many days in a row"></div></section>
+    <section class="card waits-card" id="waits-card">
+      <h2>How long things wait</h2>
+      <p class="question">How long do <select id="wq-kind" aria-label="What waits">
+          <option value="drone">drones</option><option value="bid">bids</option><option value="offer">offers</option><option value="body">bodies</option>
+        </select><span id="wq-filters"></span> wait <span id="wq-end">to work again</span>?</p>
+      <p class="note answer" id="wq-answer"></p>
+      <div class="ex-legend" id="lg-waits"></div><div class="ex-chart" id="ch-waits" aria-label="How long they waited"></div>
+      <h3>Longest waits</h3>
+      <ol class="waits-longest" id="wq-longest"></ol>
+      <p class="note" id="wq-define"></p>
+    </section>
     <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>
       <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
     <section class="card"><h2>Prices</h2><p class="note">Average price paid a day, in credits</p>

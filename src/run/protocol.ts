@@ -2,7 +2,7 @@
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
 import type { Finding } from './findings.ts';
-import type { Activity, DroneHistoryDay, InactionDay, MarketDay } from './history.ts';
+import type { Activity, DroneHistoryDay, InactionDay, MarketDay, WaitAnswer, WaitQuery } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -19,7 +19,9 @@ export type ToSim =
   /** Follow a good's market at a place over the run, or stop (#25) */
   | { type: 'explore'; place: number; good: string } | { type: 'explore'; place: null }
   /** Which drones the activity chart covers: a fleet, a role, or all */
-  | { type: 'activity'; fleet?: number; role?: string };
+  | { type: 'activity'; fleet?: number; role?: string }
+  /** The latency question to answer */
+  | { type: 'waits'; query: WaitQuery };
 
 export interface BodyInfo {
   id: number; name: string; kind: string; x: number; y: number; parent?: number;
@@ -103,6 +105,8 @@ export interface Tick {
   activity: { day: number; drones: Partial<Record<Activity, number>> }[];
   /** Drones inactive all day, by how many days in a row; for the same drones as the activity chart */
   inaction: InactionDay[];
+  /** The answer to the latency question being asked */
+  waits: WaitAnswer;
   /** What went wrong: likely causes of a stall, from the days that have ended (#25) */
   findings: Finding[];
   paused: boolean;

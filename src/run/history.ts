@@ -64,6 +64,48 @@ export interface MarketDay {
 export interface ActionNote { time: number; doing: string; why?: string }
 
 /** What a drone was doing, in a few kinds: stuck is a failed action, or waiting with its hold (nearly) full */
+// ---- Waits (latency) ----------------------------------------------------------
+// A wait starts when something stops moving and ends when it moves again:
+// - a drone: from when it goes idle or gets stuck to when it next works;
+// - a bid or an offer: from when it's open in the book (it has units to trade
+//   where its drone is) to its next trade. It ends early if the order is
+//   cancelled, or lapses (its drone flies off, runs out of credits, or uses
+//   the goods itself);
+// - a body: from the start of the run to its first survey.
+export type WaitKind = 'drone' | 'bid' | 'offer' | 'body';
+export interface Wait {
+  kind: WaitKind;
+  /** The drone (for an order, the drone that posted it), or the body */
+  who: number;
+  start: number;
+  /** null: still waiting */
+  end: number | null;
+  /** How it ended: done (worked again, traded, surveyed), or cancelled or lapsed (an order only) */
+  how: 'done' | 'cancelled' | 'lapsed' | null;
+  good?: string;
+  place?: number;
+}
+export interface WaitQuery { kind: WaitKind; role?: string; fleet?: number; good?: string; place?: number; bodyKind?: string }
+/** An order cancelled and posted again within this many minutes (a new price) keeps waiting */
+export const REPRICE_MINUTES = 120;
+/** The bands of the latency histogram: up to so many minutes */
+export const WAIT_BANDS: [string, number][] = [['under 1 h', 60], ['1–6 h', 360], ['6–24 h', 1440], ['1–3 days', 4320],
+  ['3–7 days', 10080], ['1–2 weeks', 20160], ['2+ weeks', Infinity]];
+export interface WaitAnswer {
+  query: WaitQuery;
+  /** When it was worked out, in game minutes */
+  now: number;
+  done: number; cancelled: number; lapsed: number; open: number;
+  /** Of the waits that ended done, in minutes */
+  median: number | null; p90: number | null;
+  /** By band: waits that ended done, ended otherwise, and still open (by how long so far) */
+  bands: { done: number; ended: number; open: number }[];
+  /** The longest waits, ended or not */
+  longest: { who: number; role?: string; start: number; end: number | null; how: Wait['how']; good?: string; place?: number }[];
+  /** What the question builder can offer */
+  goods: string[]; places: number[]; roles: string[]; bodyKinds: string[];
+}
+
 /** How long drones have been inactive, in days in a row: the bands of the inaction chart */
 export const INACTION_BANDS: [number, number][] = [[1, 1], [2, 3], [4, 7], [8, 14], [15, Infinity]];
 export interface InactionDay {
@@ -120,6 +162,116 @@ export class History {
     sim.market.onTrade = t => this.trade(t);
   }
 
+  /** Waits of bids and offers, as orders open, trade and close */
+  readonly orderWaits: Wait[] = [];
+  private openOrders = new Map<number, Wait>();
+  /** Order waits ended by a cancel, by drone, side, good and place: posting again soon after continues the wait (a new price) */
+  private cancelled = new Map<string, Wait>();
+  /** When each order's last wait ended */
+  private orderEnded = new Map<number, number>();
+  /** When each body was first surveyed */
+  readonly surveyedAt = new Map<number, number>();
+
+  /** Opens and closes order waits, and notes new surveys: run after each round */
+  private watch(): void {
+    const { sim } = this, m = sim.market, now = sim.time;
+    for (const [id, w] of this.openOrders)
+      if (!m.orders.has(id)) {
+        w.end = now; w.how = 'cancelled'; this.openOrders.delete(id); this.orderEnded.set(id, now);
+        this.cancelled.set(`${w.who}|${w.kind}|${w.good}|${w.place}`, w);
+      }
+    for (const o of m.orders.values()) {
+      if (o.good === 'survey') continue;
+      const owner = sim.drones[o.drone];
+      const open = owner.place !== null && m.available(o) > 0;
+      const w = this.openOrders.get(o.id);
+      if (open && !w) {
+        const kind = o.side === 'buy' ? 'bid' : 'offer', key = `${o.drone}|${kind}|${o.good}|${owner.place}`;
+        const again = this.cancelled.get(key);
+        this.cancelled.delete(key);
+        if (again && now - again.end! <= REPRICE_MINUTES) { again.end = null; again.how = null; this.openOrders.set(o.id, again); continue; }
+        const nw: Wait = { kind, who: o.drone, start: now, end: null, how: null, good: o.good, place: owner.place! };
+        this.orderWaits.push(nw); this.openOrders.set(o.id, nw);
+      } else if (!open && w) { w.end = now; w.how = 'lapsed'; this.openOrders.delete(o.id); this.orderEnded.set(o.id, now); }
+      else if (open && w && w.place !== owner.place) {
+        // It moved with its drone: a new wait where it is now
+        w.end = now; w.how = 'lapsed';
+        const nw: Wait = { ...w, start: now, end: null, how: null, place: owner.place! };
+        this.orderWaits.push(nw); this.openOrders.set(o.id, nw);
+      }
+    }
+    for (const b of sim.surveyed) if (!this.surveyedAt.has(b)) this.surveyedAt.set(b, now);
+  }
+
+  /** Drones' waits: each spell of idle or stuck actions, until the drone works again */
+  private droneWaits(): Wait[] {
+    const out: Wait[] = [];
+    const idle = ACTIVITIES.indexOf('idle'), stuck = ACTIVITIES.indexOf('stuck');
+    for (const [id, list] of this.acts) {
+      let start: number | null = null;
+      for (let i = 0; i < list.length; i += 4) {
+        const quiet = list[i + 3] === idle || list[i + 3] === stuck;
+        if (quiet && start === null) start = list[i];
+        else if (!quiet && start !== null) { out.push({ kind: 'drone', who: id, start, end: list[i], how: 'done' }); start = null; }
+      }
+      if (start !== null) out.push({ kind: 'drone', who: id, start, end: null, how: null });
+    }
+    return out;
+  }
+
+  /**
+   * Answers a latency question: how long waits of one kind lasted, for some
+   * drones, goods, places or kinds of body.
+   */
+  waits(q: WaitQuery): WaitAnswer {
+    const key = `${this.days.length}|${this.sim.over}|${JSON.stringify(q)}`;
+    if (this.waitCache?.key === key) return this.waitCache.answer;
+    const { sim } = this, now = Math.min(sim.time, sim.end), home = sim.world.arrival;
+    let all: Wait[];
+    if (q.kind === 'drone') all = this.droneWaits();
+    else if (q.kind === 'body') all = sim.world.bodies.filter(b => b.id !== home).map(b => {
+      const at = this.surveyedAt.get(b.id);
+      return { kind: 'body' as const, who: b.id, start: 0, end: at ?? null, how: at === undefined ? null : 'done' as const };
+    });
+    else all = this.orderWaits.filter(w => w.kind === q.kind);
+    const roleOfDrone = (id: number) => roleOf(sim.drones[id].identity);
+    const list = all.filter(w => {
+      if (w.kind === 'body') return q.bodyKind === undefined || sim.world.bodies[w.who].kind === q.bodyKind;
+      const d = sim.drones[w.who];
+      if (q.role !== undefined && roleOfDrone(w.who) !== q.role) return false;
+      if (q.fleet !== undefined && d.fleet !== q.fleet) return false;
+      if (q.good !== undefined && w.good !== q.good) return false;
+      if (q.place !== undefined && w.place !== q.place) return false;
+      return true;
+    });
+    const length = (w: Wait) => (w.end ?? now) - w.start;
+    const band = (m: number) => WAIT_BANDS.findIndex(([, hi]) => m < hi);
+    const bands = WAIT_BANDS.map(() => ({ done: 0, ended: 0, open: 0 }));
+    const done: number[] = [];
+    let cancelled = 0, lapsed = 0, open = 0;
+    for (const w of list) {
+      const b = bands[band(length(w))];
+      if (w.how === 'done') { b.done++; done.push(length(w)); }
+      else if (w.how === null) { b.open++; open++; }
+      else { b.ended++; if (w.how === 'cancelled') cancelled++; else lapsed++; }
+    }
+    done.sort((a, b) => a - b);
+    const at = (f: number) => done.length ? done[Math.min(done.length - 1, Math.floor(f * done.length))] : null;
+    const longest = [...list].sort((a, b) => length(b) - length(a) || a.start - b.start).slice(0, 8).map(w => ({
+      who: w.who, start: w.start, end: w.end, how: w.how, ...(w.kind === 'body' ? {} : { role: roleOfDrone(w.who) }),
+      ...(w.good !== undefined ? { good: w.good } : {}), ...(w.place !== undefined ? { place: w.place } : {}) }));
+    const answer: WaitAnswer = {
+      query: q, now, done: done.length, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest,
+      goods: [...new Set(this.orderWaits.map(w => w.good!))].sort(),
+      places: [...new Set(this.orderWaits.map(w => w.place!))].sort((a, b) => a - b),
+      roles: [...new Set(sim.drones.map(d => roleOf(d.identity)))].sort(),
+      bodyKinds: [...new Set(sim.world.bodies.filter(b => b.id !== home).map(b => b.kind))].sort(),
+    };
+    this.waitCache = { key, answer };
+    return answer;
+  }
+  private waitCache: { key: string; answer: WaitAnswer } | null = null;
+
   private intern(s: string): number {
     let i = this.index.get(s);
     if (i === undefined) { i = this.strings.length; this.strings.push(s); this.index.set(s, i); }
@@ -137,6 +289,18 @@ export class History {
 
   private trade(t: TradeNote): void {
     this.trades.push(t);
+    // The order it filled has waited until now
+    if (t.order !== undefined && t.how === 'market') {
+      const w = this.openOrders.get(t.order);
+      if (w) { w.end = t.time; w.how = 'done'; this.openOrders.delete(t.order); }
+      else {
+        // Posted and filled between two looks: it waited from when it was posted (or its last wait ended)
+        const o = this.sim.market.orders.get(t.order);
+        if (o) this.orderWaits.push({ kind: o.side === 'buy' ? 'bid' : 'offer', who: o.drone, good: t.good, place: t.place,
+          start: Math.max(o.posted, this.orderEnded.get(t.order) ?? 0), end: t.time, how: 'done' });
+      }
+      this.orderEnded.set(t.order, t.time);
+    }
     if (t.how === 'survey') return;
     const key = `${t.place} ${t.good}`;
     let days = this.daily.get(key);
@@ -184,6 +348,7 @@ export class History {
   /** Takes a snapshot for each day that has ended: call after each round */
   update(): void {
     const { sim } = this;
+    this.watch();
     const today = sim.over ? Math.ceil(sim.end / 1440) : Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440));
     while (this.days.length < today) {
       const day = this.days.length;

@@ -91,7 +91,7 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .inspect-card dt { color: var(--muted); }
 .inspect-card dd { margin: 0; }
 .inspect-card h3 { font-size: 14px; margin: .9em 0 .3em; }
-.activity-card h3 { font-size: 14px; margin: 1.2em 0 .2em; }
+.activity-card h3, .waits-card h3 { font-size: 14px; margin: 1.2em 0 .2em; }
 .inspect-card ul { margin: 0; padding-left: 1.2em; font-size: 13px; }
 .meter { display: inline-block; width: 70px; height: 7px; background: var(--line); border-radius: 4px; vertical-align: middle; margin-right: .4em; overflow: hidden; }
 .meter i { display: block; height: 100%; background: #199e70; }
@@ -113,6 +113,13 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .ex-legend { display: flex; flex-wrap: wrap; gap: .4em 1em; font-size: 13px; color: var(--muted); margin-bottom: .4em; }
 .ex-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
 .ex-legend i.ex-line { height: 3px; width: 14px; vertical-align: 3px; }
+.ex-legend i.ex-hatch { opacity: .75; background-image: repeating-linear-gradient(45deg, rgba(233,233,239,.6) 0 1.5px, transparent 1.5px 4px) !important; }
+.waits-card .question { margin: .2em 0 .6em; line-height: 2.1; }
+.waits-card .question select { margin: 0 .15em; }
+.waits-card .answer { color: var(--text); }
+.waits-longest { margin: .3em 0 0; padding-left: 1.4em; }
+.waits-longest li { margin: .25em 0; }
+.waits-longest button { margin-left: .5em; font-size: 13px; padding: 0 .5em; }
 .records { table-layout: fixed; }
 .records th.n { width: 4.5em; }
 .records td { white-space: normal; overflow-wrap: anywhere; }
