@@ -12,7 +12,8 @@
 import type { Good } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { TradeNote } from '../engine/market.ts';
-import type { Sim } from '../engine/sim.ts';
+import type { Action, Sim } from '../engine/sim.ts';
+import { RECIPES } from '../engine/data.ts';
 import { roleOf } from './stats.ts';
 
 const LOGS_PER_DRONE = 2000;
@@ -72,7 +73,12 @@ export interface ActionNote { time: number; doing: string; why?: string }
 //   cancelled, or lapses (its drone flies off, runs out of credits, or uses
 //   the goods itself);
 // - a body: from the start of the run to its first survey.
-export type WaitKind = 'drone' | 'bid' | 'offer' | 'body';
+// - equipment: a fitted module, from when its drone stops using it to its next use;
+// - resources: goods, from being mined or made to being used (made into
+//   something, fuelled, fitted, launched), oldest first; a trade passes them
+//   on without ending the wait. Scrapped ends it otherwise. Counted in units;
+// - a deposit: from its body's first survey to its first mining.
+export type WaitKind = 'drone' | 'bid' | 'offer' | 'body' | 'equipment' | 'resource' | 'deposit';
 export interface Wait {
   kind: WaitKind;
   /** The drone (for an order, the drone that posted it), or the body */
@@ -84,6 +90,8 @@ export interface Wait {
   how: 'done' | 'cancelled' | 'lapsed' | null;
   good?: string;
   place?: number;
+  /** How many units wait together (resources); 1 otherwise */
+  units?: number;
 }
 export interface WaitQuery { kind: WaitKind; role?: string; fleet?: number; good?: string; place?: number; bodyKind?: string }
 /** How long open waits had waited at the end of a day, for the waiting-by-age chart: up to so many minutes */
@@ -103,7 +111,7 @@ export interface WaitAnswer {
   /** By band: waits that ended done, ended otherwise, and still open (by how long so far) */
   bands: { done: number; ended: number; open: number }[];
   /** The longest waits, ended or not */
-  longest: { who: number; role?: string; start: number; end: number | null; how: Wait['how']; good?: string; place?: number }[];
+  longest: { who: number; role?: string; start: number; end: number | null; how: Wait['how']; good?: string; place?: number; units?: number }[];
   /** Each ended day: the waits still open at its end, by how long they had waited (AGE_BANDS) */
   byDay: { day: number; bands: number[] }[];
   /** By the day waits started: how long those that ended done took (median and 1 in 10, minutes), and how many */
@@ -164,7 +172,9 @@ export class History {
 
   constructor(sim: Sim) {
     this.sim = sim;
-    sim.onAct = (d, _action, doing, why) => this.act(d, doing, why);
+    sim.onAct = (d, action, doing, why) => { this.act(d, doing, why); this.equipment(d, action, why); };
+    sim.onGoods = (how, d, good, n) => this.goods(how, d, good, n);
+    for (const d of sim.drones) for (const [g, n] of d.cargo) if (n) this.goods('made', d, g, n);
     sim.market.onTrade = t => this.trade(t);
   }
 
@@ -225,6 +235,91 @@ export class History {
     return out;
   }
 
+  // Resources: each drone's goods in batches, oldest first, each batch a wait
+  readonly resourceWaits: Wait[] = [];
+  private lots = new Map<number, Map<string, Wait[]>>();
+  private lotsOf(drone: number, good: string): Wait[] {
+    let byGood = this.lots.get(drone);
+    if (!byGood) this.lots.set(drone, byGood = new Map());
+    let l = byGood.get(good);
+    if (!l) byGood.set(good, l = []);
+    return l;
+  }
+  /** Takes n units from the oldest of a drone's batches of a good: the batches (or parts) taken */
+  private takeLots(drone: number, good: string, n: number): Wait[] {
+    const l = this.lotsOf(drone, good), out: Wait[] = [];
+    while (n > 0 && l.length) {
+      const w = l[0], u = w.units!;
+      if (u <= n) { out.push(l.shift()!); n -= u; continue; }
+      // Part of a batch: the part taken becomes a wait of its own
+      const part: Wait = { ...w, units: n };
+      w.units = u - n;
+      this.resourceWaits.push(part);
+      out.push(part);
+      n = 0;
+    }
+    return out;
+  }
+  private goods(how: 'made' | 'used' | 'scrapped', d: Drone, good: Good, n: number): void {
+    const now = this.sim.time;
+    if (how === 'made') {
+      const w: Wait = { kind: 'resource', who: d.id, start: now, end: null, how: null, good, place: d.place ?? undefined, units: n };
+      this.resourceWaits.push(w);
+      this.lotsOf(d.id, good).push(w);
+      return;
+    }
+    for (const w of this.takeLots(d.id, good, n)) { w.end = now; w.how = how === 'used' ? 'done' : 'lapsed'; }
+  }
+  /** A trade passes the seller's oldest batches to the buyer, still waiting */
+  private passOn(t: TradeNote): void {
+    if (t.good === 'survey') return;
+    const moved = this.takeLots(t.seller, t.good, t.units);
+    for (const w of moved) w.who = t.buyer;
+    const l = this.lotsOf(t.buyer, t.good);
+    l.push(...moved);
+    l.sort((a, b) => a.start - b.start);
+  }
+
+  // Equipment: each drone's fitted module types, idle from when its drone last used one
+  readonly equipmentWaits: Wait[] = [];
+  private idleModules = new Map<string, Wait>();
+  private equipment(d: Drone, action: Action, why: string | null): void {
+    const now = this.sim.time;
+    if (action.type === 'mine' && why === null && d.place !== null) {
+      const key = `${d.place}|${action.ore}`;
+      if (!this.firstMined.has(key)) this.firstMined.set(key, now);
+    }
+    const using = why !== null ? null : action.type === 'travel' ? 'engine' : action.type === 'mine' ? 'mining bot'
+      : action.type === 'survey' ? 'scanner' : action.type === 'make' ? RECIPES[action.recipe]?.module ?? null : null;
+    const fitted = new Set(d.modules.map(m => m.type).filter(t => t !== 'cargo pod'));
+    for (const type of fitted) {
+      const key = `${d.id}|${type}`, w = this.idleModules.get(key);
+      if (type === using) { if (w) { w.end = now; w.how = 'done'; this.idleModules.delete(key); } }
+      else if (!w) {
+        const nw: Wait = { kind: 'equipment', who: d.id, start: now, end: null, how: null, good: type, place: d.place ?? undefined };
+        this.equipmentWaits.push(nw); this.idleModules.set(key, nw);
+      }
+    }
+    // Taken out (or replaced by nothing of its type) while idle
+    for (const [key, w] of this.idleModules)
+      if (w.who === d.id && !fitted.has(w.good as never)) { w.end = now; w.how = 'lapsed'; this.idleModules.delete(key); }
+  }
+
+  // Deposits: from their body's first survey to their first mining
+  private firstMined = new Map<string, number>();
+  private depositWaits(): Wait[] {
+    const out: Wait[] = [];
+    for (const b of this.sim.world.bodies) {
+      const surveyed = b.id === this.sim.world.arrival ? 0 : this.surveyedAt.get(b.id);
+      if (surveyed === undefined) continue;
+      for (const dep of b.deposits) {
+        const mined = this.firstMined.get(`${b.id}|${dep.ore}`);
+        out.push({ kind: 'deposit', who: b.id, start: surveyed, end: mined ?? null, how: mined === undefined ? null : 'done', good: dep.ore, place: b.id });
+      }
+    }
+    return out;
+  }
+
   /**
    * Answers a latency question: how long waits of one kind lasted, for some
    * drones, goods, places or kinds of body.
@@ -239,10 +334,15 @@ export class History {
       const at = this.surveyedAt.get(b.id);
       return { kind: 'body' as const, who: b.id, start: 0, end: at ?? null, how: at === undefined ? null : 'done' as const };
     });
+    else if (q.kind === 'resource') all = this.resourceWaits;
+    else if (q.kind === 'equipment') all = this.equipmentWaits;
+    else if (q.kind === 'deposit') all = this.depositWaits();
     else all = this.orderWaits.filter(w => w.kind === q.kind);
     const roleOfDrone = (id: number) => roleOf(sim.drones[id].identity);
     const list = all.filter(w => {
       if (w.kind === 'body') return q.bodyKind === undefined || sim.world.bodies[w.who].kind === q.bodyKind;
+      if (w.kind === 'deposit') return (q.bodyKind === undefined || sim.world.bodies[w.who].kind === q.bodyKind)
+        && (q.good === undefined || w.good === q.good);
       const d = sim.drones[w.who];
       if (q.role !== undefined && roleOfDrone(w.who) !== q.role) return false;
       if (q.fleet !== undefined && d.fleet !== q.fleet) return false;
@@ -253,40 +353,45 @@ export class History {
     const length = (w: Wait) => (w.end ?? now) - w.start;
     const band = (m: number) => WAIT_BANDS.findIndex(([, hi]) => m < hi);
     const bands = WAIT_BANDS.map(() => ({ done: 0, ended: 0, open: 0 }));
-    const done: number[] = [];
-    let cancelled = 0, lapsed = 0, open = 0;
+    // Resources count in units, everything else one at a time
+    const n = (w: Wait) => w.units ?? 1;
+    const done: [number, number][] = [];
+    let cancelled = 0, lapsed = 0, open = 0, doneN = 0;
     for (const w of list) {
-      const b = bands[band(length(w))];
-      if (w.how === 'done') { b.done++; done.push(length(w)); }
-      else if (w.how === null) { b.open++; open++; }
-      else { b.ended++; if (w.how === 'cancelled') cancelled++; else lapsed++; }
+      const b = bands[band(length(w))], u = n(w);
+      if (w.how === 'done') { b.done += u; done.push([length(w), u]); doneN += u; }
+      else if (w.how === null) { b.open += u; open += u; }
+      else { b.ended += u; if (w.how === 'cancelled') cancelled += u; else lapsed += u; }
     }
-    done.sort((a, b) => a - b);
-    const at = (f: number) => done.length ? done[Math.min(done.length - 1, Math.floor(f * done.length))] : null;
+    const at = quantiles(done);
+    const onBody = (w: Wait) => w.kind === 'body' || w.kind === 'deposit';
     const longest = [...list].sort((a, b) => length(b) - length(a) || a.start - b.start).slice(0, 8).map(w => ({
-      who: w.who, start: w.start, end: w.end, how: w.how, ...(w.kind === 'body' ? {} : { role: roleOfDrone(w.who) }),
-      ...(w.good !== undefined ? { good: w.good } : {}), ...(w.place !== undefined ? { place: w.place } : {}) }));
+      who: w.who, start: w.start, end: w.end, how: w.how, ...(onBody(w) ? {} : { role: roleOfDrone(w.who) }),
+      ...(w.good !== undefined ? { good: w.good } : {}), ...(w.place !== undefined ? { place: w.place } : {}),
+      ...(w.units !== undefined ? { units: w.units } : {}) }));
     // Over the run: open at each day's end, by age; and how long waits took by the day they started
     const ended = this.days.length;
     const byDay = Array.from({ length: ended }, (_, day) => ({ day, bands: AGE_BANDS.map(() => 0) }));
-    const started = new Map<number, number[]>();
+    const started = new Map<number, [number, number][]>();
     for (const w of list) {
       const first = Math.floor(w.start / 1440), last = w.end === null ? ended - 1 : Math.ceil(w.end / 1440) - 1;
       for (let day = first; day <= Math.min(last, ended - 1); day++) {
         const t = (day + 1) * 1440;
         if (w.end !== null && w.end <= t) continue;          // ended before the day did
-        byDay[day].bands[AGE_BANDS.findIndex(([, hi]) => t - w.start < hi)]++;
+        byDay[day].bands[AGE_BANDS.findIndex(([, hi]) => t - w.start < hi)] += n(w);
       }
-      if (w.how === 'done') { const l = started.get(first); if (l) l.push(length(w)); else started.set(first, [length(w)]); }
+      if (w.how === 'done') { const l = started.get(first), e: [number, number] = [length(w), n(w)]; if (l) l.push(e); else started.set(first, [e]); }
     }
     const byStart = [...started].sort((a, b) => a[0] - b[0]).map(([day, l]) => {
-      l.sort((a, b) => a - b);
-      return { day, n: l.length, median: l[Math.floor(l.length / 2)], p90: l[Math.min(l.length - 1, Math.floor(l.length * 0.9))] };
+      const q = quantiles(l);
+      return { day, n: l.reduce((t, [, u]) => t + u, 0), median: q(0.5)!, p90: q(0.9)! };
     });
+    const from = q.kind === 'resource' ? this.resourceWaits : q.kind === 'equipment' ? this.equipmentWaits
+      : q.kind === 'deposit' ? all : this.orderWaits;
     const answer: WaitAnswer = {
-      query: q, now, done: done.length, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest, byDay, byStart,
-      goods: [...new Set(this.orderWaits.map(w => w.good!))].sort(),
-      places: [...new Set(this.orderWaits.map(w => w.place!))].sort((a, b) => a - b),
+      query: q, now, done: doneN, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest, byDay, byStart,
+      goods: [...new Set(from.filter(w => w.good !== undefined).map(w => w.good!))].sort(),
+      places: [...new Set(from.filter(w => w.place !== undefined).map(w => w.place!))].sort((a, b) => a - b),
       roles: [...new Set(sim.drones.map(d => roleOf(d.identity)))].sort(),
       bodyKinds: [...new Set(sim.world.bodies.filter(b => b.id !== home).map(b => b.kind))].sort(),
     };
@@ -312,6 +417,7 @@ export class History {
 
   private trade(t: TradeNote): void {
     this.trades.push(t);
+    this.passOn(t);
     // The order it filled has waited until now
     if (t.order !== undefined && t.how === 'market') {
       const w = this.openOrders.get(t.order);
@@ -576,4 +682,16 @@ export class History {
     for (const l of this.logs.values()) for (const x of l) n += 40 + x.text.length * 2;
     return n;
   }
+}
+
+/** Quantiles of (length, weight) pairs: the length below which a share f of the weight lies */
+function quantiles(pairs: [number, number][]): (f: number) => number | null {
+  const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
+  const total = sorted.reduce((t, [, u]) => t + u, 0);
+  return f => {
+    if (!total) return null;
+    let seen = 0;
+    for (const [l, u] of sorted) { seen += u; if (seen > f * total) return l; }
+    return sorted[sorted.length - 1][0];
+  };
 }

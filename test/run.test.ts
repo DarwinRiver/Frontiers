@@ -199,6 +199,30 @@ test('the history keeps every trade, action and day, and the view can look back 
   assert.equal(bodies.done + bodies.open, sim.world.bodies.length - 1);
   view.waitQuery = { kind: 'offer' };
   assert.deepEqual(view.tick(false).waits, offers);
+
+  // Resources: the batches still waiting with each drone add up to what it holds
+  const lots = history['lots'] as Map<number, Map<string, { units?: number; who: number; end: number | null }[]>>;
+  for (const x of sim.drones) for (const [g, n] of x.cargo) {
+    const l = lots.get(x.id)?.get(g) ?? [];
+    assert.equal(l.reduce((t, w) => t + w.units!, 0), n, `drone ${x.id}'s ${g}`);
+    assert.ok(l.every(w => w.who === x.id && w.end === null));
+  }
+  for (const [id, byGood] of lots) for (const [g, l] of byGood) if (!sim.drones[id].has(g as never)) assert.equal(l.length, 0, `drone ${id} has no ${g} left`);
+  const res = history.waits({ kind: 'resource' });
+  assert.ok(res.done > 0 && res.open > 0, 'goods are made, some used and some still waiting');
+  assert.equal(res.open, sim.drones.reduce((t, x) => t + [...x.cargo.values()].reduce((a, n) => a + n, 0), 0), 'every unit held is waiting');
+  assert.equal(res.bands.reduce((n, b) => n + b.done, 0), res.done);
+  assert.equal(res.goods.reduce((n, g) => n + history.waits({ kind: 'resource', good: g }).done, 0), res.done, 'by good adds up');
+  assert.ok(res.median! <= res.p90!);
+  // Equipment: a module waits only while fitted and not in use; cargo pods aren't counted
+  const kit = history.waits({ kind: 'equipment' });
+  assert.ok(kit.done > 0 && kit.goods.includes('mining bot') && !kit.goods.includes('cargo pod'));
+  for (const w of history.equipmentWaits) assert.ok(w.end === null ? w.how === null : w.end >= w.start);
+  // Deposits: every deposit on a surveyed body; the arrival body's are there from the start, and its ferrite mined
+  const deps = history.waits({ kind: 'deposit' });
+  const surveyedDeposits = sim.world.bodies.filter(b => sim.surveyed.has(b.id)).reduce((n, b) => n + b.deposits.length, 0);
+  assert.equal(deps.done + deps.open, surveyedDeposits);
+  assert.ok(history.waits({ kind: 'deposit', good: 'ferrite' }).done >= 1, 'the home ferrite was mined');
 });
 
 test('what went wrong: a stalled two-fleet game reports full holds, unmet wants and where the money sits (#25)', async () => {
