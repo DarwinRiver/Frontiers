@@ -59,6 +59,10 @@ input, select { padding: .25em .4em; }
 .live-map { width: 100%; height: auto; display: block; background: radial-gradient(circle at 50% 50%, #131a30 0%, #0a0e1a 70%);
   border: 1px solid #263052; border-radius: 10px; aspect-ratio: 1; }
 .live-map .orbit { fill: none; stroke: #263052; }
+.live-map .storm-pulse { pointer-events: none; transform-origin: 0 0; transform: scale(0); opacity: 0;
+  animation-name: storm-pulse; animation-timing-function: cubic-bezier(.2, .6, .4, 1); animation-fill-mode: both; }
+@keyframes storm-pulse { from { transform: scale(.02); opacity: .5; } to { transform: scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .live-map .storm-pulse { display: none; } }
 .live-map .flight { fill: none; stroke: #4cc9f0; stroke-linecap: round; opacity: .8; }
 .live-map .drone { fill: #ffb547; }
 .live-map .station { fill: #0c1020; stroke: #ffb547; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }

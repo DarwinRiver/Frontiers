@@ -13,6 +13,19 @@ const KIND_COLOUR: Record<string, string> = {
 
 export interface MapState { whole: boolean; picked: number | null }
 
+// Solar storms: a faint ring of light that spreads out from the star. The map
+// is redrawn several times a second, so each pulse is drawn again with its
+// animation started that long ago, and carries on smoothly.
+const PULSE_MS = 2600;
+let pulses: number[] = [];
+/** A storm has struck: send a pulse out from the star */
+export function stormPulse(): void {
+  const now = performance.now();
+  pulses = pulses.filter(p => now - p < PULSE_MS);
+  if (pulses.length < 3) pulses.push(now);     // a burst of storms at top speed shows as a few rings, not a flood
+}
+export function clearPulses(): void { pulses = []; }
+
 /** Where each body is drawn: moons pushed out from their planets so they can be seen */
 function layout(world: WorldView, side: number): Map<number, { x: number; y: number }> {
   const at = new Map<number, { x: number; y: number }>();
@@ -54,6 +67,18 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
   for (const b of world.bodies) if (b.parent === undefined && b.kind !== 'comet')
     el('circle', { class: 'orbit', cx: 0, cy: 0, r: Math.hypot(b.x, b.y), 'stroke-width': 0.15 * k }, svg);
   el('circle', { cx: 0, cy: 0, r: 2 * k, fill: '#ffd27a' }, svg);
+  const now = performance.now();
+  pulses = pulses.filter(p => now - p < PULSE_MS);
+  if (pulses.length) {
+    // Far enough to pass the edge of the view
+    const reach = Math.max(...[[x0, y0], [x0 + side, y0], [x0, y0 + side], [x0 + side, y0 + side]].map(([x, y]) => Math.hypot(x, y)));
+    const grad = el('radialGradient', { id: 'storm-glow' }, el('defs', {}, svg));
+    for (const [offset, opacity] of [[0, 0], [0.72, 0], [0.93, 0.55], [1, 0]] as const)
+      el('stop', { offset, 'stop-color': '#ffd27a', 'stop-opacity': opacity }, grad);
+    for (const p of pulses)
+      el('circle', { class: 'storm-pulse', cx: 0, cy: 0, r: reach, fill: 'url(#storm-glow)',
+        style: `animation-duration:${PULSE_MS}ms;animation-delay:${-(now - p)}ms` }, svg);
+  }
 
   // Flights under way, bowed a little so two ways between a pair don't overlap, with the drone partway along
   const fg = el('g', { class: 'flights' }, svg);

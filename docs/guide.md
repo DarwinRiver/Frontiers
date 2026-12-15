@@ -161,7 +161,7 @@ More modules of the right kind work faster, and a worn module works as well as i
 - **Holds:** 100 units, plus 100 for each cargo pod. A module takes 10 units of room and a hull kit 30; everything else takes 1.
 - **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
 - **The arrival body has a little silicate and carbonite** (1,500–3,000 of each, slow to mine), enough to start tier 2 without a long first trip. Bigger deposits are on rocky planets and moons (silicate) and on carbonaceous asteroids and comets (carbonite).
-- **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe.
+- **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe. While you watch a run, each storm sends a faint pulse of light out from the star on the map.
 - **Money is fixed.** The colony has 6,000 credits, and that never changes. A drone that keeps credits it doesn't need slows down everybody else.
 
 ## Several fleets
