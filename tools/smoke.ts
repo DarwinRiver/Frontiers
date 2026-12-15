@@ -70,6 +70,20 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
     check(await p.locator('#ch-act svg').count() === 1 && await p.locator('#lg-act span, #lg-act li, #lg-act div').count() > 0, 'the activity chart shows what the drones did');
+    // Inactive drones: hovering a day names the drones inactive longest, and clicking it looks back and follows one
+    {
+      await p.locator('#ch-idle').scrollIntoViewIfNeeded();
+      const box = (await p.locator('#ch-idle').boundingBox())!;
+      const x = box.x + box.width * 0.85, y = box.y + box.height * 0.5;
+      await p.mouse.move(x, y);
+      const tipText = await p.textContent('.ex-tip');
+      await p.mouse.click(x, y);
+      await p.waitForFunction(() => /^End of Day/.test(document.querySelector('#day-label')!.textContent ?? '')
+        && /^Drone \d+/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined);
+      check(await p.locator('#ch-idle svg').count() === 1 && /Longest: drone/.test(tipText ?? '') && /^Drone \d+/.test((await p.textContent('#inspect h2')) ?? ''),
+        'the inactive-drones chart names the longest and follows one');
+      await p.click('#day-now');
+    }
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');
 

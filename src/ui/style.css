@@ -87,6 +87,7 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .inspect-card dt { color: var(--muted); }
 .inspect-card dd { margin: 0; }
 .inspect-card h3 { font-size: 14px; margin: .9em 0 .3em; }
+.activity-card h3 { font-size: 14px; margin: 1.2em 0 .2em; }
 .inspect-card ul { margin: 0; padding-left: 1.2em; font-size: 13px; }
 .meter { display: inline-block; width: 70px; height: 7px; background: var(--line); border-radius: 4px; vertical-align: middle; margin-right: .4em; overflow: hidden; }
 .meter i { display: block; height: 100%; background: #199e70; }

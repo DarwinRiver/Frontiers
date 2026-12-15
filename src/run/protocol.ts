@@ -2,7 +2,7 @@
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
 import type { Finding } from './findings.ts';
-import type { Activity, DroneHistoryDay, MarketDay } from './history.ts';
+import type { Activity, DroneHistoryDay, InactionDay, MarketDay } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -101,6 +101,8 @@ export interface Tick {
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;
   /** What the drones did each day: the average number at each activity */
   activity: { day: number; drones: Partial<Record<Activity, number>> }[];
+  /** Drones inactive all day, by how many days in a row; for the same drones as the activity chart */
+  inaction: InactionDay[];
   /** What went wrong: likely causes of a stall, from the days that have ended (#25) */
   findings: Finding[];
   paused: boolean;

@@ -5,7 +5,7 @@ import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 import { findings } from '../src/run/findings.ts';
-import { History } from '../src/run/history.ts';
+import { INACTION_BANDS, History } from '../src/run/history.ts';
 import { parseRunFile, runFileName } from '../src/run/runfile.ts';
 import { LiveView } from '../src/run/live.ts';
 import { Scorer } from '../src/run/score.ts';
@@ -136,6 +136,34 @@ test('the history keeps every trade, action and day, and the view can look back 
     const parts = byRole.reduce((a, days) => a + Object.values(days[r.day].drones).reduce((b, n) => b + n!, 0), 0);
     assert.ok(Math.abs(parts - Object.values(r.drones).reduce((a, n) => a + n!, 0)) < 1e-6);
   }
+
+  // Inactive drones: recounted from each drone's days, with how many days in a row
+  const idle = history.inaction();
+  assert.equal(idle.length, 10);
+  const want = idle.map(() => ({ bands: INACTION_BANDS.map(() => 0), worn: 0, top: 0 }));
+  for (const x of sim.drones) {
+    let run = 0;
+    for (const r of history.drone(x.id)) {
+      const all = Object.values(r.activity).reduce((a, m) => a + m!, 0);
+      const quiet = (r.activity.idle ?? 0) + (r.activity.stuck ?? 0);
+      if (all < 360 || quiet < 0.9 * all) { run = 0; continue; }
+      run++;
+      if (history.days[r.day].drones[x.id].hull <= 0) { want[r.day].worn++; continue; }
+      want[r.day].bands[INACTION_BANDS.findIndex(([lo, hi]) => run >= lo && run <= hi)]++;
+      want[r.day].top = Math.max(want[r.day].top, run);
+    }
+  }
+  idle.forEach((r, day) => {
+    assert.deepEqual(r.bands, want[day].bands, `day ${day}: inactive drones by days in a row`);
+    assert.equal(r.worn, want[day].worn);
+    assert.equal(r.longest[0]?.days ?? 0, want[day].top);
+    assert.ok(r.longest.length <= 3 && r.longest.every((l, i) => i === 0 || r.longest[i - 1].days >= l.days));
+  });
+  assert.ok(idle.some(r => r.bands.some(n => n > 0)), 'some drone sat out a day');
+  // By role, the bands add up to the whole
+  const idleByRole = roles.map(role => history.inaction({ role }));
+  idle.forEach((r, day) => assert.deepEqual(r.bands, INACTION_BANDS.map((_, i) => idleByRole.reduce((a, days) => a + days[day].bands[i], 0))));
+  assert.deepEqual(view.tick(false).inaction, history.inaction());
 });
 
 test('what went wrong: a stalled two-fleet game reports full holds, unmet wants and where the money sits (#25)', async () => {

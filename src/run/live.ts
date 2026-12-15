@@ -48,7 +48,7 @@ export class LiveView {
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
       surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length,
       explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good) } : null,
-      markets: history.markets(), activity: history.activity(this.activityOf), findings: this.findings(),
+      markets: history.markets(), activity: history.activity(this.activityOf), inaction: history.inaction(this.activityOf), findings: this.findings(),
       droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
