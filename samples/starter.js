@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 1.5
+// @version 1.6
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -310,7 +310,13 @@ async function invest(me, role) {
   const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : SAVINGS;
   if (!successor && me.credits < keep + startingCost(me, kind) + worth(me, 'hull kit')) return false;
   if (me.place !== HOME) return false;
-  if (me.has('hull kit') === 0) return buyUpTo(me, 'hull kit', 1, payForKit(me, 'hull kit'));
+  if (me.has('hull kit') === 0) {
+    // Plenty of credits: pay the asking price (up to a third of them) rather than wait for a cheaper kit;
+    // savings that sit unspent stop the colony's money going round
+    const best = me.bestOffer('hull kit');
+    if (best !== null && best <= me.credits / 3 && best > payForKit(me, 'hull kit')) return (await me.buy('hull kit', 1, best)).ok;
+    return buyUpTo(me, 'hull kit', 1, payForKit(me, 'hull kit'));
+  }
   const credits = successor ? me.credits : startingCost(me, kind) + 50;
   const r = await me.launch(kind, credits);
   if (!r.ok) return false;
@@ -715,7 +721,10 @@ const TIER2 = ['mining bot II', 'refinery II', 'fabricator II', 'engine II', 'ca
 async function assembler(me) {
   // Keep everything it has made on offer (but a spare assembler module, kept
   // for itself: once its own wears out, only another assembler could make one)
-  for (const m of ['hull kit', ...IN_USE]) if (me.has(m) > (m === 'assembler' ? 1 : 0)) if (await sellAtMarket(me, m)) return;
+  // (once its hull is old, the spare goes too: kept to the end, it would be lost with it,
+  // and a colony without an assembler module can never make another)
+  const spare = me.hull < OLD * 2 ? 0 : 1;
+  for (const m of ['hull kit', ...IN_USE]) if (me.has(m) > (m === 'assembler' ? spare : 0)) if (await sellAtMarket(me, m)) return;
   if (me.has('assembler') === 0 && await makeOne(me, 'assembler')) return;
   // Hull kits someone is bidding for come first: they are how the colony grows
   const bidHere = m => me.market(m).some(o => o.side === 'buy' && !o.mine);
