@@ -5,9 +5,9 @@ import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
-import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery } from '../run/history.ts';
+import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery, type WaitRow } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
-import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, hbars, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
+import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
@@ -589,6 +589,13 @@ function findingsPanel(t: Tick): void {
       } else if (l.kind === 'market') {
         b.textContent = `Explore ${l.good} at ${world!.bodies[l.place].name}`;
         b.onclick = () => { explore(l.place, l.good); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      } else if (l.kind === 'waits') {
+        const q = l.query, where = q.place !== undefined && world ? ` at ${world.bodies[q.place].name}` : '';
+        const noun = q.kind === 'drone' ? (q.role ? `idle ${q.role}s` : 'idle drones') : q.kind === 'bid' ? `bids for ${q.good}${where}`
+          : q.kind === 'offer' ? `offers of ${q.good}${where}` : q.kind === 'resource' ? `unused ${q.good ?? 'goods'}`
+          : q.kind === 'deposit' ? `untapped ${q.good ?? ''} deposits` : q.kind === 'equipment' ? `unused ${q.good ?? 'module'}s` : 'unsurveyed bodies';
+        b.textContent = `Wait times: ${noun}`;
+        b.onclick = () => askWaits(l.query);
       } else {
         b.textContent = `Show ${l.role}s`;
         b.onclick = () => {
@@ -653,6 +660,71 @@ function span(m: number): string {
   return `${d} ${d === '1' ? 'day' : 'days'}`;
 }
 function sendWaits(): void { send({ type: 'waits', query: waitQuery }); }
+/** Asks a latency question and brings its answer into view */
+function askWaits(q: WaitQuery): void {
+  waitQuery = q; sendWaits();
+  $<HTMLSelectElement>('wq-kind').value = q.kind;
+  $('wq-ask').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const OVERVIEW_NAMES: Record<WaitKind, [string, string]> = {
+  drone: ['Drones idle or stuck', 'drone-days'], equipment: ['Modules unused', 'module-days'], resource: ['Goods not used', 'unit-days'],
+  bid: ['Bids not filled', 'bid-days'], offer: ['Offers not sold', 'offer-days'], deposit: ['Deposits not mined', 'deposit-days'],
+  body: ['Bodies not surveyed', 'body-days'],
+};
+/** A question's subject in a few words: "fuel at Dralorpe belt A", "refiners", "gas giants" */
+function subject(q: WaitQuery): string {
+  if (q.role !== undefined) return `${q.role}s`;
+  if (q.bodyKind !== undefined) return `${q.bodyKind}s`;
+  if (q.good === undefined) return '';
+  return q.place !== undefined && world ? `${q.good} ${q.kind === 'resource' ? 'made at' : 'at'} ${world.bodies[q.place].name}` : q.good;
+}
+let overviewKey = '';
+function waitOverview(rowsIn: WaitRow[]): void {
+  const key = JSON.stringify(rowsIn.map(r => [r.kind, r.open, r.ended, r.lost, r.trend.length]));
+  if (key === overviewKey) return;
+  overviewKey = key;
+  const days = (m: number) => num(Math.round(m / 1440));
+  $('wq-overview').querySelector('tbody')!.replaceChildren(...rowsIn.map(r => {
+    const [name, unit] = OVERVIEW_NAMES[r.kind];
+    const tr = document.createElement('tr');
+    const td = (text: string, cls = '') => { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; tr.append(c); return c; };
+    td(name);
+    td(num(r.open), 'num');
+    td(r.median === null ? '–' : span(r.median), 'num');
+    td(r.p90 === null ? '–' : span(r.p90), 'num');
+    // How many waited at each day's end: a small line, the latest day dotted
+    const cell = td('');
+    const w = 120, h = 26, hi = Math.max(1, ...r.trend);
+    const svg = el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: 'img',
+      'aria-label': r.trend.length ? `Waiting at each day's end: up to ${num(hi)}, ${num(r.trend[r.trend.length - 1])} on the last day` : 'No days ended yet' });
+    if (r.trend.length) {
+      const x = (i: number) => r.trend.length === 1 ? w / 2 : 3 + i * (w - 6) / (r.trend.length - 1);
+      const y = (v: number) => h - 3 - v / hi * (h - 6);
+      el('polyline', { points: r.trend.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: COLOURS[0], 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+      el('circle', { cx: x(r.trend.length - 1), cy: y(r.trend[r.trend.length - 1]), r: 3, fill: COLOURS[0] }, svg);
+      tip(svg, () => [`${name}: waiting at each day's end`, `Most: ${num(hi)}`, `${dayName(r.trend.length - 1)}: ${num(r.trend[r.trend.length - 1])}`]);
+    }
+    cell.append(svg);
+    td(`${days(r.lost)} ${unit}`, 'num');
+    // What lost the most: a button that asks about it
+    const why = td('', 'why');
+    const what = r.top && r.top.lost > 0 ? subject(r.top.query) : '';
+    if (what) {
+      const b2 = document.createElement('button'); b2.type = 'button';
+      b2.textContent = `${what}: ${days(r.top!.lost)} (${r.lost ? Math.round(r.top!.lost / r.lost * 100) : 0}%)`;
+      b2.title = `Ask how long ${name.toLowerCase()} wait, for ${what}`;
+      b2.onclick = () => askWaits(r.top!.query);
+      why.append(b2);
+    }
+    const ask = td('');
+    const b = document.createElement('button'); b.type = 'button';
+    b.textContent = 'Ask'; b.title = `How long do ${name.toLowerCase()} wait?`;
+    b.onclick = () => askWaits({ kind: r.kind });
+    ask.append(b);
+    return tr;
+  }));
+}
 $<HTMLSelectElement>('wq-kind').onchange = ev => { waitQuery = { kind: (ev.target as HTMLSelectElement).value as WaitKind }; sendWaits(); };
 
 /** A menu in the question; changing it changes one part of the query */
@@ -668,6 +740,7 @@ function waitSelect(id: string, label: string, items: [string, string][], value:
 }
 
 function waitsCard(t: Tick): void {
+  waitOverview(t.waitOverview);
   const a = t.waits, q = waitQuery, kind = q.kind;
   const kindSel = $<HTMLSelectElement>('wq-kind');
   if (document.activeElement !== kindSel) kindSel.value = kind;

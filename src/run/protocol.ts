@@ -2,7 +2,7 @@
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
 import type { Finding } from './findings.ts';
-import type { Activity, DroneHistoryDay, InactionDay, MarketDay, WaitAnswer, WaitQuery } from './history.ts';
+import type { Activity, DroneHistoryDay, InactionDay, MarketDay, WaitAnswer, WaitQuery, WaitRow } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -107,6 +107,8 @@ export interface Tick {
   inaction: InactionDay[];
   /** The answer to the latency question being asked */
   waits: WaitAnswer;
+  /** Every kind of wait at a glance */
+  waitOverview: WaitRow[];
   /** What went wrong: likely causes of a stall, from the days that have ended (#25) */
   findings: Finding[];
   paused: boolean;

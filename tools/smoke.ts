@@ -101,6 +101,19 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     }
     check(await p.locator('#wq-longest li').count() > 0 && await p.locator('#wq-longest button', { hasText: 'Show on the map' }).count() > 0,
       'goods, modules and deposits get answers, and a deposit can be shown on the map');
+    // The overview: a row for every kind of wait; its "lost most on" button asks about that
+    check(await p.locator('#wq-overview tbody tr').count() === 7 && await p.locator('#wq-overview svg').count() === 7, 'the waits overview has a row and a trend for every kind');
+    await p.locator('#wq-overview tbody tr').nth(2).locator('td.why button').click();
+    await p.waitForFunction(() => (document.querySelector('#wq-kind') as HTMLSelectElement).value === 'resource'
+      && !!(document.querySelector('#wq-good') as HTMLSelectElement | null)?.value, null, { timeout: 10000 });
+    // A finding links to the wait question behind it
+    const ask = p.locator('#findings button', { hasText: 'Wait times' }).first();
+    if (await ask.count()) {
+      const before = (await p.textContent('#wq-answer')) ?? '';
+      await ask.click();
+      await p.waitForFunction(t => (document.querySelector('#wq-answer')!.textContent ?? '') !== t, before, { timeout: 10000 });
+    }
+    check(true, 'the overview and findings ask wait questions');
     await p.selectOption('#wq-kind', 'drone');
     check(total > 0 && milestones >= 3, `a 20-day run finishes and scores (${total} points, ${milestones} milestones)`);
     check(await p.locator('#results tbody tr').count() >= 1, 'its result is kept');

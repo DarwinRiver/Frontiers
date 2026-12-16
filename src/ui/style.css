@@ -33,7 +33,7 @@ input, select { padding: .25em .4em; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; }
 .note { color: var(--muted); font-size: 13px; margin: .25em 0 .6em; }
 .drones-card { grid-column: span 1; }
-.score-card { grid-column: 1 / -1; }
+.score-card, .waits-card { grid-column: 1 / -1; }
 .score-card .total { font-size: 15px; }
 .score-card #score-total { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .score-card h3 { font-size: 14px; margin: .8em 0 .2em; }
@@ -114,6 +114,10 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .ex-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
 .ex-legend i.ex-line { height: 3px; width: 14px; vertical-align: 3px; }
 .ex-legend i.ex-hatch { opacity: .75; background-image: repeating-linear-gradient(45deg, rgba(233,233,239,.6) 0 1.5px, transparent 1.5px 4px) !important; }
+.overview-wrap { max-height: none; }
+#wq-overview td { vertical-align: middle; white-space: nowrap; }
+#wq-overview td.why { white-space: normal; min-width: 12em; }
+#wq-overview svg { display: block; }
 .waits-card .question { margin: .2em 0 .6em; line-height: 2.1; }
 .waits-card .question select { margin: 0 .15em; }
 .waits-card .answer { color: var(--text); }

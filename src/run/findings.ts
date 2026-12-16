@@ -5,7 +5,7 @@
 // Each finding is a likely cause, not a verdict: the explorers show the
 // detail. They are worked out from the days that have ended.
 import type { Sim } from '../engine/sim.ts';
-import type { History } from './history.ts';
+import type { History, WaitQuery } from './history.ts';
 import { roleOf, type DayRow } from './stats.ts';
 
 export type Severity = 'serious' | 'warning' | 'note';
@@ -15,7 +15,8 @@ export type Link =
   | { kind: 'day'; day: number }
   | { kind: 'drone'; drone: number; day?: number }
   | { kind: 'market'; place: number; good: string; day?: number }
-  | { kind: 'role'; role: string };
+  | { kind: 'role'; role: string }
+  | { kind: 'waits'; query: WaitQuery };
 
 export interface Finding {
   id: string;
@@ -75,7 +76,8 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
         title: `${plural(last.length, 'drone')} with full holds`,
         detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} ended the run with their holds at least 90% full, mostly with ${top.map(([g, n]) => `${g} (${Math.round(n)})`).join(', ')}. ` +
           'A drone with a full hold can\'t buy or make anything. Selling what doesn\'t sell for less, making only what is wanted, or scrapping can make room.',
-        links: [{ kind: 'drone', drone: last[0].id, day: days - 1 }, ...top.slice(0, 2).map(([g]) => ({ kind: 'market' as const, place: home, good: g })), { kind: 'day', day: from }] });
+        links: [{ kind: 'drone', drone: last[0].id, day: days - 1 }, ...top.slice(0, 2).map(([g]) => ({ kind: 'market' as const, place: home, good: g })), { kind: 'day', day: from },
+          { kind: 'waits', query: { kind: 'resource', good: top[0][0] } }] });
     }
   }
 
@@ -112,7 +114,8 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
         detail: `From ${dayName(w.from)}, drones at ${place(w.place)} bid for up to ${Math.round(w.units)} ${w.good}, and none was offered.` +
           (wanted.length > 1 ? ` Also wanted and not offered: ${wanted.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
           ' Something upstream isn\'t making it, or a maker can\'t get its inputs.',
-        links: [{ kind: 'market', place: w.place, good: w.good, day: w.from }, ...wanted.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good }))] });
+        links: [{ kind: 'market', place: w.place, good: w.good, day: w.from }, ...wanted.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good })),
+          { kind: 'waits', query: { kind: 'bid', good: w.good, place: w.place } }] });
     }
     if (unsold.length) {
       const u = unsold[0];
@@ -121,7 +124,8 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
         detail: `From ${dayName(u.from)}, up to ${Math.round(u.units)} ${u.good} sat on offer at ${place(u.place)} with no buyer.` +
           (unsold.length > 1 ? ` Also unsold: ${unsold.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
           ' Either it costs more than buyers will pay, or more is made than is used.',
-        links: [{ kind: 'market', place: u.place, good: u.good, day: u.from }, ...unsold.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good }))] });
+        links: [{ kind: 'market', place: u.place, good: u.good, day: u.from }, ...unsold.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good })),
+          { kind: 'waits', query: { kind: 'offer', good: u.good, place: u.place } }] });
     }
     if (crossed.length) {
       const c = crossed[0];
@@ -145,7 +149,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
       out.push({ id: `ore-${body}-${ore}`, severity: 'warning', day: from,
         title: `${ore} at ${place(body)} ran low on ${dayName(from)}`,
         detail: `Of ${Math.round(max)} ${ore}, ${Math.round(left)} is left. Deposits refill slowly: mining has to move to other bodies, which needs surveys (bought or made) and engines that last the trip.`,
-        links: [{ kind: 'market', place: sim.world.arrival, good: ore, day: from }, { kind: 'day', day: from }] });
+        links: [{ kind: 'market', place: sim.world.arrival, good: ore, day: from }, { kind: 'day', day: from }, { kind: 'waits', query: { kind: 'deposit', good: ore } }] });
     }
   }
 
@@ -191,7 +195,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
       out.push({ id: 'stuck', severity: stuck.length >= snap.length / 4 ? 'serious' : 'warning', day: Math.max(0, days - 5),
         title: `${plural(stuck.length, 'drone')} stuck most of the last days`,
         detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} spent over half their time on failed actions or waiting with full holds. The drone explorer shows when each got stuck; its log and failed actions say why.`,
-        links: [...stuck.slice(0, 2).map(s => ({ kind: 'drone' as const, drone: s.id })), { kind: 'role', role: top }] });
+        links: [...stuck.slice(0, 2).map(s => ({ kind: 'drone' as const, drone: s.id })), { kind: 'role', role: top }, { kind: 'waits', query: { kind: 'drone', role: top } }] });
     }
     const total = sim.moneySupply;
     if (idleCents >= total * 0.3) {
