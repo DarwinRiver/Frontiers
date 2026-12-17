@@ -58,6 +58,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const [download] = await Promise.all([p.waitForEvent('download'), p.click('#save-card')]);
     const card = join(dir, download.suggestedFilename());
     await download.saveAs(card);
+    await p.selectOption('#sample', 'trader');
+    check(await p.textContent('#fleet-name') === 'Trader' && !(await p.textContent('#checks'))?.match(/error/i), 'the Trader sample loads with no errors');
     await p.selectOption('#sample', 'bootstrap');
     check(await p.textContent('#fleet-name') === 'Bootstrap', 'a sample loads');
     await p.setInputFiles('#file', card);

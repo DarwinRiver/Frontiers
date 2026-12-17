@@ -5,7 +5,7 @@ You write one JavaScript program to run a fleet of drones. Its drones arrive in 
 
 - [Play it](https://ludocia.github.io/Frontiers/)
 - [Players' guide](docs/guide.md): the program interface, recipes and rules
-- Samples: [Lesson 1](samples/lesson1-one-drone.js), [Lesson 2](samples/lesson2-trading.js), [Starter](samples/starter.js)
+- Samples: [Lesson 1](samples/lesson1-one-drone.js), [Lesson 2](samples/lesson2-trading.js), [Starter](samples/starter.js), [Trader](samples/trader.js)
 - [Design spec (draft)](docs/design.md)
 - [Runtime speed benchmark](bench/README.md)
 
