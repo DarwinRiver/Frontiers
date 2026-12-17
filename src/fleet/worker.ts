@@ -366,9 +366,10 @@ class Me {
   /**
    * Waits, dormant (nothing wears), for some hours, or until the market here
    * offers a good at `max` or less ({ buy: 'fuel', max: 3 }) or bids for one
-   * at `min` or more ({ sell: 'ferrite', min: 1 }). Resolves with woke: 'time' or 'market'.
+   * at `min` or more ({ sell: 'ferrite', min: 1 }), or until someone buys
+   * from its offer of a good ({ sold: 'hull kit' }). Resolves with woke: 'time' or 'market'.
    */
-  wait(hours = 1, until?: { buy: string; max?: number } | { sell: string; min?: number }) {
+  wait(hours = 1, until?: { buy: string; max?: number } | { sell: string; min?: number } | { sold: string }) {
     return this._act(opt({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)), until }) as Action);
   }
   offer(good: string, price: number, keep = 0) { return this._act({ type: 'offer', good, price, keep } as Action); }
