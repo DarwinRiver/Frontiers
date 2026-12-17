@@ -166,18 +166,18 @@ Fit one with `me.install('mining bot II')`. It goes in place of the module of th
 
 | Make | From | With | Batch time |
 |---|---|---|---|
-| 5 alloy | 10 iridite, 10 metal | refinery | 2 h |
+| 5 alloy | 5 iridite, 5 metal | refinery | 2 h |
 | 4 ceramic | 4 silicon, 2 iridite | refinery | 2 h |
-| 1 processor | 2 chips, 1 ceramic, 1 alloy | fabricator | 1 h |
-| 1 drive | 3 alloy, 1 tank, 5 helion | fabricator | 1 h |
-| engine III | 3 alloy, 1 processor, 2 drives | assembler | 8 h |
-| scanner III | 1 alloy, 3 processors | assembler | 8 h |
-| mining bot III | 4 alloy, 1 processor, 2 bearings | assembler | 8 h |
-| refinery III | 4 alloy, 1 processor, 2 tanks, 2 ceramic | assembler | 8 h |
-| fabricator III | 3 alloy, 2 processors, 2 bearings | assembler | 8 h |
-| assembler III | 4 alloy, 3 processors, 2 bearings | assembler | 10 h |
-| cargo pod III | 4 alloy, 2 ceramic | assembler | 4 h |
-| hull kit II | 10 alloy, 10 plates, 2 processors | assembler | 12 h |
+| 2 processors | 2 chips, 1 ceramic, 1 alloy | fabricator | 1 h |
+| 1 drive | 2 alloy, 1 tank, 5 helion | fabricator | 1 h |
+| engine III | 2 alloy, 1 processor, 1 drive | assembler | 8 h |
+| scanner III | 1 alloy, 1 processor | assembler | 8 h |
+| mining bot III | 2 alloy, 1 processor, 1 bearing | assembler | 8 h |
+| refinery III | 2 alloy, 1 processor, 1 tank, 1 ceramic | assembler | 8 h |
+| fabricator III | 2 alloy, 1 processor, 1 bearing | assembler | 8 h |
+| assembler III | 2 alloy, 1 processor, 2 bearings | assembler | 10 h |
+| cargo pod III | 2 alloy, 1 ceramic | assembler | 4 h |
+| hull kit II | 4 alloy, 10 plates, 1 processor | assembler | 12 h |
 
 **Mk III modules** do twice a Mk I's work. A Mk III engine flies 1.5 times as fast, burns half the fuel and lasts twice as long, and a Mk III cargo pod adds 300 units of room. A drone can mix marks: `me.install('mining bot III')` goes in place of the module of that type that does least.
 

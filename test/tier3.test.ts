@@ -54,7 +54,7 @@ test('every system has iridite and helion, none at the arrival body', () => {
 
 test('the tier-3 chain: alloy and ceramic in a refinery, processors and drives in a fabricator', () => {
   const sim = fresh(), refiner = byIdentity(sim, 'refiner'), maker = byIdentity(sim, 'manufacturer');
-  refiner.add('iridite', 12); refiner.add('metal', 10); refiner.add('silicon', 4);
+  refiner.add('iridite', 7); refiner.add('metal', 5); refiner.add('silicon', 4);
   assert.ok(doOne(sim, refiner, { type: 'make', recipe: 'alloy' }).result.ok);
   assert.ok(doOne(sim, refiner, { type: 'make', recipe: 'ceramic' }).result.ok);
   assert.equal(refiner.has('alloy'), 5);
@@ -63,7 +63,7 @@ test('the tier-3 chain: alloy and ceramic in a refinery, processors and drives i
   maker.add('chip', 2); maker.add('ceramic', 1); maker.add('alloy', 4); maker.add('tank', 1); maker.add('helion', 5);
   assert.ok(doOne(sim, maker, { type: 'make', recipe: 'processor' }).result.ok);
   assert.ok(doOne(sim, maker, { type: 'make', recipe: 'drive' }).result.ok);
-  assert.equal(maker.has('processor'), 1);
+  assert.equal(maker.has('processor'), 2);
   assert.equal(maker.has('drive'), 1);
 });
 

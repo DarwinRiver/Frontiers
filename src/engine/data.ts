@@ -136,20 +136,20 @@ export const RECIPES: Readonly<Record<string, Recipe>> = Object.fromEntries([
   recipe('assembler II', 'assembler', { plate: 5, chip: 4, bearing: 2 }, { 'assembler II': 1 }, 8),
   recipe('cargo pod II', 'assembler', { plate: 4, tank: 3 }, { 'cargo pod II': 1 }, 3),
   // Tier 3 (#18): rare ores (iridite on a few metallic asteroids, helion on gas giants)
-  recipe('alloy', 'refinery', { iridite: 10, metal: 10 }, { alloy: 5 }, 2),
+  recipe('alloy', 'refinery', { iridite: 5, metal: 5 }, { alloy: 5 }, 2),
   recipe('ceramic', 'refinery', { silicon: 4, iridite: 2 }, { ceramic: 4 }, 2),
-  recipe('processor', 'fabricator', { chip: 2, ceramic: 1, alloy: 1 }, { processor: 1 }, 1),
-  recipe('drive', 'fabricator', { alloy: 3, tank: 1, helion: 5 }, { drive: 1 }, 1),
-  // Mk III modules: tier-3 parts
-  recipe('engine III', 'assembler', { alloy: 3, processor: 1, drive: 2 }, { 'engine III': 1 }, 8),
-  recipe('scanner III', 'assembler', { alloy: 1, processor: 3 }, { 'scanner III': 1 }, 8),
-  recipe('mining bot III', 'assembler', { alloy: 4, processor: 1, bearing: 2 }, { 'mining bot III': 1 }, 8),
-  recipe('refinery III', 'assembler', { alloy: 4, processor: 1, tank: 2, ceramic: 2 }, { 'refinery III': 1 }, 8),
-  recipe('fabricator III', 'assembler', { alloy: 3, processor: 2, bearing: 2 }, { 'fabricator III': 1 }, 8),
-  recipe('assembler III', 'assembler', { alloy: 4, processor: 3, bearing: 2 }, { 'assembler III': 1 }, 10),
-  recipe('cargo pod III', 'assembler', { alloy: 4, ceramic: 2 }, { 'cargo pod III': 1 }, 4),
+  recipe('processor', 'fabricator', { chip: 2, ceramic: 1, alloy: 1 }, { processor: 2 }, 1),
+  recipe('drive', 'fabricator', { alloy: 2, tank: 1, helion: 5 }, { drive: 1 }, 1),
+  // Mk III modules: tier-3 parts (#46: cheap enough for a colony of about 50 drones to reach)
+  recipe('engine III', 'assembler', { alloy: 2, processor: 1, drive: 1 }, { 'engine III': 1 }, 8),
+  recipe('scanner III', 'assembler', { alloy: 1, processor: 1 }, { 'scanner III': 1 }, 8),
+  recipe('mining bot III', 'assembler', { alloy: 2, processor: 1, bearing: 1 }, { 'mining bot III': 1 }, 8),
+  recipe('refinery III', 'assembler', { alloy: 2, processor: 1, tank: 1, ceramic: 1 }, { 'refinery III': 1 }, 8),
+  recipe('fabricator III', 'assembler', { alloy: 2, processor: 1, bearing: 1 }, { 'fabricator III': 1 }, 8),
+  recipe('assembler III', 'assembler', { alloy: 2, processor: 1, bearing: 2 }, { 'assembler III': 1 }, 10),
+  recipe('cargo pod III', 'assembler', { alloy: 2, ceramic: 1 }, { 'cargo pod III': 1 }, 4),
   // The bigger hull: 6 slots, a bigger hold and a longer life
-  recipe('hull kit II', 'assembler', { alloy: 10, plate: 10, processor: 2 }, { 'hull kit II': 1 }, 12),
+  recipe('hull kit II', 'assembler', { alloy: 4, plate: 10, processor: 1 }, { 'hull kit II': 1 }, 12),
 ].map(r => [r.name, r]));
 
 /** Hulls, tanks, speeds and rates (Mk I) */
