@@ -118,7 +118,7 @@ export interface WakeView {
 }
 
 export type ToWorker =
-  | { type: 'init'; source: string; seed: number; world: WorldInfo; running?: SharedArrayBuffer }
+  | { type: 'init'; source: string; seed: number; world: WorldInfo; running?: SharedArrayBuffer; /** The identities of the fleet's starting drones, whose functions the program must have */ starting?: string[] }
   | Round
   /** A Round, as JSON */
   | string;

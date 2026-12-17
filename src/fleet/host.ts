@@ -115,7 +115,8 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
     await Promise.all(conns.map(async (c, f) => {
       const seed = Math.floor(new Rng(f === 0 ? `${sim.world.seed}:fleet` : `${sim.world.seed}:fleet:${f}`).next() * 2 ** 32);
       try {
-        const ready = await c.ask({ type: 'init', source: sources[f], seed, world, running: c.shared }, 'load');
+        const starting = sim.drones.filter(x => x.fleet === f).map(x => x.identity);
+        const ready = await c.ask({ type: 'init', source: sources[f], seed, world, running: c.shared, starting }, 'load');
         if (ready.type === 'ready' && ready.error) throw new Error(ready.error);
       } catch (e) { stopFleet(f, e); }
     }));

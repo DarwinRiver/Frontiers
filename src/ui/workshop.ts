@@ -4,6 +4,7 @@
 import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';
 import { FLEET_COLOURS } from './charts.ts';
+import { FIRST_LANDING } from '../engine/scenario.ts';
 
 const STORE = 'frontiers:code', RIVALS = 'frontiers:rivals';
 /** Rivals a game can have besides the player's own fleet */
@@ -33,9 +34,10 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   } catch (e) {
     errors.push(`The code can't run: ${e instanceof Error ? e.message : String(e)}.`);
   }
-  if (!/\basync\s+function\s+drone\s*\(|\b(?:const|let|var)\s+drone\s*=\s*async\b/.test(code)) {
-    errors.push('The code needs an async function drone(me): every drone runs it.');
-  }
+  // Every starting drone runs the function its identity names
+  const has = (name: string) => new RegExp(`\\basync\\s+function\\s+${name}\\s*\\(|\\b(?:const|let|var)\\s+${name}\\s*=\\s*async\\b`).test(code);
+  const missing = [...new Set(FIRST_LANDING.fleet.map(d => d.identity.split(':')[0]))].filter(n => !has(n));
+  if (missing.length) errors.push(`Each starting drone runs the function named by its identity. Add ${missing.map(n => `async function ${n}(me)`).join(', ')}.`);
   warnings.push(...Cards.fieldWarnings(code));
   if (!Cards.describe(code).fields.name) warnings.push('Give your fleet a name with a "// @name" line at the very top, so its card and results show it.');
   return { errors, warnings };
@@ -116,7 +118,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
       return result.code;
     }
     const text = await file.text();
-    if (!/\bdrone\b/.test(text)) { fail(`${file.name} doesn't look like a fleet program: it should have an async function drone(me).`); return null; }
+    if (!/\basync\s+function\b|=\s*async\b/.test(text)) { fail(`${file.name} doesn't look like a fleet program: it should have an async function for each kind of drone, such as async function miner(me).`); return null; }
     lastRepaired = '';
     return text;
   }

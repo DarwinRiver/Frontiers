@@ -109,8 +109,8 @@
       <div class="ex-legend" id="lg-fleets"></div><div class="ex-chart" id="ch-fleets" aria-label="Working drones by fleet, a day"></div></section>
     <section class="card" id="fleet-money-card" hidden><h2>Money by fleet</h2><p class="note">Credits each fleet holds now (the total never changes)</p>
       <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by fleet"></div></section>
-    <section class="card"><h2>Drones by role</h2><p class="note">Working drones at the end of each day</p>
-      <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by role, a day"></div></section>
+    <section class="card"><h2>Drones by function</h2><p class="note">Working drones at the end of each day</p>
+      <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by function, a day"></div></section>
     <section class="card activity-card">
       <div class="card-head"><h2>What the drones did</h2>
         <div class="toolbar"><select id="act-fleet" aria-label="Which fleet" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
@@ -145,8 +145,8 @@
       <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
     <section class="card"><h2>Prices</h2><p class="note">Average price paid a day, in credits</p>
       <div class="ex-legend" id="lg-prices"></div><div class="ex-chart" id="ch-prices" aria-label="Average prices a day"></div></section>
-    <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by role, now (the total never changes)</p>
-      <div class="ex-chart" id="ch-money" aria-label="Credits held by role"></div></section>
+    <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by the function each drone runs, now (the total never changes)</p>
+      <div class="ex-chart" id="ch-money" aria-label="Credits held by function"></div></section>
     <section class="card"><h2>Output</h2><p class="note">Goods made a day</p>
       <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
     <section class="card"><h2>Ore left</h2><p class="note">In the deposits the colony has surveyed</p>
@@ -181,6 +181,9 @@
         <div><h3>Order book</h3><p class="note">Units wanted and offered at the end of each day</p>
           <div class="ex-legend" id="lg-ex-book"></div><div class="ex-chart" id="ch-ex-book" aria-label="Units wanted and offered a day"></div></div>
       </div>
+      <h3>Who traded it, by function</h3>
+      <p class="note">Every trade of this good here over the run, by the function the seller and the buyer run. Drones never learn who they trade with; you can</p>
+      <div class="table-wrap"><table id="ex-flows"><thead><tr><th>Sold by</th><th>Bought by</th><th class="n">Units</th><th class="n">Trades</th><th class="n">Average price</th><th>Last</th></tr></thead><tbody></tbody></table></div>
     </section>
 
     <section class="card drones-card">

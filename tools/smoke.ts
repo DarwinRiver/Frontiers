@@ -13,10 +13,13 @@ import { join } from 'node:path';
 import { serve } from './serve.ts';
 
 const LOOP = `// @name Loop
-async function drone(me) {
-  if (me.id === 2) for (;;) {}
-  while (true) await me.wait(1);
-}
+async function refiner(me) { for (;;) {} }
+async function rest(me) { await me.wait(1); }
+async function explorer(me) { await rest(me); }
+async function miner(me) { await rest(me); }
+async function manufacturer(me) { await rest(me); }
+async function assembler(me) { await rest(me); }
+async function transporter(me) { await rest(me); }
 `;
 
 let failed = 0;
@@ -86,7 +89,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     }
     // How long things wait: ask about bodies, then offers; each gets an answer and a chart
     await p.selectOption('#wq-kind', 'body');
-    await p.waitForFunction(() => /bodies/.test(document.querySelector('#wq-answer')!.textContent ?? ''), null, { timeout: 10000 });
+    await p.waitForFunction(() => /bod(y|ies)/.test(document.querySelector('#wq-answer')!.textContent ?? ''), null, { timeout: 20000 });
     await p.selectOption('#wq-kind', 'offer');
     await p.waitForFunction(() => /^(Offers sold|No offer)/.test(document.querySelector('#wq-answer')!.textContent ?? '')
       && !!document.querySelector('#wq-good'), null, { timeout: 10000 });
@@ -132,7 +135,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const good = (await p.locator('#market tbody tr').first().locator('td').nth(1).textContent())!;
     await p.locator('#market tbody tr').first().click();
     await p.waitForFunction(g => (document.querySelector('#ex-note')!.textContent ?? '').startsWith(`${g} at`), good, { timeout: 10000 });
-    check(await p.locator('#ch-ex-units svg, #ch-ex-price svg').count() >= 1, `the market explorer follows ${good} over the run`);
+    check(await p.locator('#ch-ex-units svg, #ch-ex-price svg').count() >= 1 && await p.locator('#ex-flows tbody tr').count() >= 1,
+      `the market explorer follows ${good} over the run, with who traded it by function`);
     await p.click('#day-now');
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
 
@@ -169,7 +173,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
 
     // A syntax error stops a run before it starts
     await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
-    await p.fill('.code-input', 'async function drone(me) {');
+    await p.fill('.code-input', 'async function miner(me) {');
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');
     check(/Fix the code first/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');

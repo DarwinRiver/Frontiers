@@ -224,6 +224,16 @@ test('the history keeps every trade, action and day, and the view can look back 
   assert.equal(deps.done + deps.open, surveyedDeposits);
   assert.ok(history.waits({ kind: 'deposit', good: 'ferrite' }).done >= 1, 'the home ferrite was mined');
 
+  // Who traded a good, by function: the flows add up to every trade of it there
+  const arrival = sim.world.arrival;
+  for (const good of ['ferrite', 'fuel', 'metal']) {
+    const flows = history.flows(arrival, good);
+    const units = history.trades.filter(t => t.place === arrival && t.good === good).reduce((n, t) => n + t.units, 0);
+    assert.equal(flows.reduce((n, f) => n + f.units, 0), units, good);
+    assert.ok(flows.every((f, i) => i === 0 || flows[i - 1].units >= f.units));
+  }
+  assert.ok(history.flows(arrival, 'ferrite').some(f => f.seller === 'miner'), 'miners sold ferrite');
+
   // The overview: one row a kind, matching its question; time lost recounted for drones
   const rows = history.overview();
   assert.deepEqual(rows.map(r => r.kind), ['drone', 'equipment', 'resource', 'bid', 'offer', 'deposit', 'body']);

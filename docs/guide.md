@@ -6,21 +6,30 @@ New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and
 
 ## Your program
 
-Your program defines one function. Every drone runs it, once, from the moment it arrives or is launched:
+Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. Your six starting drones are launched as `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` and `transporter`, so your program needs a function for each:
 
 ```js
-async function drone(me) {
-  while (true) {
-    if (me.identity === 'miner') await me.mine('ice');
-    else await me.wait(24);
-  }
+// Shared: any function can call it
+async function sellAll(me, good, price) {
+  if (me.has(good) > 0) await me.offer(good, price);
+  else await me.wait(6);
 }
+
+async function miner(me) {
+  if (me.holdFree >= 10) await me.mine('ice');
+  else await sellAll(me, 'ice', 2);
+}
+
+async function explorer(me) { await me.wait(24); }
+// refiner, manufacturer, assembler and transporter the same way
 ```
 
+- **The name picks the function.** A drone runs the function named by its identity, up to any `:`. Anything after the `:` is for the drone to read: a drone launched with `me.launch('miner:silicate', 200)` runs `miner(me)`, and can read `'silicate'` from `me.identity`. Launching a name your program has no function for is refused, and a missing function for a starting drone stops the run before it starts.
+- **It is called again each time it returns.** So a drone's function usually decides one thing, does it and returns, and the next call decides again. (A `while (true)` loop inside it works too.) If it returns without taking an action, it waits a game minute before the next call.
 - `me` is the drone running the function. Each drone gets its own `me`.
 - **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
 - **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
-- **Each drone runs its own copy of your program.** Variables outside `drone` belong to that drone alone, like the Starter's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
+- **Each drone runs its own copy of your program.** Variables outside its function belong to that drone alone, like the Starter's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
 - **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops the whole fleet and names the drone.
 - `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same seed and program always play the same game.
 
@@ -33,7 +42,7 @@ Comment lines at the very top of the code set what the fleet's card shows: `// @
 | Property | What it is |
 |---|---|
 | `me.id` | Its number, unique in the run |
-| `me.identity` | The text it was launched with, such as `'miner'` or `'miner:ice:2'`. The game gives it no meaning; your program decides what it means |
+| `me.identity` | The text it was launched with, such as `'miner'` or `'miner:ice:2'`. The part before any `:` names the function it runs; the rest is yours to use |
 | `me.place` | Where it is (a body's id), or `null` while travelling |
 | `me.time`, `me.day` | Game minutes, and game days, since arrival |
 | `me.credits` | Its money |
@@ -197,7 +206,7 @@ The run screen keeps the whole run's history, so once a run is over (or while it
   An order cancelled and posted again within 2 hours, as when a drone changes its price, keeps waiting.
 
   Under the bars, two charts show the same question over the run. **Waiting at the end of each day** counts how many were still waiting when each day ended, stacked by how long they had waited so far (under 1 day to 2+ weeks); clicking a day looks back at it. **How long they took, by the day they started** draws, in hours, the median and the 1-in-10 wait of those that started each day and have ended. Recent days look quicker, because their long waits haven't ended yet.
-- **Market explorer:** follow one good at one place over the whole run: the average price paid each day with the best bid and ask at the end of each day, the units traded each day, and the units wanted and offered at the end of each day. Click a row of the market panel to explore it. A line under the title says how often the good was offered but not sold, or wanted but not offered, and whether buyers and sellers waited at matching prices (orders fill only when a drone buys or sells).
+- **Market explorer:** follow one good at one place over the whole run: the average price paid each day with the best bid and ask at the end of each day, the units traded each day, and the units wanted and offered at the end of each day. Click a row of the market panel to explore it. Under the charts, **who traded it, by function** lists every trade of the good there by the function the seller and buyer run (miner to refiner, refiner to manufacturer, ...): units, trades, average price and the last day. Drones never learn who they trade with, but you can, so you can see which kinds of drone a market really serves. A line under the title says how often the good was offered but not sold, or wanted but not offered, and whether buyers and sellers waited at matching prices (orders fill only when a drone buys or sells).
 - **Drone explorer:** follows the drone you clicked over the whole run: how it spent each day (travel, mine, make, trade, survey, stuck or idle; stuck means an action failed or it waited with its hold full), its credits with what it earned and spent each day, its hull and modules' condition, and how full its hold was. A line under the title sums up where its time and money went.
 - **Drone inspector:** what the drone had and held at the end of the day, every action it started that day (and why any failed), its trades that day, and its log. Trades show the other drone's number: the history shows who traded with whom, though drones themselves never learn it.
 

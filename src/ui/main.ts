@@ -542,6 +542,19 @@ function explorer(t: Tick): void {
     `Offered but none sold on ${unsold} of ${ended.length} days; wanted but none offered on ${unmet}.`];
   if (crossed) parts.push(`On ${crossed} days the best bid was at or above the best ask at the end of the day: a buyer and a seller both waited, because orders fill only when a drone buys or sells.`);
   $('ex-note').textContent = `${ex!.good} at ${world.bodies[ex!.place].name}: ${parts.join(' ')}`;
+  // Who traded it, by the functions sellers and buyers run
+  const flows = t.explorer!.flows;
+  const body = $('ex-flows').querySelector('tbody')!;
+  const fkey = JSON.stringify([ex!.place, ex!.good, flows.map(f => [f.seller, f.buyer, f.units])]);
+  if (body.dataset.key !== fkey) {
+    body.dataset.key = fkey;
+    body.replaceChildren(...(flows.length ? flows.slice(0, 12).map(f => {
+      const tr = document.createElement('tr');
+      for (const [text, cls] of [[f.seller, ''], [f.buyer, ''], [num(f.units), 'n'], [num(f.trades), 'n'], [f.average.toFixed(2), 'n'], [dayName(f.last), '']])
+        { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.append(td); }
+      return tr;
+    }) : [Object.assign(document.createElement('tr'), { innerHTML: '<td colspan="6" class="note">Never traded here.</td>' })]));
+  }
 }
 
 /** How a drone spends its time, in stacking order (checked with the palette validator, neighbours apart):
@@ -659,6 +672,7 @@ function span(m: number): string {
   const d = n(m / 1440, m < 14400 ? 1 : 0);
   return `${d} ${d === '1' ? 'day' : 'days'}`;
 }
+let waitsAsked = false;
 function sendWaits(): void { send({ type: 'waits', query: waitQuery }); }
 /** Asks a latency question and brings its answer into view */
 function askWaits(q: WaitQuery): void {
@@ -742,6 +756,12 @@ function waitSelect(id: string, label: string, items: [string, string][], value:
 function waitsCard(t: Tick): void {
   waitOverview(t.waitOverview);
   const a = t.waits, q = waitQuery, kind = q.kind;
+  // An answer to an earlier question (the new one is still on its way): ask again, and don't show it
+  if (JSON.stringify(a.query) !== JSON.stringify(q)) {
+    $('wq-answer').textContent = 'Working it out…';
+    if (!waitsAsked) { waitsAsked = true; setTimeout(() => { waitsAsked = false; sendWaits(); }, 250); }
+    return;
+  }
   const kindSel = $<HTMLSelectElement>('wq-kind');
   if (document.activeElement !== kindSel) kindSel.value = kind;
   // The rest of the question, by what is asked about
@@ -767,7 +787,7 @@ function waitsCard(t: Tick): void {
       q.place === undefined ? '' : String(q.place), v => pick('place', v, true)));
   }
   if (kind !== 'body' && kind !== 'deposit') {
-    const [anyRole, role] = kind === 'drone' ? ['of every role', (r: string) => `that are ${r}s`]
+    const [anyRole, role] = kind === 'drone' ? ['of every function', (r: string) => `that are ${r}s`]
       : kind === 'resource' ? ['held by any drone', (r: string) => `held by ${r}s`]
       : kind === 'equipment' ? ['on any drone', (r: string) => `on ${r}s`] : ['by any drone', (r: string) => `by ${r}s`];
     parts.push(waitSelect('wq-role', 'Which drones', [['', anyRole], ...a.roles.map(r => [r, role(r)] as [string, string])], q.role ?? '', v => pick('role', v)));

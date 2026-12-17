@@ -41,26 +41,22 @@ const OLD = 0.08;
 const census = { miner: 1, refiner: 1, manufacturer: 1, assembler: 1, explorer: 1, transporter: 1 };
 const retired = new Set();         // drones that have launched their successor
 
-async function drone(me) {
+/** What every drone does before its own work; returns whether that took an action */
+async function routine(me) {
   const role = me.identity.split(':')[0];
-  while (true) {
-    if (retired.has(me.id)) {
-      // Retired: it keeps everything it holds on offer, so nothing useful is lost
-      const unsold = Object.keys(me.cargo).find(g => PRICE[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
-      if (unsold) await me.offer(unsold, PRICE[unsold]);
-      else await me.wait(24);
-      continue;
-    }
-    if (await outfit(me, role)) continue;
-    if (await invest(me, role)) continue;
-    if (await upkeep(me)) continue;
-    if (role === 'miner') await miner(me);
-    else if (role === 'refiner') await refiner(me);
-    else if (role === 'manufacturer') await manufacturer(me);
-    else if (role === 'assembler') await assembler(me);
-    else if (role === 'explorer') await explorer(me);
+  if (retired.has(me.id)) {
+    // Retired: it keeps everything it holds on offer, so nothing useful is lost
+    const unsold = Object.keys(me.cargo).find(g => PRICE[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
+    if (unsold) await me.offer(unsold, PRICE[unsold]);
     else await me.wait(24);
+    return true;
   }
+  return await outfit(me, role) || await invest(me, role) || await upkeep(me);
+}
+
+async function transporter(me) {
+  if (await routine(me)) return;
+  await me.wait(24);
 }
 
 // ---- Prices -----------------------------------------------------------------
@@ -175,6 +171,7 @@ const homeDeposit = (me, ore) => me.knows(HOME)?.deposits.find(d => d.ore === or
 const ranOut = new Map();          // drone id -> { ore: time it found the ore gone }
 
 async function miner(me) {
+  if (await routine(me)) return;
   // Keep some ice for fuel on hand; the rest of the hold is ferrite
   const ore = me.has('ice') < 30 ? 'ice' : 'ferrite';
   const full = me.holdFree < 20;
@@ -206,6 +203,7 @@ async function miner(me) {
 }
 
 async function refiner(me) {
+  if (await routine(me)) return;
   for (const good of ['fuel', 'metal']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (me.has('water') >= 10) { await me.make('fuel', Math.floor(me.has('water') / 10)); return; }
   if (me.has('ice') >= 10 && me.has('fuel') < 60) { await me.make('water', Math.floor(Math.min(me.has('ice'), 60) / 10)); return; }
@@ -216,6 +214,7 @@ async function refiner(me) {
 }
 
 async function manufacturer(me) {
+  if (await routine(me)) return;
   for (const good of ['plate', 'circuit']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   if (me.has('circuit') < 10 && me.has('metal') >= 3) { await me.make('circuit', Math.min(5, Math.floor(me.has('metal') / 3))); return; }
   if (me.has('plate') < 30 && me.has('metal') >= 2) { await me.make('plate', Math.min(15, Math.floor(me.has('metal') / 2))); return; }
@@ -252,6 +251,7 @@ async function makeOne(me, good) {
 }
 
 async function assembler(me) {
+  if (await routine(me)) return;
   // Keep everything it has made on offer (but a spare assembler module, kept
   // for itself: once its own wears out, only another assembler could make one)
   for (const m of ['hull kit', ...IN_USE]) if (me.has(m) > (m === 'assembler' ? 1 : 0)) if (await sellAtMarket(me, m)) return;
@@ -270,6 +270,7 @@ async function assembler(me) {
 }
 
 async function explorer(me) {
+  if (await routine(me)) return;
   for (const s of me.madeSurveys) {
     if (me.place !== HOME) break;
     if (!me.orders.some(o => o.good === 'survey' && o.place === s.place)) { await me.offerSurvey(s.place, PRICE.survey); return; }
