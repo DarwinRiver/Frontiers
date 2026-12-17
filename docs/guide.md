@@ -2,7 +2,7 @@
 
 You write one JavaScript program for a fleet of drones. Six drones arrive at an asteroid in a new star system with modules, a full tank, 1,000 credits each, and nothing else. Everything the colony becomes, it makes there: it mines ore, refines it, makes parts, builds modules and hull kits, and launches new drones. Drones trade with each other on the market, and that's the only way goods and credits move between them.
 
-New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lesson 2, then read the **Starter** fleet.
+New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lesson 2, then read the **Starter** fleet. The **Trader** is the Starter with a different plan: its transporters buy goods where they're cheap and sell them where they're wanted, and some miners work deposits away from home. Run the two against each other and compare.
 
 ## Your program
 

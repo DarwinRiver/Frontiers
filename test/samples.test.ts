@@ -9,8 +9,9 @@ import { nodeWorker } from '../src/fleet/node.ts';
 import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
-async function play(file: string, days: number, seed = '1') {
+async function play(file: string, days: number, seed = '1', watch?: (sim: Sim) => void) {
   const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
+  watch?.(sim);
   const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
   const logs: string[] = [];
   const report = await runFleet(sim, readFileSync(new URL(`../samples/${file}`, import.meta.url), 'utf8'), {
@@ -55,4 +56,20 @@ for (const seed of ['1', '2', '3']) {
 test('the starter card reaches 25 working drones on at least two of three seeds', () => {
   assert.equal(grown.length, 3);
   assert.ok(grown.filter(Boolean).length >= 2, `grew on ${grown.filter(Boolean).length} of 3`);
+});
+
+test('the trader card grows, and its transporters buy away from home and sell elsewhere (seed 1, 180 days)', async () => {
+  const sim0 = { trips: 0, boughtAway: 0, sold: 0 };
+  const { sim, report, reached } = await play('trader.js', 180, '1', s => {
+    s.onAct = (d, action, _doing, why) => {
+      if (why !== null || !d.identity.startsWith('transporter')) return;
+      if (action.type === 'travel') sim0.trips++;
+      if (action.type === 'buy' && d.place !== s.world.arrival) sim0.boughtAway++;
+      if (action.type === 'sell') sim0.sold++;
+    };
+  });
+  assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
+  for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10']) assert.ok(reached.has(m), `reaches ${m}`);
+  assert.ok(sim.drones.some(d => d.identity === 'miner:away'), 'launches field miners');
+  assert.ok(sim0.trips >= 6 && sim0.boughtAway >= 2 && sim0.sold >= 2, `transporters trade: ${JSON.stringify(sim0)}`);
 });
