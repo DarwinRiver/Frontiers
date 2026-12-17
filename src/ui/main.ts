@@ -400,7 +400,7 @@ function charts(t: Tick): void {
       segs: [at.fleets?.[i]?.money ?? 0] })), [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
   }
 
-  const ores = ['ferrite', 'ice', 'silicate', 'carbonite'];
+  const ores = ['ferrite', 'ice', 'silicate', 'carbonite', 'iridite', 'helion'];
   const oreSeries = ores.map((o, i) => ({ name: o, colour: COLOURS[i] }));
   legend($('lg-ore'), oreSeries.map(s => ({ ...s, kind: 'line' as const })));
   if (!busy('ch-ore')) lines($('ch-ore'), oreSeries.map(s => ({ ...s, points: all.map(r => ({ day: r.day, v: r.reserve[s.name] ?? 0 })) })),

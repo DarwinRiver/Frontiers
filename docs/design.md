@@ -76,13 +76,13 @@ So an explorer earns by finding deposits and selling surveys. Miners pay for kno
 
 ## Goods and technology
 
-Goods come in tiers. The first playable version (MVP) has tiers 1 and 2 and the bold goods; more tiers come later.
+Goods come in tiers: tiers 1, 2 and 3 are in the game ([#18](https://github.com/Ludocia/Frontiers/issues/18) added tier 3).
 
 | Tier | Ores | Refined | Parts | Equipment it unlocks |
 |---|---|---|---|---|
 | 1 | **Ferrite**, **Ice** | **Metal**, **Water**, **Fuel** | **Plate**, **Circuit** | **Hull kit**, Mk I modules: **engine**, **scanner**, **mining bot**, **refinery**, **fabricator**, **assembler**, **cargo pod** |
 | 2 | **Silicate**, **Carbonite** | **Silicon**, **Polymer** | **Chip**, **Tank**, **Bearing** | **Station frame**, Mk II modules |
-| 3 | Rare ores (found in few places) | Alloys, ceramics | Processors, drives | Mk III modules, a bigger hull |
+| 3 | **Iridite** (a few metallic asteroids), **Helion** (gas giants) | **Alloy**, **Ceramic** | **Processor**, **Drive** | Mk III modules (twice a Mk I's work), **hull kit II** (a big drone: 6 slots, a bigger hold, a longer-lasting hull) |
 
 - **Better modules, same jobs.** A Mk II mining bot mines more a run than a Mk I; a Mk II engine burns less fuel; a Mk II cargo pod holds more; a Mk II scanner surveys faster and farther. Making a Mk II module needs tier-2 parts, so the colony must find tier-2 ores, refine them and make the parts first.
 - **The tech level** of the colony is the highest tier of goods it has made, and of modules it has working. It is one of the achievements.
