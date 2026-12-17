@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.3
+// @version 2.4
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -23,21 +23,22 @@
 //   its ore there at a discount and waits a while; the transporter sees the
 //   offer (me.whereToBuy), flies out when the load is worth its fuel, buys
 //   it and sells it at home. The miner mines on instead of flying home.
-// - Prices: every drone sets its own, from what its goods cost to make and
-//   what has traded here lately (me.recent). Buyers pay up to what their
-//   products are worth, and bid when nobody sells that cheaply, so sellers
-//   see what's wanted.
+// - Prices: every drone sets its own (see Prices below).
 // - New drones: a drone with savings buys a hull kit and launches the kind
 //   of drone the market lacks (lacking), giving it credits to buy its own
 //   modules and fuel. Not while new drones are already waiting for modules
 //   nobody offers (backlog): another would only sit on its credits too.
 // - Keeping money moving: refiners and manufacturers make tier-2 goods only
 //   to order, and keep more savings before they launch drones, so they can
-//   always buy the inputs for the core chain (ore, metal, plates). A
-//   refiner orders only the ore it lacks, so it never has surplus to sell
-//   off to the next refiner, which would sell it back. New manufacturers
-//   come only when plates or circuits are short: with parts plentiful, more
-//   would only compete for the same metal and go broke.
+//   always buy the inputs for the core chain (ore, metal, plates). Drones
+//   buy only what they lack (more would be surplus they sell off to the
+//   next drone, which sells it back). New manufacturers come only when
+//   plates or circuits are short: more would compete for metal and go broke.
+// - Tier 3, once Mk II modules have sold in the last two weeks: an
+//   assembler with spare credits makes a Mk III mining bot for stock, and
+//   drones buy it when they upgrade. Its parts are made to order: a
+//   manufacturer bids for processor inputs, a refiner orders iridite by
+//   contract, and an untaken contract launches a prospector.
 //
 // WHERE IT STRUGGLES (things to improve)
 // - The home asteroid's ferrite runs out after two or three months. Miners
@@ -45,9 +46,11 @@
 // - Miners end up with over half the colony's credits: there are many of
 //   them, each saving for its next launch. Some colonies still freeze, when
 //   the last drone that can make a module wears out.
-// - It doesn't reach tier 3 (rare ores, Mk III modules, big drones). Making
-//   Mk III parts takes credits and drones from the core chain, and in tests
-//   colonies that tried shrank or froze.
+// - It reaches tier 3 in about one colony in eight (3 of 24 in tests), and then makes only Mk
+//   III mining bots: assemblers are often too poor to stock one, and
+//   iridite prospectors often go broke before they find any. It never
+//   makes drives (from helion, for Mk III engines) or hull kits II for big
+//   drones: try adding them.
 // - It decides which drone to launch from what's on sale, not from which
 //   job pays best (me.recent could tell it).
 // - About half the colonies build a station: an assembler makes a station
@@ -76,9 +79,14 @@ const START = { ice: 1, ferrite: 1, water: 1.5, fuel: 3, metal: 3, plate: 7, cir
   // Equipment: its parts plus a margin
   'hull kit': 110, engine: 60, scanner: 45, 'mining bot': 50, refinery: 60, fabricator: 65, assembler: 90, 'cargo pod': 35,
   'engine II': 150, 'scanner II': 85, 'mining bot II': 95, 'refinery II': 125, 'fabricator II': 110, 'assembler II': 145,
-  'cargo pod II': 115, 'station frame': 360 };
+  'cargo pod II': 115, 'station frame': 360,
+  // Tier 3: rare ores, their products, Mk III modules and the bigger hull kit
+  iridite: 4, alloy: 18, ceramic: 9, processor: 65,
+  'engine III': 380, 'scanner III': 250, 'mining bot III': 185, 'refinery III': 225, 'fabricator III': 235,
+  'assembler III': 330, 'cargo pod III': 105 };
 // Where the tier-2 ores are found, by kind of body
-const ORE_FOUND = { silicate: ['rocky planet', 'rocky moon', 'icy moon'], carbonite: ['carbonaceous asteroid', 'comet'] };
+const ORE_FOUND = { silicate: ['rocky planet', 'rocky moon', 'icy moon'], carbonite: ['carbonaceous asteroid', 'comet'],
+  iridite: ['metallic asteroid'] };
 /** A module is replaced when it works at less than this */
 const WORN = 0.4;
 /** Fuel a new drone buys */
@@ -87,17 +95,14 @@ const NEW_FUEL = 20;
 const SAVINGS = 150, ASSEMBLER_SAVINGS = 400;
 /** Refiners and manufacturers keep more: they buy their inputs before they're paid for what they make */
 const MAKER_SAVINGS = 300;
+/** What a new prospector for a rare ore gets beyond its modules: a survey of where its ore is, and fuel */
+const PROSPECTING = 100;
 /** A drone whose hull is below this launches its successor */
 const OLD = 0.25;
 
 // Each drone runs its own copy of this program: these variables are its
 // own, and it learns about the other drones only through the market
 let retired = false;               // it has launched its successor
-
-// Each kind of drone has its own function below (explorer, miner, refiner,
-// manufacturer, assembler, transporter): the name it was launched with picks
-// it, and it is called again each time it returns. Each one starts with the
-// routine every drone shares, then does one piece of its own work.
 
 /**
  * What every drone does before its own work: once retired, keep what it holds
@@ -199,6 +204,8 @@ async function sellAtMarket(me, good) {
   const price = ask(me, good);
   const bid = me.bestBid(good);
   if (bid !== null && bid >= price) { await me.sell(good, undefined, price); return true; }
+  // Tier-3 goods are made to order: a bid that covers what it cost will do
+  if (world.goods[good]?.tier === 3 && bid !== null && bid >= cost(me, good)) { await me.sell(good, undefined, bid); return true; }
   const order = me.orders.find(o => o.side === 'sell' && o.good === good);
   if (order) {
     if (Math.abs(order.price - price) < 0.01) return false;
@@ -293,7 +300,7 @@ async function outfit(me, role) {
   const missing = Object.keys(want).find(m => (fitted[m] ?? 0) < want[m]);
   // Cargo pods are a bonus: it fits one if it can, but works without
   // (a Mk II may have taken its slot)
-  if (missing === 'cargo pod' && me.modules.length >= (me.station ? 8 : 4)) return false;
+  if (missing === 'cargo pod' && me.modules.length >= me.slots) return false;
   if (missing === 'cargo pod') {
     if (me.has('cargo pod') > 0) { await me.install('cargo pod'); return true; }
     return buyUpTo(me, 'cargo pod', 1, payForKit(me, 'cargo pod'));
@@ -335,18 +342,17 @@ async function invest(me, role) {
   const kind = successor ? role : lacking(me);
   const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : role === 'refiner' || role === 'manufacturer' ? MAKER_SAVINGS : SAVINGS;
   if (!successor && me.credits < keep + startingCost(me, kind) + worth(me, 'hull kit')) return false;
-  // Not while new drones are already waiting for modules nobody offers: another would only wait with them,
-  // holding its credits out of the colony's trade
+  // Not while new drones are already waiting for modules nobody offers (backlog)
   if (!successor && backlog(me, kind)) return false;
   if (me.place !== HOME) return false;
   if (me.has('hull kit') === 0) {
-    // Plenty of credits: pay the asking price (up to a third of them) rather than wait for a cheaper kit;
-    // savings that sit unspent stop the colony's money going round
+    // Plenty of credits: pay the asking price (up to a third of them) rather than wait
     const best = me.bestOffer('hull kit');
     if (best !== null && best <= me.credits / 3 && best > payForKit(me, 'hull kit')) return (await me.buy('hull kit', 1, best)).ok;
     return buyUpTo(me, 'hull kit', 1, payForKit(me, 'hull kit'));
   }
-  const credits = successor ? me.credits : startingCost(me, kind) + 50;
+  // (a prospector for a rare ore also needs a survey of where it is, and fuel to get there)
+  const credits = successor ? me.credits : startingCost(me, kind) + 50 + (kind === 'miner:iridite' ? PROSPECTING : 0);
   const r = await me.launch(kind, credits);
   if (!r.ok) return false;
   if (successor) retired = true;
@@ -371,11 +377,13 @@ async function buildStation(me) {
 
 /** Buys a Mk II of a module type if one is for sale at a fair price; returns whether it bought one */
 async function buyBetter(me, type) {
-  const better = type + ' II';
-  if (me.holdFree < world.goods[better].bulk) return false;
-  const best = me.bestOffer(better);
-  if (best === null || best > payForKit(me, better)) return false;
-  return (await me.buy(better, 1, best)).ok;
+  for (const better of [type + ' III', type + ' II']) {
+    if (me.holdFree < world.goods[better].bulk) return false;
+    const best = me.bestOffer(better);
+    if (best === null || best > payForKit(me, better)) continue;
+    return (await me.buy(better, 1, best)).ok;
+  }
+  return false;
 }
 
 /**
@@ -386,7 +394,7 @@ async function buyBetter(me, type) {
 async function upkeep(me) {
   const travels = me.identity === 'explorer' || me.place !== HOME;
   // A Mk II it has bought: fit it (an assembler's are for sale)
-  const bought = !me.identity.startsWith('assembler') && Object.keys(me.cargo).find(g => g.endsWith(' II') && !(me.station && g === 'engine II'));
+  const bought = !me.identity.startsWith('assembler') && Object.keys(me.cargo).find(g => / III?$/.test(g) && world.goods[g]?.kind === 'equipment' && !g.startsWith('hull') && !(me.station && g.startsWith('engine')));
   if (bought) { await me.install(bought); return true; }
   // A spare in its hold for a worn module (an engine too, though it is home): fit it
   const spare = me.modules.find(m => m.type !== 'cargo pod' && m.condition < WORN && me.has(m.type) > 0);
@@ -404,8 +412,9 @@ async function upkeep(me) {
   }
   // Credits to spare: upgrade the module that matters most to its job
   if (me.place !== HOME || me.credits < SAVINGS * 3) return false;
-  const old = me.modules.find(m => m.mk === 1 && m.type !== 'cargo pod' && m.type !== 'engine');
-  return old ? buyBetter(me, old.type) : false;
+  const old = me.modules.filter(m => m.mk < 3 && m.type !== 'cargo pod' && m.type !== 'engine').sort((a, b) => a.mk - b.mk)[0];
+  if (!old) return false;
+  return buyBetter(me, old.type);
 }
 
 // ---- Jobs -------------------------------------------------------------------
@@ -628,7 +637,7 @@ const CONTRACT_DAYS = 12;
 /** Units still to be delivered to it on contracts it posted (it keeps room for them) */
 const awaited = me => me.contracts.filter(k => k.role === 'buyer').reduce((s, k) => s + k.units - k.delivered, 0);
 async function orderOre(me, ore, units, product) {
-  // Only what it lacks of the order (more would be surplus, sold off to the next refiner, and back)
+  // Only what it lacks
   units -= me.has(ore);
   if (units < 1) return false;
   const price = Math.round(payFor(me, ore, product) * 100) / 100;
@@ -636,7 +645,7 @@ async function orderOre(me, ore, units, product) {
   const room = Math.floor(me.holdFree - awaited(me));
   if (best !== null && best <= price && room > 0) return (await me.buy(ore, Math.min(units, room), price)).ok;
   if (me.contracts.some(k => k.role === 'buyer' && k.good === ore)) return false;     // one order at a time
-  // Only into a hold at least half empty, and no more than a fifth of it: tier-2 ore must not crowd out the core chain
+  // Only into a hold at least half empty, and no more than a fifth of it
   if (me.holdFree - awaited(me) < me.hold / 2) return false;
   units = Math.min(units, Math.floor(me.hold / 5));
   if (units < 10 || me.credits < price * units + 50) return false;
@@ -645,9 +654,9 @@ async function orderOre(me, ore, units, product) {
 
 /** What a drone keeps of each good, for its own work: anything over this is surplus when its hold fills */
 const KEEP = {
-  refiner: { ice: 60, ferrite: 80, water: 20, carbonite: 20, silicate: 40, fuel: 40, metal: 60, silicon: 30, polymer: 30 },
-  manufacturer: { metal: 40, silicon: 10, polymer: 10, plate: 30, circuit: 10, chip: 10, tank: 6, bearing: 10 },
-  miner: { ice: 60, ferrite: 150, silicate: 200, carbonite: 200 },
+  refiner: { ice: 60, ferrite: 80, water: 20, carbonite: 40, silicate: 60, fuel: 40, metal: 60, silicon: 30, polymer: 30, iridite: 40, alloy: 20, ceramic: 10 },
+  manufacturer: { metal: 40, silicon: 20, polymer: 20, plate: 30, circuit: 10, chip: 10, tank: 6, bearing: 10, alloy: 10, ceramic: 4, processor: 4 },
+  miner: { ice: 60, ferrite: 150, silicate: 200, carbonite: 200, iridite: 200 },
 };
 
 /**
@@ -685,7 +694,12 @@ async function makeRoom(me, role) {
 async function refiner(me) {
   if (await routine(me)) return;
   if (await makeRoom(me, 'refiner')) return;
-  for (const good of ['fuel', 'metal', 'silicon', 'polymer']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
+  for (const good of ['fuel', 'metal', 'silicon', 'polymer', 'alloy', 'ceramic']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
+  // Tier 3, to order: alloy and ceramic from iridite, when someone here wants them
+  if (hasInputs(me, 'alloy') && wantedHere(me, 'alloy')) { await me.make('alloy', 1); return; }
+  if (hasInputs(me, 'ceramic') && wantedHere(me, 'ceramic')) { await me.make('ceramic', 1); return; }
+  if ((wantedHere(me, 'alloy') || wantedHere(me, 'ceramic')) && me.has('iridite') < 20 && !me.contracts.some(k => k.good === 'iridite')
+    && await orderOre(me, 'iridite', 40, 'alloy')) return;
   // Tier 2 first: what it makes is scarcer
   if (me.has('silicate') >= 20 && wantedHere(me, 'silicon')) { await me.make('silicon', Math.min(3, Math.floor(me.has('silicate') / 20))); return; }
   if (me.has('carbonite') >= 10 && me.has('water') >= 10 && wantedHere(me, 'polymer')) { await me.make('polymer', Math.min(3, Math.floor(Math.min(me.has('carbonite'), me.has('water')) / 10))); return; }
@@ -693,10 +707,10 @@ async function refiner(me) {
   if (me.has('water') >= 10) { await me.make('fuel', Math.floor(me.has('water') / 10)); return; }
   if (me.has('ice') >= 10 && me.has('fuel') < 60) { await me.make('water', Math.floor(Math.min(me.has('ice'), 60) / 10)); return; }
   if (me.has('ferrite') >= 20 && me.has('metal') < 60) { await me.make('metal', Math.min(4, Math.floor(me.has('ferrite') / 20))); return; }
-  if (me.has('fuel') < 40 && await buyUpTo(me, 'ice', 30, payFor(me, 'ice', 'fuel'))) return;
-  if (me.has('metal') < 60 && await buyUpTo(me, 'ferrite', 80, payFor(me, 'ferrite', 'metal'))) return;
-  // Tier-2 ores to order, when someone here wants what it makes from them
-  if (wantedHere(me, 'silicon') && me.has('silicon') < 30 && await orderOre(me, 'silicate', 60, 'silicon')) return;
+  if (me.has('fuel') < 40 && await buyUpTo(me, 'ice', 30 - me.has('ice'), payFor(me, 'ice', 'fuel'))) return;
+  if (me.has('metal') < 60 && await buyUpTo(me, 'ferrite', 80 - me.has('ferrite'), payFor(me, 'ferrite', 'metal'))) return;
+  // Tier-2 ores to order, when someone here wants what it makes from them (ceramic needs silicon too)
+  if ((wantedHere(me, 'silicon') || wantedHere(me, 'ceramic')) && me.has('silicon') < 30 && await orderOre(me, 'silicate', 60, 'silicon')) return;
   if (wantedHere(me, 'polymer') && me.has('polymer') < 30 && await orderOre(me, 'carbonite', 40, 'polymer')) return;
   await me.wait(1);
 }
@@ -704,17 +718,31 @@ async function refiner(me) {
 async function manufacturer(me) {
   if (await routine(me)) return;
   if (await makeRoom(me, 'manufacturer')) return;
-  for (const good of ['plate', 'circuit', 'chip', 'tank', 'bearing']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
+  for (const good of ['plate', 'circuit', 'chip', 'tank', 'bearing', 'processor']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
+  // Tier-3 parts: once it has bought the inputs, it makes the part
+  if (hasInputs(me, 'processor') && me.has('processor') === 0) { await me.make('processor', 1); return; }
   // Tier-2 parts, to order: only while someone here wants them (made for stock, they tie up its credits)
   if (wantedHere(me, 'chip') && me.has('chip') < 10 && me.has('silicon') >= 2 && me.has('metal') >= 1) { await me.make('chip', Math.min(5, Math.floor(me.has('silicon') / 2), me.has('metal'))); return; }
   if (wantedHere(me, 'tank') && me.has('tank') < 6 && me.has('polymer') >= 3 && me.has('metal') >= 2) { await me.make('tank', Math.min(3, Math.floor(me.has('polymer') / 3), Math.floor(me.has('metal') / 2))); return; }
   if (wantedHere(me, 'bearing') && me.has('bearing') < 10 && me.has('polymer') >= 1 && me.has('metal') >= 2) { await me.make('bearing', Math.min(5, me.has('polymer'), Math.floor(me.has('metal') / 2))); return; }
   if (me.has('circuit') < 10 && me.has('metal') >= 3) { await me.make('circuit', Math.min(5, Math.floor(me.has('metal') / 3))); return; }
   if (me.has('plate') < 30 && me.has('metal') >= 2) { await me.make('plate', Math.min(15, Math.floor(me.has('metal') / 2))); return; }
-  if (await buyUpTo(me, 'metal', 40, Math.max(payFor(me, 'metal', 'plate'), payFor(me, 'metal', 'circuit')))) return;
-  if (wantedHere(me, 'chip') && me.has('silicon') < 10 && await buyUpTo(me, 'silicon', 20, payFor(me, 'silicon', 'chip'))) return;
-  if ((wantedHere(me, 'tank') || wantedHere(me, 'bearing')) && me.has('polymer') < 10 && await buyUpTo(me, 'polymer', 20, payFor(me, 'polymer', 'tank'))) return;
+  if (me.has('metal') < 40 && await buyUpTo(me, 'metal', 40 - me.has('metal'), Math.max(payFor(me, 'metal', 'plate'), payFor(me, 'metal', 'circuit')))) return;
+  if (wantedHere(me, 'chip') && me.has('silicon') < 10 && await buyUpTo(me, 'silicon', 20 - me.has('silicon'), payFor(me, 'silicon', 'chip'))) return;
+  if ((wantedHere(me, 'tank') || wantedHere(me, 'bearing')) && me.has('polymer') < 10 && await buyUpTo(me, 'polymer', 20 - me.has('polymer'), payFor(me, 'polymer', 'tank'))) return;
+  // Tier-3 inputs last, so the core chain comes first
+  if (wantedHere(me, 'processor') && await buyInputs(me, 'processor')) return;
   await me.wait(1);
+}
+
+/** Whether it holds all the inputs for one run of a recipe */
+const hasInputs = (me, product) => Object.entries(world.recipes[product].inputs).every(([g, n]) => me.has(g) >= n);
+
+/** Buys what it lacks of a recipe's inputs (bidding when none is on offer); returns whether it acted */
+async function buyInputs(me, product) {
+  for (const [g, n] of Object.entries(world.recipes[product].inputs))
+    if (me.has(g) < n && await buyUpTo(me, g, n - me.has(g), payFor(me, g, product))) return true;
+  return false;
 }
 
 /** The kind of drone the market lacks most, judged from what's on sale and wanted here */
@@ -724,7 +752,7 @@ function lacking(me) {
   // Nobody selling surveys here: now and then, someone should explore
   if (!offered('survey') && Math.random() < 0.1) return 'explorer';
   // A contract for tier-2 ore that nobody has taken: a miner for it
-  for (const ore of ['silicate', 'carbonite']) if (me.contractsHere(ore).length && Math.random() < 0.5) return 'miner:' + ore;
+  for (const ore of ['silicate', 'carbonite', 'iridite']) if (me.contractsHere(ore).length && Math.random() < 0.5) return 'miner:' + ore;
   // Equipment wanted that nobody sells: assemblers are short if the parts are
   // for sale; otherwise whoever makes the parts that are missing
   // (but no new assembler while one is still waiting for its assembler module)
@@ -759,6 +787,11 @@ async function makeOne(me, good) {
 /** Mk II modules and station frames an assembler keeps one of, once it has the Mk I modules */
 const TIER2 = ['mining bot II', 'refinery II', 'fabricator II', 'engine II', 'cargo pod II', 'scanner II', 'assembler II', 'station frame'];
 
+/** The Mk III module an assembler with spare credits keeps in stock */
+const MK3 = 'mining bot III';
+/** An assembler with this many credits makes a Mk III module for stock */
+const STOCK3_SAVINGS = 250;
+
 async function assembler(me) {
   if (await routine(me)) return;
   // Keep everything it has made on offer (but a spare assembler module, kept
@@ -779,12 +812,17 @@ async function assembler(me) {
   // Then one of each replacement module
   const short = IN_USE.find(m => me.has(m) < (m === 'assembler' ? 2 : 1));
   if (short && await makeOne(me, short)) return;
-  // Then Mk II modules and station frames, when it has the credits to buy parts
-  for (const m of TIER2) if (me.has(m) > 0) if (await sellAtMarket(me, m)) return;
+  // Then Mk II and Mk III modules and station frames, when it has the credits to buy parts
+  for (const m of [...TIER2, MK3]) if (me.has(m) > 0) if (await sellAtMarket(me, m)) return;
+  // Tier 3 only once Mk II modules have sold here in the last two weeks (else it takes their credits)
+  const tier2 = TIER2.some(m => m !== 'station frame' && me.daily(m, HOME).some(d => d.units > 0 && d.day >= me.time / 1440 - 14));
   // A station frame first, while nobody here offers one: rich drones buy them to launch stations
   if (me.credits > 600 && me.has('station frame') === 0 && me.bestOffer('station frame') === null && await makeOne(me, 'station frame')) return;
   const next = me.credits > 400 && TIER2.find(m => me.has(m) === 0);
   if (next && await makeOne(me, next)) return;
+  // Then a Mk III module for stock, while none is offered here: buyers only choose one they see
+  const stock3 = tier2 && me.credits > STOCK3_SAVINGS && me.has(MK3) === 0 && me.bestOffer(MK3) === null && MK3;
+  if (stock3 && await makeOne(me, stock3)) return;
   // Stocked up, or nothing to make with: dormant until plates are for sale if it needs them
   if (short || me.has('hull kit') < 2) await me.wait(6, { buy: 'plate', max: payFor(me, 'plate', 'hull kit') });
   else await me.wait(6);
