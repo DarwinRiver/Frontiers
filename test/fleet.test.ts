@@ -7,9 +7,13 @@ import { nodeWorker } from '../src/fleet/node.ts';
 
 const bootstrap = readFileSync(new URL('./programs/bootstrap.js', import.meta.url), 'utf8');
 
+// Older test programs define one drone(me) for every drone: each kind of drone's function calls it
+const ROLES = ['explorer', 'miner', 'refiner', 'manufacturer', 'assembler', 'transporter'];
+const asRoles = (src: string) => /async function drone\b/.test(src) ? src + ROLES.map(r => `\nasync function ${r}(me) { return drone(me); }`).join('') : src;
+
 const run = async (source: string, { seed = 'fleet', days = 3, timeLimit = 2000 } = {}) => {
   const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
-  const report = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit });
+  const report = await runFleet(sim, asRoles(source), { newWorker: nodeWorker, timeLimit });
   return { sim, report };
 };
 const whyOf = (r: RunReport, drone: number) => r.stopped.find(s => s.drone === drone)?.why ?? '';
@@ -47,27 +51,57 @@ test('a run is repeatable: same seed, same program, same game', async () => {
 
 test('mistakes stop the drone that made them, with a reason, and the others carry on', async () => {
   const { sim, report } = await run(`
-async function drone(me) {
-  if (me.identity === 'explorer') { const x = null; x.foo = 1; }
-  if (me.identity === 'refiner') return;
-  if (me.identity === 'assembler') { me.wait(1); await me.wait(2); }
-  if (me.identity === 'transporter') await new Promise(() => {});
-  if (me.identity === 'manufacturer') { await me.wait(1); await others[0].wait(1); }
-  others.push(me);
-  while (true) await me.mine('ice');
-}
+async function explorer(me) { const x = null; x.foo = 1; }
+async function refiner(me) { }
+async function assembler(me) { me.wait(1); await me.wait(2); }
+async function transporter(me) { await new Promise(() => {}); }
+async function manufacturer(me) { await me.wait(1); await others[0].wait(1); }
+async function miner(me) { others.push(me); await me.mine('ice'); }
 const others = [];
 `);
   assert.equal(report.ended, 'time');
-  assert.match(whyOf(report, 0), /TypeError: Cannot set properties of null.*\(line 3\)/);
-  assert.match(whyOf(report, 2), /its program ended/);
-  assert.match(whyOf(report, 4), /is an await missing\? \(line 5\)/);
+  assert.match(whyOf(report, 0), /TypeError: Cannot set properties of null.*\(line 2\)/);
+  assert.match(whyOf(report, 4), /is an await missing\? \(line 4\)/);
   assert.match(whyOf(report, 5), /waiting for something that is not an action/);
   // `others` is each drone's own list, so the manufacturer's is empty: drones can't reach each other
-  assert.match(whyOf(report, 3), /Cannot read properties of undefined \(reading 'wait'\) \(line 7\)/);
-  assert.equal(report.stopped.length, 5);
+  assert.match(whyOf(report, 3), /Cannot read properties of undefined \(reading 'wait'\) \(line 6\)/);
+  // A function that returns without acting is called again a game minute later: no mistake
+  assert.equal(whyOf(report, 2), '');
+  assert.equal(report.stopped.length, 4);
   assert.ok(sim.drones[1].has('ice') > 0, 'the miner carried on');
   assert.ok(sim.events.some(e => e.kind === 'stopped' && e.drone === 0));
+});
+
+test('each drone runs the function its identity names, called again each time it returns (#5)', async () => {
+  const source = `
+const seen = [];
+async function explorer(me) { await me.wait(24); }
+async function refiner(me) { await me.wait(24); }
+async function manufacturer(me) { await me.wait(24); }
+async function transporter(me) { await me.wait(24); }
+async function assembler(me) {
+  const bad = await me.launch('digger', 10);
+  me.log('unknown:', bad.ok, bad.why);
+  await me.launch('miner:ice', 100);
+  while (true) await me.wait(24);
+}
+// One step a call: it is called again, and its variables outside the function last
+let calls = 0;
+async function miner(me) {
+  calls++;
+  if (me.identity === 'miner:ice') { me.log('new miner, step', calls, me.identity.split(':')[1]); await me.wait(24); return; }
+  await me.mine('ice');
+}
+`;
+  const sim = new Sim({ seed: 'fleet', scenario: FIRST_LANDING, days: 3 });
+  sim.drones[4].add('hull kit', 1);
+  const report = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit: 2000 });
+  assert.equal(report.why, undefined);
+  const lines = report.logs.map(l => l.text);
+  assert.ok(lines.some(t => /^unknown: false the program has no function called digger/.test(t)), lines.join(' | '));
+  assert.ok(sim.drones.some(d => d.identity === 'miner:ice'), 'a drone launched as miner:ice');
+  assert.ok(lines.some(t => t === 'new miner, step 1 ice'), 'it runs miner(me) and reads its identity');
+  assert.ok(sim.drones[1].has('ice') >= 2, 'the first miner mined again and again');
 });
 
 test('an endless loop stops the fleet, naming the drone', async () => {
@@ -81,9 +115,11 @@ test('an endless loop stops the fleet, naming the drone', async () => {
 });
 
 test('programs that do not load say why', async () => {
-  assert.match((await run('const x = 1;')).report.why!, /needs a function called drone/);
+  assert.match((await run('const x = 1;')).report.why!, /no function for the starting drones: add async function explorer\(me\)/);
+  assert.match((await run('async function miner(me) {}')).report.why!, /add async function explorer\(me\) \{ \.\.\. \}, async function refiner/);
   assert.match((await run('async function drone(me) { if ( }')).report.why!, /the program has an error: SyntaxError/);
-  assert.match((await run('function drone(me) { }')).report.why ?? whyOf((await run('function drone(me) { }')).report, 0), /must be an async function/);
+  const sync = await run(ROLES.map(r => r === 'explorer' ? 'function explorer(me) { }' : `async function ${r}(me) { await me.wait(24); }`).join('\n'));
+  assert.match(whyOf(sync.report, 0), /explorer must be an async function/);
   assert.match((await run('while (true) {}', { timeLimit: 300 })).report.why!, /took longer than 300 ms to load/);
 });
 

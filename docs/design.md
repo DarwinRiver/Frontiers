@@ -138,51 +138,37 @@ Every colony faces the same first problems: refining **fuel** from ice before th
 
 ## Your program
 
-One card, one JavaScript file. It defines one `async` function, `drone(me)`, which every drone runs for its whole life. The program decides what each drone does: from its identity at first, then from whatever the program weighs (its modules, its credits, prices, what others need):
+One card, one JavaScript file: a collection of functions. Every drone is launched with the name of a function, and runs it for its whole life; the program has one for each kind of drone it launches (`miner`, `transporter`, `refiner`, ...) and shared functions those call on. A drone's function is called again each time it returns, so it usually decides one step, takes it and returns:
 
 ```js
 // @name Prospector Co.
 // @colour #e0a030
 
-async function drone(me) {
-  let job = me.identity;            // 'explorer', 'miner', ... at first
-  while (true) {
-    job = chooseJob(me, job);       // the program's own algorithm
-    await jobs[job](me);            // one step of that job: an action or a few
-  }
+async function explorer(me) {
+  const place = nearestUnsurveyed(me);           // a shared function
+  if (!place) { await me.wait(24); return; }
+  await me.travel(place);
+  await me.survey();
+  await me.offerSurvey(place, 50);
 }
 
-const jobs = {
-  async explorer(me) {
-    const place = nearestUnsurveyed(me);
-    if (!place) return;             // nothing left: chooseJob picks something else
-    await me.travel(place);
-    await me.survey();
-    await me.offerSurvey(place, 50);
-  },
-
-  async miner(me) {
-    if (me.holdFree === 0) await sellOre(me);
-    else await me.mine('ice');
-  },
-
-  // refiner, manufacturer, assembler, transporter, ...
-};
-
-function chooseJob(me, job) {
-  if (job === 'explorer' && !nearestUnsurveyed(me)) return 'transporter';
-  return job;
+async function miner(me) {
+  const ore = me.identity.split(':')[1] ?? 'ice';  // 'miner:silicate' mines silicate
+  if (me.holdFree === 0) await sellOre(me, ore);   // shared
+  else await me.mine(ore);
 }
+
+// refiner, manufacturer, assembler, transporter, and the shared functions
 ```
 
-The six starting drones are launched with the identities `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`. A drone that launches a new one gives it an identity and credits: `await me.launch('miner:ice', 300)`; the new drone then buys and fits its modules. "Jobs" here are the program's own idea, not the game's: a program could equally decide everything in one function.
+The function is the identity up to any `:`; the rest is the program's to read. The six starting drones are launched as `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`, so a program must define those six (the workshop and the run check before starting). A drone that launches a new one gives it an identity and credits: `await me.launch('miner:ice', 300)` runs `miner(me)`; a name the program has no function for is refused. A function that returns without taking an action waits a game minute before it is called again. The new drone then buys and fits its modules.
 
 Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 
 - **Actions take time** and are awaited: `me.travel(place)`, `me.refuel(amount)`, `me.survey()`, `me.mine(ore)`, `me.make(recipe, batches)`, `me.launch(identity, credits)`, `me.install(module)`, `me.remove(module)`, `me.wait(hours, until)`. Each resolves with its result, or a failure with a reason (`{ ok: false, why: 'it has no survey of this place: survey it or buy a survey' }`); a failure costs a game minute.
 - **Trading** is also awaited: `me.offer(good, price, keep)` and `me.bid(good, price, want)` post standing orders; `me.buy(good, n, max)` and `me.sell(good, n, min)` trade at the best prices where it is; `me.cancel(order)`; and contracts with `me.contract(good, units, price, days, deposit)`, `me.take(good, min)`, `me.deliver(contract, n)` and `me.cancelContract(contract)`. Surveys are offered with `me.offerSurvey(place, price)` and bought with `me.buySurvey(place, max)`.
 - **Looking around doesn't take time.** About itself: `me.id`, `me.identity`, `me.place`, `me.time` (game minutes) and `me.day`, `me.fuel`, `me.credits`, `me.hold`, `me.holdFree`, `me.cargo` and `me.has(good)`, `me.modules`, `me.record` (contracts kept and broken), `me.orders` and `me.contracts` (its own), `me.knows(place)` (its survey, or null), `me.surveys` and `me.madeSurveys` (the ones it may sell). Where it is: `me.market(good)` (others' orders, best first, not whose), `me.bestOffer(good)`, `me.bestBid(good)`, `me.contractsHere(good)`. The system: `world.bodies`, `world.arrival`, `world.distance(a, b)`, `world.goods`, `world.recipes`, `world.rules`, `world.days`. All are read from the data each round brings, with no call to the engine. `me.log(...)` (and `console.log`) writes to the drone's log.
-- **Drones talk only through the market.** Each drone runs its own copy of the program, so variables outside `drone(me)` are its own. It sees no globals but JavaScript's built-ins (frozen), its own `Math` (with its own seeded `Math.random`) and `console`, and the world; `eval` and `new Function` are refused, and the world and each round's order books and trades are frozen. So nothing a drone does reaches another except through the market (orders, bids, contracts, trades, surveys for sale) and the identity a drone gives the drones it launches.
+- **Drones talk only through the market.** Each drone runs its own copy of the program, so variables outside its function are its own. It sees no globals but JavaScript's built-ins (frozen), its own `Math` (with its own seeded `Math.random`) and `console`, and the world; `eval` and `new Function` are refused, and the world and each round's order books and trades are frozen. So nothing a drone does reaches another except through the market (orders, bids, contracts, trades, surveys for sale) and the identity a drone gives the drones it launches.
 - **Prices and history everywhere.** A drone trades only where it is, but it can see every place's best bid and offer for each good (`me.prices`, `me.whereToBuy`, `me.whereToSell`; brought up to date every game hour, live where it is), and each place's trades as day bars for the last 30 days and week bars for the whole run (`me.daily`, `me.weekly`: units, average, low, high, first and last price). The engine keeps the bars (`Market.barsAt`); each round sends only the bars that changed, and once a game hour the places whose prices changed, so it costs no measurable time. Credits, goods and surveys move only by trade.
 - **Mistakes** are explained as in the benchmark's checks: a missing `await`, waiting for something that isn't an action, an error with the drone and line, a `drone` function that returns. A drone whose program throws stops, and the run goes on. **An endless loop stops the whole fleet**, so the run ends there, with the message saying which drone looped.
 - **Repeatable.** `Math.random` is seeded from the run's seed, `Date.now()` is the game clock, and timers are removed.
@@ -263,7 +249,7 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 ## Screens
 
 - **Workshop:** load a card, read and edit its code (Advolition's editor), pick a scenario and the run's length, run.
-  - *Built (#9):* Advolition's code editor (line numbers, colour coding, Tab indents) and its card format, with the header changed to "FRN" so robot and fleet cards can't be mixed up. Load a card image or a `.js` file (open, drop or paste), or a sample fleet; save as a card or a `.js` file. The card is redrawn as you type: the front shows the `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` and `// @traits` fields (traits are guessed from the code if not given) over art drawn from the name, and the back lists the code above the code strip. A syntax error or a missing `drone(me)` is reported before a run and stops it; misspelt card fields are pointed out. The code is kept in the browser as it's typed. Cards survive JPEG re-compression, shrinking, a thin border and being cut down to the back side; a photo taken at an angle may not load.
+  - *Built (#9):* Advolition's code editor (line numbers, colour coding, Tab indents) and its card format, with the header changed to "FRN" so robot and fleet cards can't be mixed up. Load a card image or a `.js` file (open, drop or paste), or a sample fleet; save as a card or a `.js` file. The card is redrawn as you type: the front shows the `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` and `// @traits` fields (traits are guessed from the code if not given) over art drawn from the name, and the back lists the code above the code strip. A syntax error or a missing function for a starting drone is reported before a run and stops it; misspelt card fields are pointed out. The code is kept in the browser as it's typed. Cards survive JPEG re-compression, shrinking, a thin border and being cut down to the back side; a photo taken at an angle may not load.
 - **The run:** a map of the system with drones moving, bodies shaded by how well they're surveyed, stations and trade routes drawn; charts of population, output, prices, market volume, where the money is, tech level, stocks and deposits; an event feed ("first survey sold: Comet 3, 40 credits", "first drone built", "drone 41 stranded without fuel", "the refiner has run out of credits", "Mk II mining bot working"); a drone inspector with its log and what it knows; the milestones and records. Speed: pause, 1× up to maximum.
   - *Built so far (#7):* the map (orbits, bodies dimmed until surveyed, drones as dots, flights as dashed arcs; click a body to list its drones), the event feed, six charts (drones by role, market volume, prices, where the money is, output, ore left) with solar storms marked, a filterable drone table and an inspector with each drone's modules, surveys, log and events. Speeds: pause, 0.1, 1 and 10 game days a second, and Max. The page redraws a few times a second as the run goes. Trade routes, stations, the tech-level chart and the milestones come with tier 2 and scoring (#8). The charts follow Ex Machinis's chart code and palette.
 - **Looking back (#25):** the game is played as much after a run as during it: the player browses how the economy evolved to find out why it grew, stalled or crashed, then changes the program. The simulation worker keeps the whole run's history: every action each drone started and why any failed, every trade with its buyer and seller (which drones never learn), each drone's state at the end of each day, each place's order books at the end of each day (best bid and ask, all units wanted and offered), each body's ore left, and every log line (up to 2,000 a drone). A 180-day starter game keeps under 10 MB and the recording adds well under a second.

@@ -3,16 +3,19 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 1.6
+// @version 2.0
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
 // it, run it, then make it yours.
 //
 // HOW IT WORKS
-// - Every drone runs drone(me), which tries, in order: fit the modules its
-//   job needs (outfit), launch a new drone if it has savings (invest),
-//   replace worn modules (upkeep), and then do its job.
+// - Each kind of drone has its own function: explorer(me), miner(me),
+//   refiner(me), manufacturer(me), assembler(me) and transporter(me). A drone
+//   runs the one its launch name picks ('miner:silicate' runs miner), again
+//   each time it returns. Each starts with routine(me), shared by all: fit
+//   the modules its job needs (outfit), launch a new drone if it has savings
+//   (invest), replace worn modules (upkeep). Then it does its job.
 // - Jobs: miners dig ice and ferrite, refiners make fuel and metal,
 //   manufacturers make plates and circuits, assemblers make hull kits and
 //   modules, the explorer surveys other bodies and sells the surveys.
@@ -76,27 +79,26 @@ const OLD = 0.25;
 // own, and it learns about the other drones only through the market
 let retired = false;               // it has launched its successor
 
-async function drone(me) {
+// Each kind of drone has its own function below (explorer, miner, refiner,
+// manufacturer, assembler, transporter): the name it was launched with picks
+// it, and it is called again each time it returns. Each one starts with the
+// routine every drone shares, then does one piece of its own work.
+
+/**
+ * What every drone does before its own work: once retired, keep what it holds
+ * on offer; fit the modules it lacks; launch a new drone with its savings;
+ * replace worn parts. Returns whether that took an action.
+ */
+async function routine(me) {
   const role = me.identity.split(':')[0];
-  while (true) {
-    if (retired) {
-      // Retired: it keeps everything it holds on offer, so nothing useful is lost
-      const unsold = Object.keys(me.cargo).find(g => START[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
-      if (unsold) await me.offer(unsold, ask(me, unsold));
-      else await me.wait(24);
-      continue;
-    }
-    if (await outfit(me, role)) continue;
-    if (await invest(me, role)) continue;
-    if (await upkeep(me)) continue;
-    if (role === 'miner') await miner(me);
-    else if (role === 'refiner') await refiner(me);
-    else if (role === 'manufacturer') await manufacturer(me);
-    else if (role === 'assembler') await assembler(me);
-    else if (role === 'explorer') await explorer(me);
-    else if (role === 'transporter') await transporter(me);
+  if (retired) {
+    // Retired: it keeps everything it holds on offer, so nothing useful is lost
+    const unsold = Object.keys(me.cargo).find(g => START[g] && !me.orders.some(o => o.side === 'sell' && o.good === g));
+    if (unsold) await me.offer(unsold, ask(me, unsold));
     else await me.wait(24);
+    return true;
   }
+  return await outfit(me, role) || await invest(me, role) || await upkeep(me);
 }
 
 // ---- Prices -----------------------------------------------------------------
@@ -486,6 +488,7 @@ let hauled = false;                // it has fetched a load: it looks for the ne
  * bidding for it there.
  */
 async function transporter(me) {
+  if (await routine(me)) return;
   const carrying = Object.keys(me.cargo).filter(g => me.has(g) > 0 && paid[g] !== undefined);
   if (me.place === HOME) {
     // Sell what it brought or stocked: into any bid that pays, else on offer, never at a loss
@@ -550,6 +553,7 @@ function bestHaul(me) {
 }
 
 async function miner(me) {
+  if (await routine(me)) return;
   const target = me.identity.split(':')[1];
   if (ORE_FOUND[target]) return prospector(me, target);
   // Keep some ice for fuel on hand; the rest of the hold is ferrite
@@ -646,6 +650,7 @@ async function makeRoom(me, role) {
 }
 
 async function refiner(me) {
+  if (await routine(me)) return;
   if (await makeRoom(me, 'refiner')) return;
   for (const good of ['fuel', 'metal', 'silicon', 'polymer']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   // Tier 2 first: what it makes is scarcer
@@ -664,6 +669,7 @@ async function refiner(me) {
 }
 
 async function manufacturer(me) {
+  if (await routine(me)) return;
   if (await makeRoom(me, 'manufacturer')) return;
   for (const good of ['plate', 'circuit', 'chip', 'tank', 'bearing']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   // Tier-2 parts, from what it has
@@ -719,6 +725,7 @@ async function makeOne(me, good) {
 const TIER2 = ['mining bot II', 'refinery II', 'fabricator II', 'engine II', 'cargo pod II', 'scanner II', 'assembler II', 'station frame'];
 
 async function assembler(me) {
+  if (await routine(me)) return;
   // Keep everything it has made on offer (but a spare assembler module, kept
   // for itself: once its own wears out, only another assembler could make one)
   // (once its hull is old, the spare goes too: kept to the end, it would be lost with it,
@@ -747,6 +754,7 @@ async function assembler(me) {
 }
 
 async function explorer(me) {
+  if (await routine(me)) return;
   for (const s of me.madeSurveys) {
     if (me.place !== HOME) break;
     if (!me.orders.some(o => o.good === 'survey' && o.place === s.place)) { await me.offerSurvey(s.place, START.survey); return; }

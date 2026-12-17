@@ -2,7 +2,7 @@
 import type { GameEvent } from '../engine/sim.ts';
 import type { Scorecard } from './score.ts';
 import type { Finding } from './findings.ts';
-import type { Activity, DroneHistoryDay, InactionDay, MarketDay, WaitAnswer, WaitQuery, WaitRow } from './history.ts';
+import type { Activity, DroneHistoryDay, Flow, InactionDay, MarketDay, WaitAnswer, WaitQuery, WaitRow } from './history.ts';
 import type { DayRow } from './stats.ts';
 
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
@@ -97,7 +97,7 @@ export interface Tick {
   daysEnded: number;
   market: MarketRow[];
   /** The market being explored, day by day, and the places and goods there are to choose from */
-  explorer: { place: number; good: string; days: MarketDay[] } | null;
+  explorer: { place: number; good: string; days: MarketDay[]; flows: Flow[] } | null;
   markets: { place: number; good: string }[];
   /** The inspected drone over the run, day by day (#25) */
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;

@@ -3,7 +3,7 @@
 // @name Lesson 2: Trading
 // @description Tutorial lesson 2. The miner mines ice and sells it; the refiner buys the ice, turns it into water and then fuel, and sells the fuel. Credits change hands for every unit.
 // @designer Frontiers tutorial
-// @version 1.0
+// @version 2.0
 // @traits Miner, Refiner, Trader
 //
 // WHAT THIS LESSON TEACHES
@@ -29,9 +29,9 @@
 //   refiner to the miner. Click each in the Drones table to see their logs.
 // - Prices: raise ICE_PRICE to 8. The refiner can now afford much less ice:
 //   when does it run out of credits? (Its log tells you.)
-// - Functions: write a function explorer(me) in which the explorer buys 20
-//   fuel and puts it in its tank with await me.refuel(). Then fly it
-//   somewhere with await me.travel(place) (world.bodies lists the places).
+// - Functions: change explorer(me) so the explorer buys 20 fuel and puts it
+//   in its tank with await me.refuel(). Then fly it somewhere with
+//   await me.travel(place) (world.bodies lists the places).
 // - Bidding: instead of buying what's on offer, the refiner can post a bid,
 //   await me.bid('ice', 1.5, 50), and the miner can sell into it with
 //   await me.sell('ice'). Which way earns the miner more?
@@ -41,40 +41,40 @@
 const ICE_PRICE = 2;
 const FUEL_PRICE = 5;
 
-async function drone(me) {
-  if (me.identity === 'miner') await miner(me);
-  else if (me.identity === 'refiner') await refiner(me);
-  else while (true) await me.wait(24);
+/** A shared function: is this drone offering a good already? */
+function offering(me, good) {
+  return me.orders.some(o => o.side === 'sell' && o.good === good);
 }
 
-/** Mines ice and keeps it on offer */
+/** The miner mines ice and keeps it on offer */
 async function miner(me) {
-  while (true) {
-    const onOffer = me.orders.some(o => o.side === 'sell' && o.good === 'ice');
-    if (me.has('ice') > 0 && !onOffer) {
-      await me.offer('ice', ICE_PRICE);      // stays on offer until it's all sold
-    } else if (me.holdFree >= 10) {
-      await me.mine('ice');
-    } else {
-      await me.wait(6);                      // hold full: wait for a buyer
-    }
+  if (me.has('ice') > 0 && !offering(me, 'ice')) {
+    await me.offer('ice', ICE_PRICE);      // stays on offer until it's all sold
+  } else if (me.holdFree >= 10) {
+    await me.mine('ice');
+  } else {
+    await me.wait(6);                      // hold full: wait for a buyer
   }
 }
 
-/** Buys ice, makes water and then fuel, and sells the fuel */
+/** The refiner buys ice, makes water and then fuel, and sells the fuel */
 async function refiner(me) {
-  while (true) {
-    if (me.has('fuel') > 0 && !me.orders.some(o => o.side === 'sell' && o.good === 'fuel')) {
-      await me.offer('fuel', FUEL_PRICE);
-    } else if (me.has('water') >= 10) {
-      await me.make('fuel', Math.floor(me.has('water') / 10));
-    } else if (me.has('ice') >= 10) {
-      await me.make('water', Math.floor(me.has('ice') / 10));
-    } else if (me.bestOffer('ice') !== null && me.credits >= me.bestOffer('ice') * 10) {
-      const bought = await me.buy('ice', 50);   // up to 50, as far as its credits go
-      if (bought.ok) console.log('bought', bought.units, 'ice for', bought.total, 'credits; now has', me.credits);
-    } else {
-      await me.wait(6);                         // no ice for sale (or no money): look again later
-    }
+  if (me.has('fuel') > 0 && !offering(me, 'fuel')) {
+    await me.offer('fuel', FUEL_PRICE);
+  } else if (me.has('water') >= 10) {
+    await me.make('fuel', Math.floor(me.has('water') / 10));
+  } else if (me.has('ice') >= 10) {
+    await me.make('water', Math.floor(me.has('ice') / 10));
+  } else if (me.bestOffer('ice') !== null && me.credits >= me.bestOffer('ice') * 10) {
+    const bought = await me.buy('ice', 50);   // up to 50, as far as its credits go
+    if (bought.ok) console.log('bought', bought.units, 'ice for', bought.total, 'credits; now has', me.credits);
+  } else {
+    await me.wait(6);                         // no ice for sale (or no money): look again later
   }
 }
+
+// The other drones wait, 24 game hours at a time
+async function explorer(me) { await me.wait(24); }
+async function manufacturer(me) { await me.wait(24); }
+async function assembler(me) { await me.wait(24); }
+async function transporter(me) { await me.wait(24); }

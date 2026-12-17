@@ -93,6 +93,8 @@ export interface Wait {
   /** How many units wait together (resources); 1 otherwise */
   units?: number;
 }
+/** Units of a good that drones running one function sold to drones running another */
+export interface Flow { seller: string; buyer: string; units: number; average: number; trades: number; last: number }
 /** Every kind of wait, in the order the overview lists them */
 export const WAIT_KINDS: WaitKind[] = ['drone', 'equipment', 'resource', 'bid', 'offer', 'deposit', 'body'];
 /** One kind of wait at a glance */
@@ -501,6 +503,30 @@ export class History {
   }
 
   /** A good's market at a place, day by day from the start to now */
+  /**
+   * Who traded a good at a place over the run, by the functions the sellers
+   * and buyers run (their identity up to ':'): units, average price and the
+   * last day, most units first. Drones never learn this; players can.
+   */
+  flows(place: number, good: string): Flow[] {
+    const key = `${place} ${good} ${this.trades.length}`;
+    if (this.flowCache?.key === key) return this.flowCache.flows;
+    const by = new Map<string, Flow>();
+    for (const t of this.trades) {
+      if (t.place !== place || t.good !== good) continue;
+      const seller = roleOf(this.sim.drones[t.seller].identity), buyer = roleOf(this.sim.drones[t.buyer].identity);
+      const k = `${seller} ${buyer}`;
+      let f = by.get(k);
+      if (!f) by.set(k, f = { seller, buyer, units: 0, average: 0, trades: 0, last: 0 });
+      f.average = (f.average * f.units + t.cents / 100 * t.units) / (f.units + t.units);
+      f.units += t.units; f.trades++; f.last = Math.floor(t.time / 1440);
+    }
+    const flows = [...by.values()].sort((a, b) => b.units - a.units);
+    this.flowCache = { key, flows };
+    return flows;
+  }
+  private flowCache: { key: string; flows: Flow[] } | null = null;
+
   market(place: number, good: string): MarketDay[] {
     const days = this.daily.get(`${place} ${good}`);
     const today = Math.min(Math.floor(this.sim.time / 1440), Math.ceil(this.sim.end / 1440) - 1);

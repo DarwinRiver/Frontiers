@@ -1,8 +1,11 @@
 // The fleet worker (#5): runs the player's program, in its own Web Worker
 // (browser) or worker thread (Node), cut off from the page and the network.
 //
-// The program defines `async function drone(me)`, which every drone runs for
-// its whole life. Actions are awaited: each records the drone's next action
+// The program is a collection of functions. Every drone is launched with the
+// name of one of them, the part of its identity before any ':' ('miner' or
+// 'miner:silicate' runs async function miner(me)), and runs it for its whole
+// life: called again each time it returns. Everything else in the program is
+// shared functions and values the drones' functions call on. Actions are awaited: each records the drone's next action
 // and returns a promise the next round settles with its result. Looking
 // around (me.cargo, me.market(), world.bodies, ...) reads the data the round
 // brought, with no call to the engine.
@@ -12,11 +15,11 @@
 // host can read it, to name a drone that loops forever.
 //
 // Mistakes are caught and explained: a missing await, waiting for something
-// that is not an action, an error (with its line), a program that ends, a
+// that is not an action, an error (with its line), a missing function, a
 // drone acting for another. That drone stops; the others carry on.
 //
 // Drones talk only through the market. Each drone runs its own copy of the
-// program, so variables outside drone(me) are its own; it sees no globals
+// program, so variables outside its function are its own; it sees no globals
 // but JavaScript's own (frozen), its own Math (with its own seeded random)
 // and console, and the world (frozen); and everything a round shows it is
 // frozen, so nothing it changes can reach another drone.
@@ -216,6 +219,8 @@ const LOGS_A_ROUND = 500, LOG_LENGTH = 300;
 class Me {
   readonly id: number;
   readonly identity: string;
+  /** @internal Actions started, to tell whether its function took one */
+  _acted = 0;
   place = 0;
   time = 0;
   fuel = 0;
@@ -337,9 +342,19 @@ class Me {
   make(recipe: string, batches = 1) { return this._act({ type: 'make', recipe, batches }); }
   /** Destroys goods in its hold to make room: n of a good, or all of it. Nobody gets them */
   scrap(good: string, n?: number) { return this._act({ type: 'scrap', good, ...(n === undefined ? {} : { n }) } as Action); }
-  /** Launches a new drone from a hull kit in its hold, giving it credits: it starts with empty slots and an empty tank */
-  /** Launches a new drone from a hull kit, or a station from a station frame (frame: 'station frame') */
-  launch(identity: string, credits = 0, frame?: string) { return this._act(opt({ type: 'launch', identity, credits, frame } as unknown as Action)); }
+  /**
+   * Launches a new drone from a hull kit in its hold (or a station from a station frame: frame 'station frame'),
+   * giving it credits: it starts with empty slots and an empty tank. Its identity names the function it runs,
+   * with anything after a ':' for it to read ('miner:silicate' runs miner(me))
+   */
+  launch(identity: string, credits = 0, frame?: string) {
+    const name = functionOf(String(identity));
+    if (!programNames.includes(name)) {
+      this._acted++;
+      return Promise.resolve({ ok: false, why: `the program has no function called ${name || '(none)'} for it to run: add async function ${name || 'name'}(me) { ... }` } as Result);
+    }
+    return this._act(opt({ type: 'launch', identity, credits, frame } as unknown as Action));
+  }
   /** Fits a module from its hold: into a free slot, or in place of its most worn one of that type (scrapped) */
   install(module: string) { return this._act({ type: 'install', module } as Action); }
   /** Takes out (and scraps) its most worn module of a type */
@@ -374,6 +389,7 @@ class Me {
       throw new Error('it started an action before its last one finished: is an await missing?');
     actions[this._slot] = action;
     this._slot = -1;
+    this._acted++;
     const p = new Promise<Result>(r => { this._resolve = r; });
     queueMicrotask(next);
     return p;
@@ -401,8 +417,19 @@ function opt<T extends object>(a: T): Action {
 // ---- Running a round ------------------------------------------------------
 
 type Program = (me: Me) => unknown;
+/** The program's top-level functions, by name */
+type Programs = Record<string, Program | undefined>;
+/** The function a drone runs: its identity up to the first ':' */
+export const functionOf = (identity: string) => identity.split(':')[0].trim();
+/** Names the program may define at its top level: function declarations and const, let and var names */
+function declaredNames(source: string): string[] {
+  const names = new Set<string>();
+  for (const m of source.matchAll(/\b(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)) names.add(m[1]);
+  return [...names].filter(n => !RESERVED.has(n) && !OWN.includes(n));
+}
+let programNames: string[] = [];
 /** Makes a drone's own copy of the program, and returns its drone function */
-let factory: (...args: unknown[]) => Program | undefined;
+let factory: (...args: unknown[]) => Programs;
 let hidden: undefined[] = [];
 const makeProgram = (d: Me | null) => factory(world, droneConsole(d), droneMath(d?.id ?? -1), ...hidden);
 const drones = new Map<number, Me>();
@@ -438,17 +465,26 @@ function next(): void {
 }
 
 function start(d: Me): void {
-  let ran: unknown;
+  const name = functionOf(d.identity);
+  let fn: Program | undefined;
   try {
     // Its own copy of the program: its variables are its own
-    const own = makeProgram(d);
-    if (typeof own !== 'function') return stop(d, 'the program needs a function called drone: async function drone(me) { ... }');
-    ran = own(d);
+    fn = makeProgram(d)[name];
   }
   catch (e) { return stop(d, describe(e)); }
-  if (!(ran instanceof Promise)) return stop(d, '`drone` must be an async function (async function drone(me) { ... })');
-  ran.then(() => stop(d, 'its program ended: drone(me) returned, so it has nothing more to do (a while (true) loop keeps it going)'),
-    e => stop(d, describe(e)));
+  if (typeof fn !== 'function') return stop(d, `the program has no function called ${name} for it to run: add async function ${name}(me) { ... }`);
+  const own = fn;
+  // Its function, called again each time it returns; if it took no action, it waits a minute first
+  const run = async (): Promise<void> => {
+    while (!d._stopped) {
+      const before = d._acted;
+      const ran = own(d);
+      if (!(ran instanceof Promise)) throw new Error(`${name} must be an async function (async function ${name}(me) { ... })`);
+      await ran;
+      if (d._acted === before && !d._stopped) await d.wait(1 / 60);
+    }
+  };
+  run().catch(e => stop(d, describe(e)));
 }
 
 /** A drone stops for good, and the round goes on */
@@ -515,10 +551,14 @@ function init(m: Extract<ToWorker, { type: 'init' }>): void {
   try {
     const names = hiddenNames();
     hidden = names.map(() => undefined);
-    factory = new Function(...OWN, ...names, `"use strict";${m.source}\n;return typeof drone === 'function' ? drone : undefined;`) as typeof factory;
+    const declared = declaredNames(m.source).filter(n => !names.includes(n));
+    factory = new Function(...OWN, ...names, `"use strict";${m.source}\n;return {${declared.map(n => `${JSON.stringify(n)}: typeof ${n} === 'function' ? ${n} : undefined`).join(', ')}};`) as typeof factory;
     lockdown();
-    // A first copy, to check the program loads
-    if (typeof makeProgram(null) !== 'function') error = 'the program needs a function called drone: async function drone(me) { ... }';
+    // A first copy, to check the program loads, and which functions it has
+    const first = makeProgram(null);
+    programNames = declared.filter(n => typeof first[n] === 'function');
+    const missing = [...new Set((m.starting ?? []).map(functionOf))].filter(n => !programNames.includes(n));
+    if (missing.length) error = `the program has no function for the starting ${missing.length === 1 ? 'drone' : 'drones'}: add ${missing.map(n => `async function ${n}(me) { ... }`).join(', ')}`;
   } catch (e) {
     error = `the program has an error: ${describe(e)}`;
   }

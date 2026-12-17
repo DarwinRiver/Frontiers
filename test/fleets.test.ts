@@ -7,6 +7,10 @@ import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleets } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 
+// Older test programs define one drone(me) for every drone: each kind of drone's function calls it
+const ROLES = ['explorer', 'miner', 'refiner', 'manufacturer', 'assembler', 'transporter'];
+const asRoles = (src: string) => /async function drone\b/.test(src) ? src + ROLES.map(r => `\nasync function ${r}(me) { return drone(me); }`).join('') : src;
+
 const starter = readFileSync(new URL('../samples/starter.js', import.meta.url), 'utf8');
 
 function game(fleets: number, days: number, seed = '1') {
@@ -30,12 +34,12 @@ test('each fleet arrives with the starting drones and credits, and launches dron
 });
 
 test('a fleet is sent only its own drones, and sees no sign of whose drones it trades with', async () => {
-  const mine = `async function drone(me) {
+  const mine = asRoles(`async function drone(me) {
     console.log('mine ' + me.id);
     if (me.identity === 'miner') { while (me.has('ice') < 20) await me.mine('ice'); await me.offer('ice', 2); }
     while (true) await me.wait(24);
-  }`;
-  const other = `async function drone(me) {
+  }`);
+  const other = asRoles(`async function drone(me) {
     if (me.identity === 'refiner') {
       while (!me.bestOffer('ice')) await me.wait(1);
       console.log('seen ' + JSON.stringify(me.market('ice')) + ' ' + JSON.stringify(me.prices('ice')));
@@ -43,7 +47,7 @@ test('a fleet is sent only its own drones, and sees no sign of whose drones it t
       console.log('bought ' + JSON.stringify(r));
     }
     while (true) await me.wait(24);
-  }`;
+  }`);
   const sim = game(2, 3);
   const report = await runFleets(sim, [mine, other], { newWorker: nodeWorker });
   assert.deepEqual(report.stopped, []);
@@ -57,7 +61,7 @@ test('a fleet is sent only its own drones, and sees no sign of whose drones it t
 });
 
 test('an endless loop stops only its own fleet; the others play on', async () => {
-  const loops = `async function drone(me) { if (me.identity === 'miner' && me.time > 600) while (true) {} await me.wait(1); return drone(me); }`;
+  const loops = asRoles(`async function drone(me) { if (me.identity === 'miner' && me.time > 600) while (true) {} await me.wait(1); return drone(me); }`);
   const sim = game(3, 5);
   const report = await runFleets(sim, [starter, loops, starter], { newWorker: nodeWorker, timeLimit: 1000 });
   assert.equal(report.ended, 'time');
@@ -86,7 +90,7 @@ test('a game has 1 to 4 fleets, and a program for each', async () => {
 test('with several fleets, the scorecard ranks each fleet', async () => {
   const { RunStats } = await import('../src/run/stats.ts');
   const { Scorer } = await import('../src/run/score.ts');
-  const idle = `async function drone(me) { while (true) await me.wait(24); }`;
+  const idle = asRoles(`async function drone(me) { while (true) await me.wait(24); }`);
   const sim = game(2, 20);
   const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
   await runFleets(sim, [starter, idle], { newWorker: nodeWorker, timeLimit: 10000, onRound: () => { stats.update(); scorer.update(); } });

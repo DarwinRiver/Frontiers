@@ -9,10 +9,13 @@
 const need = { 'hull kit': { plate: 10, circuit: 2 }, engine: { plate: 4, circuit: 2 }, 'mining bot': { plate: 4, circuit: 1 } };
 let launched = 0;
 
-async function drone(me) {
-  const job = jobs[me.identity.split(':')[0]] ?? jobs.miner;
-  while (true) await job(me);
-}
+// Each kind of drone runs its own function, named by its identity ('miner:2' runs miner)
+async function explorer(me) { await jobs.explorer(me); }
+async function miner(me) { await jobs.miner(me); }
+async function refiner(me) { await jobs.refiner(me); }
+async function manufacturer(me) { await jobs.manufacturer(me); }
+async function assembler(me) { await jobs.assembler(me); }
+async function transporter(me) { await jobs.transporter(me); }
 
 const jobs = {
   async miner(me) {
