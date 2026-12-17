@@ -339,6 +339,38 @@ test('a dormant drone wakes when its market turns favourable, or when its time i
   assert.deepEqual(next(t).result, { ok: false, why: '"gold" isn\'t a good' });
 });
 
+test('a dormant seller wakes when someone buys from its offer ({ sold })', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
+  const t = byIdentity(sim, 'transporter'), r = byIdentity(sim, 'refiner');
+  for (const w of sim.nextRound()) if (w.drone !== t && w.drone !== r) sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
+  sim.act(t.id, { type: 'wait', minutes: 600 });
+  r.add('fuel', 10);
+  sim.act(r.id, { type: 'offer', good: 'fuel', price: 2 });
+  // The next wake of a drone; any other drone that wakes sleeps on
+  const next = (d: Drone): Wake => {
+    for (;;) {
+      let mine: Wake | undefined;
+      for (const w of sim.nextRound()) {
+        if (w.drone === d) mine = w;
+        else sim.act(w.drone.id, { type: 'wait', minutes: 1e6 });
+      }
+      if (mine) return mine;
+    }
+  };
+  next(r);
+  sim.act(r.id, { type: 'wait', minutes: 30 * 1440, until: { sold: 'fuel' } });
+  next(t);
+  const bought = sim.time;
+  sim.act(t.id, { type: 'buy', good: 'fuel', n: 3, max: 2 });
+  const w = next(r);
+  assert.deepEqual(w.result, { ok: true, woke: 'market' });
+  assert.ok(sim.time - bought <= 20, 'it woke within a round of the sale');
+  assert.equal(r.has('fuel'), 7);
+  // Only a drone holding the good can wait for it to sell
+  sim.act(r.id, { type: 'wait', minutes: 60, until: { sold: 'metal' } });
+  assert.deepEqual(next(r).result, { ok: false, why: 'it has no metal to sell' });
+});
+
 test('solar storms damage modules where drones are, wake waiting drones, and repeat with the seed', () => {
   const play = () => {
     const sim = new Sim({ seed: 'storms', scenario: FIRST_LANDING, days: 60, shocks: { everyDays: 5, damage: [0.1, 0.4], hit: 1 } });

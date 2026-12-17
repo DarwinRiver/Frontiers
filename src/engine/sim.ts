@@ -44,7 +44,9 @@ export type Action =
  */
 export type WakeWhen =
   | { buy: Good; max?: number }
-  | { sell: Good; min?: number };
+  | { sell: Good; min?: number }
+  /** Wakes when it holds less of a good than when it went to sleep: someone bought from its offer */
+  | { sold: Good; held?: number };
 
 export type Result =
   | { ok: true; [detail: string]: unknown }
@@ -284,7 +286,8 @@ export class Sim {
         const w = p.until!;
         // Only a trade it could make now wakes it: one it can pay for and
         // has room for, or a good it holds
-        const ok = 'buy' in w
+        const ok = 'sold' in w ? d.has(w.sold) < w.held!
+          : 'buy' in w
           ? ((c = price('buy', w.buy, d.id)) => c !== undefined && (w.max === undefined || c <= Math.round(w.max * 100))
               && d.cents >= c && d.holdFree >= GOODS[w.buy].bulk)()
           : ((c = price('sell', w.sell, d.id)) => c !== undefined && (w.min === undefined || c >= Math.round(w.min * 100))
@@ -496,9 +499,14 @@ export class Sim {
     if (!(minutes >= 1)) return { why: 'wait needs a number of minutes, at least 1' };
     if (until !== undefined) {
       const w = until as Record<string, unknown>;
-      const side = typeof w !== 'object' || w === null ? undefined : 'buy' in w ? 'buy' : 'sell' in w ? 'sell' : undefined;
-      if (!side) return { why: 'until must be { buy: good, max } or { sell: good, min }' };
+      const side = typeof w !== 'object' || w === null ? undefined : 'buy' in w ? 'buy' : 'sell' in w ? 'sell' : 'sold' in w ? 'sold' : undefined;
+      if (!side) return { why: 'until must be { buy: good, max }, { sell: good, min } or { sold: good }' };
       if (!isGood(w[side])) return { why: `${JSON.stringify(w[side])} isn't a good` };
+      if (side === 'sold') {
+        const good = w.sold as Good;
+        if (d.has(good) === 0) return { why: `it has no ${good} to sell` };
+        return { minutes: Math.round(minutes), pending: { result: { ok: true, woke: 'time' }, until: { sold: good, held: d.has(good) }, waiting: true } };
+      }
       const limit = w[side === 'buy' ? 'max' : 'min'];
       if (limit !== undefined && !(typeof limit === 'number' && limit >= 0)) return { why: `${side === 'buy' ? 'max' : 'min'} must be a price, 0 or more` };
       until = side === 'buy' ? { buy: w.buy as Good, max: limit as number | undefined } : { sell: w.sell as Good, min: limit as number | undefined };
