@@ -39,7 +39,9 @@ export const MILESTONES: readonly MilestoneDef[] = [
   { id: 'station', name: 'First station', points: 100, reached: s => s.drones.some(d => d.station) },
   { id: 'mk2', name: 'First Mk II module working', points: 200,
     reached: s => s.drones.some(d => d.hull > 0 && d.modules.some(m => m.mk >= 2 && m.condition > 0)) },
-  { id: 'mk3', name: 'First Mk III module working', points: 300, locked: 'tier 3 comes later' },
+  { id: 'mk3', name: 'First Mk III module working', points: 300,
+    reached: s => s.drones.some(d => d.hull > 0 && d.modules.some(m => m.mk >= 3 && m.condition > 0)) },
+  { id: 'big-hull', name: 'First big drone', points: 150, reached: s => s.drones.some(d => d.big) },
 ];
 
 export interface MilestoneScore {

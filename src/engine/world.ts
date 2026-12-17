@@ -131,7 +131,38 @@ export function generateWorld(seed: string | number): World {
     const max = Math.round(rng.range(1500, 3000) / 100) * 100;
     arrival.deposits.push({ ore, abundance: rng.int(2, 3), reserve: max, max, refillPerDay: 2, updated: 0 });
   }
+  rareOres(new Rng(seed).fork('tier 3'), bodies, arrival.id);
   return { seed: String(seed), star, bodies, arrival: arrival.id };
+}
+
+/**
+ * Tier-3 ores (#18), placed with their own random numbers so the rest of
+ * the world is as it was: helion on every gas giant (far out), iridite on
+ * about one metallic asteroid in four (never the arrival body), and on at
+ * least one body in every system: if no asteroid got any, the farthest
+ * rocky body from the arrival has a little.
+ */
+function rareOres(rng: Rng, bodies: Body[], arrival: number): void {
+  const add = (b: Body, ore: Ore, abundance: [number, number], reserve: [number, number], refill: number) => {
+    const max = Math.round(rng.range(reserve[0], reserve[1]) / 100) * 100;
+    b.deposits.push({ ore, abundance: rng.int(abundance[0], abundance[1]), reserve: max, max, refillPerDay: refill, updated: 0 });
+  };
+  for (const b of bodies) {
+    if (b.kind === 'gas giant') add(b, 'helion', [3, 6], [20000, 50000], 40);
+    if (b.kind === 'metallic asteroid' && b.id !== arrival && rng.chance(0.25)) add(b, 'iridite', [2, 4], [2000, 5000], 0);
+  }
+  // Every system has some of each: else on the farthest body of a likely kind
+  const home = bodies[arrival];
+  const farthest = (kinds: string[]) => bodies.filter(b => b.id !== arrival && kinds.includes(b.kind))
+    .sort((a, b) => Math.hypot(b.x - home.x, b.y - home.y) - Math.hypot(a.x - home.x, a.y - home.y))[0];
+  if (!bodies.some(b => b.deposits.some(d => d.ore === 'iridite'))) {
+    const far = farthest(['metallic asteroid', 'rocky moon', 'rocky planet']);
+    if (far) add(far, 'iridite', [2, 3], [2000, 4000], 0);
+  }
+  if (!bodies.some(b => b.deposits.some(d => d.ore === 'helion'))) {
+    const far = farthest(['icy moon', 'comet']);
+    if (far) add(far, 'helion', [2, 4], [5000, 10000], 0);
+  }
 }
 
 /** Distance in AU between two bodies */

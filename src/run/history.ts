@@ -13,7 +13,7 @@ import type { Good } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { TradeNote } from '../engine/market.ts';
 import type { Action, Sim } from '../engine/sim.ts';
-import { RECIPES } from '../engine/data.ts';
+import { RECIPES, goodOf } from '../engine/data.ts';
 import { roleOf } from './stats.ts';
 
 const LOGS_PER_DRONE = 2000;
@@ -577,7 +577,7 @@ export class History {
       id: d.id, place: d.place, dest: d.place === null ? d.destination : null, doing: d.doing,
       hull: d.hull, cents: d.cents + (sim.launching.get(d.id) ?? 0), fuel: d.fuel, hold: d.hold, holdUsed: d.holdUsed,
       cargo: [...d.cargo].filter(([, n]) => n > 0),
-      modules: d.modules.map(m => [m.mk >= 2 ? `${m.type} II` : m.type, m.condition] as [string, number]),
+      modules: d.modules.map(m => [goodOf(m.type, m.mk), m.condition] as [string, number]),
     }));
     const books: BookDay[] = [];
     const places = new Set<number>();

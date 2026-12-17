@@ -179,6 +179,8 @@ function state(sim: Sim, d: Drone): WakeView['state'] {
     id: d.id, identity: d.identity, place: d.place!, time: sim.time, fuel: d.fuel, credits: credits(d.cents),
     hold: d.hold, holdFree: d.holdFree, cargo: Object.fromEntries(d.cargo), hull: d.hull,
     ...(d.station ? { station: true } : {}),
+    ...(d.big ? { big: true } : {}),
+    slots: d.slots,
   };
 }
 

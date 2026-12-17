@@ -50,6 +50,7 @@ Comment lines at the very top of the code set what the fleet's card shows: `// @
 | `me.hold`, `me.holdFree` | Its hold's size, and the room left |
 | `me.fuel` | Fuel in its tank (at most 50) |
 | `me.hull` | Its hull's condition, from 1 down to 0. Every action wears it a little, and everything the drone does is scaled by it |
+| `me.slots`, `me.big`, `me.station` | How many modules it can fit (4; 6 for a big drone; 8 for a station), and whether it's a big drone or a station |
 | `me.modules` | Its fitted modules: `{ type, condition }` |
 | `me.orders`, `me.contracts` | Its own open orders and contracts |
 | `me.surveys`, `me.knows(place)`, `me.madeSurveys` | The surveys it has, one place's survey (or `null`), and the ones it made itself |
@@ -85,7 +86,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 | `me.refuel(amount?)` | Moves fuel from its hold into its tank |
 | `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots |
 | `me.scrap(good, n?)` | Destroys n of a good in its hold, or all of it, to make room. Nobody gets them. A drone with a full hold can't buy or make anything, so this is the way out when nobody will buy what it holds |
-| `me.launch(identity, credits, frame?)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel. With `frame` set to `'station frame'` it launches a station instead (see Stations) |
+| `me.launch(identity, credits, frame?)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel. With `frame` set to `'hull kit II'` it launches a big drone (see Big drones), and with `'station frame'` a station (see Stations) |
 | `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more. A solar storm also wakes it |
 
 ### Market actions
@@ -160,6 +161,27 @@ Trades are anonymous: a buyer always gets the cheapest offer, and can't choose w
 Fit one with `me.install('mining bot II')`. It goes in place of the module of that type that does least. `me.modules` shows each module's `mk`. `me.remove('engine')` takes out the most worn engine of either mark; `me.remove('engine II')` takes out only a Mk II.
 
 **Stations.** An assembler makes a station frame from 20 plates, 2 chips, 4 tanks and 4 bearings, in 12 hours. `me.launch('depot', credits, 'station frame')` launches a station where the drone is. A station has 8 module slots and a hold of 1,000 units, but it can't take an engine, so it stays where it was launched for good. `me.station` is true for a station. Stations make good factories, depots and marketplaces: their orders are always in the same place.
+
+**Tier 3.** Two rare ores: **iridite**, on a few metallic asteroids (about one in four, never the arrival body), and **helion**, on the gas giants far out. Every system has some of each.
+
+| Make | From | With | Batch time |
+|---|---|---|---|
+| 5 alloy | 10 iridite, 10 metal | refinery | 2 h |
+| 4 ceramic | 4 silicon, 2 iridite | refinery | 2 h |
+| 1 processor | 2 chips, 1 ceramic, 1 alloy | fabricator | 1 h |
+| 1 drive | 3 alloy, 1 tank, 5 helion | fabricator | 1 h |
+| engine III | 3 alloy, 1 processor, 2 drives | assembler | 8 h |
+| scanner III | 1 alloy, 3 processors | assembler | 8 h |
+| mining bot III | 4 alloy, 1 processor, 2 bearings | assembler | 8 h |
+| refinery III | 4 alloy, 1 processor, 2 tanks, 2 ceramic | assembler | 8 h |
+| fabricator III | 3 alloy, 2 processors, 2 bearings | assembler | 8 h |
+| assembler III | 4 alloy, 3 processors, 2 bearings | assembler | 10 h |
+| cargo pod III | 4 alloy, 2 ceramic | assembler | 4 h |
+| hull kit II | 10 alloy, 10 plates, 2 processors | assembler | 12 h |
+
+**Mk III modules** do twice a Mk I's work. A Mk III engine flies 1.5 times as fast, burns half the fuel and lasts twice as long, and a Mk III cargo pod adds 300 units of room. A drone can mix marks: `me.install('mining bot III')` goes in place of the module of that type that does least.
+
+**Big drones.** `me.launch('hauler', credits, 'hull kit II')` launches a big drone from a hull kit II: 6 module slots instead of 4, a hold of 150 units before its cargo pods, and a hull that lasts 3,000 working hours instead of 2,000. `me.big` is true for a big drone, and `me.slots` says how many modules any drone can fit.
 
 More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much).
 

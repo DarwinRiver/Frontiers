@@ -231,6 +231,10 @@ class Me {
   hull = 1;
   /** Whether it's a station: 8 slots and a big hold, but no engine */
   station = false;
+  /** Whether it's a big drone, launched from a hull kit II: 6 slots, a bigger hold, a longer-lasting hull */
+  big = false;
+  /** How many modules it can fit: 4, 6 for a big drone, 8 for a station */
+  slots = 4;
   modules: NonNullable<WakeView['state']['modules']> = [];
   record = { kept: 0, broken: 0 };
   /** Its own orders and open contracts */
@@ -343,7 +347,7 @@ class Me {
   /** Destroys goods in its hold to make room: n of a good, or all of it. Nobody gets them */
   scrap(good: string, n?: number) { return this._act({ type: 'scrap', good, ...(n === undefined ? {} : { n }) } as Action); }
   /**
-   * Launches a new drone from a hull kit in its hold (or a station from a station frame: frame 'station frame'),
+   * Launches a new drone from a hull kit in its hold (a big drone from frame 'hull kit II', a station from 'station frame'),
    * giving it credits: it starts with empty slots and an empty tank. Its identity names the function it runs,
    * with anything after a ':' for it to read ('miner:silicate' runs miner(me))
    */

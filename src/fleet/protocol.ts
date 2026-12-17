@@ -37,6 +37,10 @@ export interface DroneState {
   hull: number;
   /** A station: 8 slots, a big hold, no engine (left out for a drone) */
   station?: boolean;
+  /** A big drone, launched from a hull kit II: 6 slots, a bigger hold, a longer-lasting hull (left out otherwise) */
+  big?: boolean;
+  /** How many modules it can fit: 4, 6 for a big drone, 8 for a station */
+  slots: number;
   /** Left out when unchanged since it last woke */
   modules?: InstalledModule[];
   record?: { kept: number; broken: number };
