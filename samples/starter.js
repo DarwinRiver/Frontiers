@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.2
+// @version 2.3
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -33,16 +33,21 @@
 //   nobody offers (backlog): another would only sit on its credits too.
 // - Keeping money moving: refiners and manufacturers make tier-2 goods only
 //   to order, and keep more savings before they launch drones, so they can
-//   always buy the inputs for the core chain (ore, metal, plates).
+//   always buy the inputs for the core chain (ore, metal, plates). A
+//   refiner orders only the ore it lacks, so it never has surplus to sell
+//   off to the next refiner, which would sell it back. New manufacturers
+//   come only when plates or circuits are short: with parts plentiful, more
+//   would only compete for the same metal and go broke.
 //
 // WHERE IT STRUGGLES (things to improve)
 // - The home asteroid's ferrite runs out after two or three months. Miners
 //   then need surveys of other bodies, fuel, and engines that last the trip.
-// - Money gathers with the miners: everyone buys ore, and a miner spends
-//   only on its own upkeep and on new drones. In most runs miners end up
-//   with over half the colony's credits. Some colonies still freeze.
-// - It doesn't reach tier 3 (rare ores, Mk III modules, big drones): no
-//   drone gets rich enough to order Mk III modules.
+// - Miners end up with over half the colony's credits: there are many of
+//   them, each saving for its next launch. Some colonies still freeze, when
+//   the last drone that can make a module wears out.
+// - It doesn't reach tier 3 (rare ores, Mk III modules, big drones). Making
+//   Mk III parts takes credits and drones from the core chain, and in tests
+//   colonies that tried shrank or froze.
 // - It decides which drone to launch from what's on sale, not from which
 //   job pays best (me.recent could tell it).
 // - About half the colonies build a station: an assembler makes a station
@@ -383,6 +388,9 @@ async function upkeep(me) {
   // A Mk II it has bought: fit it (an assembler's are for sale)
   const bought = !me.identity.startsWith('assembler') && Object.keys(me.cargo).find(g => g.endsWith(' II') && !(me.station && g === 'engine II'));
   if (bought) { await me.install(bought); return true; }
+  // A spare in its hold for a worn module (an engine too, though it is home): fit it
+  const spare = me.modules.find(m => m.type !== 'cargo pod' && m.condition < WORN && me.has(m.type) > 0);
+  if (spare) { await me.install(spare.type); return true; }
   const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < WORN)
     .sort((a, b) => a.condition - b.condition)[0];
   if (worn) {
@@ -620,6 +628,9 @@ const CONTRACT_DAYS = 12;
 /** Units still to be delivered to it on contracts it posted (it keeps room for them) */
 const awaited = me => me.contracts.filter(k => k.role === 'buyer').reduce((s, k) => s + k.units - k.delivered, 0);
 async function orderOre(me, ore, units, product) {
+  // Only what it lacks of the order (more would be surplus, sold off to the next refiner, and back)
+  units -= me.has(ore);
+  if (units < 1) return false;
   const price = Math.round(payFor(me, ore, product) * 100) / 100;
   const best = me.bestOffer(ore);
   const room = Math.floor(me.holdFree - awaited(me));
@@ -717,13 +728,15 @@ function lacking(me) {
   // Equipment wanted that nobody sells: assemblers are short if the parts are
   // for sale; otherwise whoever makes the parts that are missing
   // (but no new assembler while one is still waiting for its assembler module)
+  // (with parts plentiful, more manufacturers would only compete for the same metal, and go broke)
+  const parts = offered('plate') >= 10 && offered('circuit') >= 4;
   if (EQUIPMENT.some(m => wanted(m) > 0 && !offered(m))) {
-    if (offered('plate') >= 10 && offered('circuit') >= 4 && !wanted('assembler')) return 'assembler';
-    if (offered('metal') >= 20) return 'manufacturer';
-    return offered('ferrite') >= 40 ? 'refiner' : 'miner';
+    if (parts && !wanted('assembler')) return 'assembler';
+    if (!parts && offered('metal') >= 20) return 'manufacturer';
+    if (!parts) return offered('ferrite') >= 40 ? 'refiner' : 'miner';
   }
   // Goods piling up unsold call for the drones that use them
-  if (offered('metal') > 60) return 'manufacturer';
+  if (offered('metal') > 60 && !parts) return 'manufacturer';
   if (offered('ferrite') > 200 || offered('ice') > 100) return 'refiner';
   // Goods short call for the drones that make them
   if (offered('ferrite') < 40 || offered('ice') < 20) return 'miner';
