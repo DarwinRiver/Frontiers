@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.0
+// @version 2.1
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -38,8 +38,10 @@
 //   unable to replace their bots. Some colonies still freeze.
 // - It decides which drone to launch from what's on sale, not from which
 //   job pays best (me.recent could tell it).
-// - It can make tier-2 goods, Mk II modules and stations, but rarely gets
-//   that far: most colonies stall before the first Mk II module.
+// - Most colonies make Mk II modules, but few build a station: an
+//   assembler makes a station frame only when it has spare credits and
+//   nobody offers one, and only a drone with 900 credits buys it.
+//   Stations do the work of two drones without wearing an engine.
 // - Miners rarely work away from home until the home ferrite runs out, so
 //   the transporter is idle most of the time. Between hauls it could do
 //   more: carry fuel out, or keep stock for drones with full holds.
@@ -332,7 +334,7 @@ async function buildStation(me) {
   if (me.station || me.identity.startsWith('assembler') || me.place !== HOME || me.credits < STATION_SAVINGS) return false;
   if (me.has('station frame') === 0) {
     const best = me.bestOffer('station frame');
-    if (best === null || best > me.credits - 500) return false;
+    if (best === null || best > me.credits - 500 || me.holdFree < world.goods['station frame'].bulk) return false;
     return (await me.buy('station frame', 1, best)).ok;
   }
   const kind = lacking(me) === 'manufacturer' ? 'manufacturer' : 'refiner';
@@ -746,6 +748,8 @@ async function assembler(me) {
   if (short && await makeOne(me, short)) return;
   // Then Mk II modules and station frames, when it has the credits to buy parts
   for (const m of TIER2) if (me.has(m) > 0) if (await sellAtMarket(me, m)) return;
+  // A station frame first, while nobody here offers one: rich drones buy them to launch stations
+  if (me.credits > 600 && me.has('station frame') === 0 && me.bestOffer('station frame') === null && await makeOne(me, 'station frame')) return;
   const next = me.credits > 400 && TIER2.find(m => me.has(m) === 0);
   if (next && await makeOne(me, next)) return;
   // Stocked up, or nothing to make with: dormant until plates are for sale if it needs them

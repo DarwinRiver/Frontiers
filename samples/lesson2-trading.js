@@ -35,6 +35,8 @@
 // - Bidding: instead of buying what's on offer, the refiner can post a bid,
 //   await me.bid('ice', 1.5, 50), and the miner can sell into it with
 //   await me.sell('ice'). Which way earns the miner more?
+// - Next: Lesson 3 shows how modules wear out and how a chain of drones
+//   makes new ones.
 // - Ready for more? Load the Starter sample to see a whole economy: every
 //   kind of drone, prices that follow the market, and new drones launched.
 

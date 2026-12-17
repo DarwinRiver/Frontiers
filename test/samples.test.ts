@@ -32,6 +32,14 @@ test('lesson 1: the miner fills its hold with ice and offers it; the others wait
   assert.equal(sim.market.stats.trades, 0, 'nobody buys yet');
 });
 
+test('lesson 3: a supply chain makes mining bots and the miner fits new ones as its own wear', async () => {
+  const { sim, report, logs, reached } = await play('lesson3-upgrading.js', 30);
+  assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
+  assert.ok((sim.stats.made['mining bot'] ?? 0) >= 2, 'the assembler made mining bots');
+  assert.ok(logs.some(l => /^1: fitted a new mining bot in place of one at 0\.\d\d$/.test(l)), 'the miner fitted one');
+  assert.ok(reached.has('module'), 'the first-module milestone');
+});
+
 test('lesson 2: the refiner buys ice from the miner and makes fuel', async () => {
   const { sim, report, logs, reached } = await play('lesson2-trading.js', 10);
   assert.equal(report.stopped.length, 0);
