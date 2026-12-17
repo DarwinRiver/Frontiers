@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.1
+// @version 2.2
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -29,19 +29,25 @@
 //   see what's wanted.
 // - New drones: a drone with savings buys a hull kit and launches the kind
 //   of drone the market lacks (lacking), giving it credits to buy its own
-//   modules and fuel.
+//   modules and fuel. Not while new drones are already waiting for modules
+//   nobody offers (backlog): another would only sit on its credits too.
+// - Keeping money moving: refiners and manufacturers make tier-2 goods only
+//   to order, and keep more savings before they launch drones, so they can
+//   always buy the inputs for the core chain (ore, metal, plates).
 //
 // WHERE IT STRUGGLES (things to improve)
 // - The home asteroid's ferrite runs out after two or three months. Miners
 //   then need surveys of other bodies, fuel, and engines that last the trip.
-// - Prices swing: a run of cheap ore can leave refiners rich and miners
-//   unable to replace their bots. Some colonies still freeze.
+// - Money gathers with the miners: everyone buys ore, and a miner spends
+//   only on its own upkeep and on new drones. In most runs miners end up
+//   with over half the colony's credits. Some colonies still freeze.
+// - It doesn't reach tier 3 (rare ores, Mk III modules, big drones): no
+//   drone gets rich enough to order Mk III modules.
 // - It decides which drone to launch from what's on sale, not from which
 //   job pays best (me.recent could tell it).
-// - Most colonies make Mk II modules, but few build a station: an
-//   assembler makes a station frame only when it has spare credits and
-//   nobody offers one, and only a drone with 900 credits buys it.
-//   Stations do the work of two drones without wearing an engine.
+// - About half the colonies build a station: an assembler makes a station
+//   frame only when it has spare credits and nobody offers one, and only a
+//   drone with 900 credits buys it.
 // - Miners rarely work away from home until the home ferrite runs out, so
 //   the transporter is idle most of the time. Between hauls it could do
 //   more: carry fuel out, or keep stock for drones with full holds.
@@ -74,6 +80,8 @@ const WORN = 0.4;
 const NEW_FUEL = 20;
 /** A drone launches a new one from credits above this (an assembler keeps more, for parts) */
 const SAVINGS = 150, ASSEMBLER_SAVINGS = 400;
+/** Refiners and manufacturers keep more: they buy their inputs before they're paid for what they make */
+const MAKER_SAVINGS = 300;
 /** A drone whose hull is below this launches its successor */
 const OLD = 0.25;
 
@@ -303,6 +311,15 @@ async function outfit(me, role) {
   return false;
 }
 
+/** Whether two or more drones here already bid for a module the new kind needs, and nobody offers it */
+function backlog(me, kind) {
+  for (const m of new Set(MODULES[kind.split(':')[0]] ?? [])) {
+    if (m === 'cargo pod' || me.bestOffer(m) !== null) continue;
+    if (me.market(m).filter(o => o.side === 'buy' && !o.mine).length >= 2) return true;
+  }
+  return false;
+}
+
 /**
  * Launches a new drone: the kind the market lacks, from savings, or its own
  * successor when its hull is nearly worn out (handing on all its credits)
@@ -311,8 +328,11 @@ async function invest(me, role) {
   if (await buildStation(me)) return true;
   const successor = me.hull < OLD && role !== 'transporter' && !me.station;
   const kind = successor ? role : lacking(me);
-  const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : SAVINGS;
+  const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : role === 'refiner' || role === 'manufacturer' ? MAKER_SAVINGS : SAVINGS;
   if (!successor && me.credits < keep + startingCost(me, kind) + worth(me, 'hull kit')) return false;
+  // Not while new drones are already waiting for modules nobody offers: another would only wait with them,
+  // holding its credits out of the colony's trade
+  if (!successor && backlog(me, kind)) return false;
   if (me.place !== HOME) return false;
   if (me.has('hull kit') === 0) {
     // Plenty of credits: pay the asking price (up to a third of them) rather than wait for a cheaper kit;
@@ -656,9 +676,9 @@ async function refiner(me) {
   if (await makeRoom(me, 'refiner')) return;
   for (const good of ['fuel', 'metal', 'silicon', 'polymer']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
   // Tier 2 first: what it makes is scarcer
-  if (me.has('silicate') >= 20 && (me.has('silicon') < 30 || wantedHere(me, 'silicon'))) { await me.make('silicon', Math.min(3, Math.floor(me.has('silicate') / 20))); return; }
-  if (me.has('carbonite') >= 10 && me.has('water') >= 10 && (me.has('polymer') < 30 || wantedHere(me, 'polymer'))) { await me.make('polymer', Math.min(3, Math.floor(Math.min(me.has('carbonite'), me.has('water')) / 10))); return; }
-  if (me.has('carbonite') >= 10 && me.has('ice') >= 10 && me.has('water') < 10 && (me.has('polymer') < 30 || wantedHere(me, 'polymer'))) { await me.make('water', 1); return; }
+  if (me.has('silicate') >= 20 && wantedHere(me, 'silicon')) { await me.make('silicon', Math.min(3, Math.floor(me.has('silicate') / 20))); return; }
+  if (me.has('carbonite') >= 10 && me.has('water') >= 10 && wantedHere(me, 'polymer')) { await me.make('polymer', Math.min(3, Math.floor(Math.min(me.has('carbonite'), me.has('water')) / 10))); return; }
+  if (me.has('carbonite') >= 10 && me.has('ice') >= 10 && me.has('water') < 10 && wantedHere(me, 'polymer')) { await me.make('water', 1); return; }
   if (me.has('water') >= 10) { await me.make('fuel', Math.floor(me.has('water') / 10)); return; }
   if (me.has('ice') >= 10 && me.has('fuel') < 60) { await me.make('water', Math.floor(Math.min(me.has('ice'), 60) / 10)); return; }
   if (me.has('ferrite') >= 20 && me.has('metal') < 60) { await me.make('metal', Math.min(4, Math.floor(me.has('ferrite') / 20))); return; }
@@ -674,10 +694,10 @@ async function manufacturer(me) {
   if (await routine(me)) return;
   if (await makeRoom(me, 'manufacturer')) return;
   for (const good of ['plate', 'circuit', 'chip', 'tank', 'bearing']) if (me.has(good) > 0) if (await sellAtMarket(me, good)) return;
-  // Tier-2 parts, from what it has
-  if (me.has('chip') < 10 && me.has('silicon') >= 2 && me.has('metal') >= 1) { await me.make('chip', Math.min(5, Math.floor(me.has('silicon') / 2), me.has('metal'))); return; }
-  if (me.has('tank') < 6 && me.has('polymer') >= 3 && me.has('metal') >= 2) { await me.make('tank', Math.min(3, Math.floor(me.has('polymer') / 3), Math.floor(me.has('metal') / 2))); return; }
-  if (me.has('bearing') < 10 && me.has('polymer') >= 1 && me.has('metal') >= 2) { await me.make('bearing', Math.min(5, me.has('polymer'), Math.floor(me.has('metal') / 2))); return; }
+  // Tier-2 parts, to order: only while someone here wants them (made for stock, they tie up its credits)
+  if (wantedHere(me, 'chip') && me.has('chip') < 10 && me.has('silicon') >= 2 && me.has('metal') >= 1) { await me.make('chip', Math.min(5, Math.floor(me.has('silicon') / 2), me.has('metal'))); return; }
+  if (wantedHere(me, 'tank') && me.has('tank') < 6 && me.has('polymer') >= 3 && me.has('metal') >= 2) { await me.make('tank', Math.min(3, Math.floor(me.has('polymer') / 3), Math.floor(me.has('metal') / 2))); return; }
+  if (wantedHere(me, 'bearing') && me.has('bearing') < 10 && me.has('polymer') >= 1 && me.has('metal') >= 2) { await me.make('bearing', Math.min(5, me.has('polymer'), Math.floor(me.has('metal') / 2))); return; }
   if (me.has('circuit') < 10 && me.has('metal') >= 3) { await me.make('circuit', Math.min(5, Math.floor(me.has('metal') / 3))); return; }
   if (me.has('plate') < 30 && me.has('metal') >= 2) { await me.make('plate', Math.min(15, Math.floor(me.has('metal') / 2))); return; }
   if (await buyUpTo(me, 'metal', 40, Math.max(payFor(me, 'metal', 'plate'), payFor(me, 'metal', 'circuit')))) return;

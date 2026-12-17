@@ -103,7 +103,7 @@ test('with several fleets, the scorecard ranks each fleet', async () => {
   assert.equal(lazy.records.find(r => r.id === 'trade')!.value, 0);
   assert.equal(busy.points, busy.records.reduce((a, r) => a + r.points, 0));
   const last = stats.rows[stats.rows.length - 1].fleets!;
-  assert.equal(last[0].money + last[1].money, 12000, 'all the money, by fleet');
+  assert.ok(Math.abs(last[0].money + last[1].money - 12000) < 1e-6, 'all the money, by fleet');
   // One fleet: no standings
   const solo = game(1, 1);
   assert.equal(new Scorer(solo, new RunStats(solo)).card().fleets, undefined);
