@@ -414,20 +414,22 @@ export class Sim {
     if (bots <= 0) return { why: d.hull <= 0 ? 'its hull is worn out' : 'its mining bots are worn out' };
     if (!(ORES as readonly string[]).includes(ore)) return { why: `${JSON.stringify(ore)} isn't an ore (${ORES.join(', ')})` };
     const place = d.place!;
+    // With a survey of the place it mines at full rate; without one it digs blind, at RULES.blindMining
     const known = d.knowledge.get(place);
-    if (!known) return { why: 'it has no survey of this place: survey it or buy a survey' };
-    if (!known.deposits.some(x => x.ore === ore)) return { why: `its survey of this place shows no ${ore}` };
+    if (known && !known.deposits.some(x => x.ore === ore)) return { why: `its survey of this place shows no ${ore}` };
     if (d.holdFree < GOODS[ore].bulk) return { why: 'its hold is full' };
+    const rate = known ? 1 : RULES.blindMining;
     return { minutes: RULES.mineMinutes, wears: 'mining bot', pending: { result: { ok: true }, finish: (): Result => {
-      const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore)!;
+      const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore);
+      if (!deposit) return fail(`there is no ${ore} here (it has no survey of this place to tell)`);
       settle(deposit, this.time);
-      const amount = Math.min(Math.round(deposit.abundance * bots), Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
+      const amount = Math.min(Math.round(deposit.abundance * bots * rate), Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
       if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : 'its hold is full');
       deposit.reserve -= amount;
       d.add(ore, amount);
       this.onGoods?.('made', d, ore, amount);
       this.stats.mined[ore] = (this.stats.mined[ore] ?? 0) + amount;
-      return { ok: true, ore, amount };
+      return { ok: true, ore, amount, surveyed: !!known };
     } } };
   }
 
@@ -603,7 +605,7 @@ export class Sim {
     for (const m of d.modules) {
       if (m.type !== type || m.condition <= 0) continue;
       // A Mk II or Mk III engine lasts longer
-      const life = type === 'engine' ? RULES.engineLifeHours * markOf(m.mk).life : RULES.moduleLifeHours;
+      const life = type === 'engine' ? RULES.engineLifeHours * markOf(m.mk).life : type === 'mining bot' ? RULES.miningBotLifeHours : RULES.moduleLifeHours;
       m.condition = Math.max(0, Math.round((m.condition - minutes / 60 / life) * 1e6) / 1e6);
       if (m.condition === 0) this.event(d, 'broke', `drone ${d.id}'s ${type} is worn out`);
     }
