@@ -2,9 +2,10 @@
 // a player sees at the end: the scorecard, the milestones with the day each
 // was reached, the "what went wrong" findings and the end of each fleet's log.
 //
-//   node tools/playtest.ts [--days=90] [--seed=1] [--calm] fleet.js [rival.js ...]
+//   node tools/playtest.ts [--days=90] [--seed=1] [--calm] [--log=N] fleet.js [rival.js ...]
 //
-// Storms are on, as in the workshop; --calm turns them off.
+// Storms are on, as in the workshop; --calm turns them off. --log=N prints each
+// drone's last N log lines (1 by default).
 import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleets } from '../src/fleet/host.ts';
@@ -17,8 +18,8 @@ import { findings } from '../src/run/findings.ts';
 const args = process.argv.slice(2);
 const opt = (name: string, d: string) => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1] ?? d;
 const files = args.filter(a => !a.startsWith('--'));
-if (!files.length) { console.error('usage: node tools/playtest.ts [--days=90] [--seed=1] [--calm] fleet.js [rival.js ...]'); process.exit(2); }
-const days = +opt('days', '90'), seed = opt('seed', '1');
+if (!files.length) { console.error('usage: node tools/playtest.ts [--days=90] [--seed=1] [--calm] [--log=N] fleet.js [rival.js ...]'); process.exit(2); }
+const days = +opt('days', '90'), seed = opt('seed', '1'), lines = Math.max(1, +opt('log', '1'));
 const sim = new Sim({ seed, scenario: FIRST_LANDING, days, fleets: files.length, ...(args.includes('--calm') ? { shocks: null } : {}) });
 const stats = new RunStats(sim), scorer = new Scorer(sim, stats), history = new History(sim);
 const logs: string[][] = files.map(() => []);
@@ -47,9 +48,9 @@ if (card.fleets) {
 }
 files.forEach((f, i) => {
   // Each drone's last line, so one chatty drone can't hide the rest
-  const last = new Map<string, string>();
-  for (const l of logs[i]) last.set(l.split(':')[0].replace(/^day [0-9.]+ /, ''), l);
-  console.log(`log of ${f} (each drone's last line):`);
-  for (const l of last.values()) console.log('  ' + l);
+  const last = new Map<string, string[]>();
+  for (const l of logs[i]) { const k = l.split(':')[0].replace(/^day [0-9.]+ /, ''); last.set(k, [...(last.get(k) ?? []), l].slice(-lines)); }
+  console.log(`log of ${f} (each drone's last ${lines === 1 ? 'line' : `${lines} lines`}):`);
+  for (const ls of last.values()) for (const l of ls) console.log('  ' + l);
 });
 process.exit(0);

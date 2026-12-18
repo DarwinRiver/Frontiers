@@ -92,6 +92,9 @@ export interface OwnOrder {
   want: number;
   /** How many it would trade now */
   units: number;
+  /** A self-adjusting offer's floor, or bid's cap */
+  floor?: number;
+  cap?: number;
 }
 
 /** One of the drone's own open contracts */

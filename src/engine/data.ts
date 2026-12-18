@@ -181,6 +181,8 @@ export const RULES = {
    */
   launchMinutes: 60,
   refuelMinutes: 10,
+  /** How far a self-adjusting order moves its price each game day (#53) */
+  adjustStep: 0.1,
   /** Posting, cancelling or filling an order, and each contract step */
   tradeMinutes: 1,
   /** What a failed action costs, so a drone can't fail for free in a loop */

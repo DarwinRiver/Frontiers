@@ -33,8 +33,10 @@
 // No gifts: goods, credits and surveys change hands only this way (and when a
 // drone builds another and funds it). Escrows and deposits are credits held,
 // so the money supply never changes.
-import { GOODS, isGood, type Good } from './data.ts';
+import { GOODS, RULES, isGood, type Good } from './data.ts';
 import type { Drone } from './drone.ts';
+
+const MINUTES_A_DAY = 1440;
 
 export type Side = 'sell' | 'buy';
 
@@ -52,6 +54,17 @@ export interface Order {
   /** A buy order wants to hold up to this many */
   want: number;
   posted: number;
+  /**
+   * A self-adjusting order (#53): the lowest price an offer may fall to, or
+   * the highest a bid may rise to, in hundredths. Absent: its price stays put.
+   */
+  limit?: number;
+  /** A self-adjusting order: when its price last moved (or it was posted) */
+  moved?: number;
+  /** When it last traded */
+  filled?: number;
+  /** The price it was posted at, in hundredths */
+  start: number;
 }
 
 export type Outcome = 'kept' | 'broken' | 'expired' | 'cancelled';
@@ -88,6 +101,9 @@ export interface OrderView {
   /** How many it would trade now (a survey: 1) */
   units: number;
   mine: boolean;
+  /** Only on the viewer's own self-adjusting orders: an offer's floor, or a bid's cap */
+  floor?: number;
+  cap?: number;
 }
 
 /** What the market needs from the simulation */
@@ -196,6 +212,7 @@ export class Market {
   /** Called with every trade, for the run's history */
   onTrade: ((t: TradeNote) => void) | null = null;
   private nextOrder = 1;
+  private adjustedHour = -1;
   private nextContract = 1;
   private host: MarketHost;
 
@@ -210,9 +227,11 @@ export class Market {
 
   // ---- Standing orders ----------------------------------------------------
 
-  offer(d: Drone, good: unknown, price: unknown, keep: unknown = 0, place?: unknown): Done {
+  offer(d: Drone, good: unknown, price: unknown, keep: unknown = 0, place?: unknown, floor?: unknown): Done {
     const c = cents(price);
     if (!(c >= 0)) return { why: 'the price must be a number, 0 or more' };
+    const limit = floor === undefined || floor === null ? undefined : cents(floor);
+    if (limit !== undefined && !(limit >= 0 && limit <= c)) return { why: 'floor must be a number from 0 up to the price' };
     if (good === 'survey') {
       if (!whole(place) || !d.knowledge.has(place)) return { why: 'it has no survey of that place' };
       if (d.knowledge.get(place)!.maker !== d.id) return { why: 'only the drone that made a survey may sell it' };
@@ -220,15 +239,17 @@ export class Market {
     }
     if (!isGood(good)) return { why: `${JSON.stringify(good)} isn't a good` };
     if (!whole(keep) || keep < 0) return { why: 'keep must be a whole number, 0 or more' };
-    return this.post(d, 'sell', good, c, keep, 0);
+    return this.post(d, 'sell', good, c, keep, 0, undefined, limit);
   }
 
-  bid(d: Drone, good: unknown, price: unknown, want: unknown): Done {
+  bid(d: Drone, good: unknown, price: unknown, want: unknown, cap?: unknown): Done {
     const c = cents(price);
     if (!(c >= 0)) return { why: 'the price must be a number, 0 or more' };
     if (!isGood(good)) return { why: `${JSON.stringify(good)} isn't a good (surveys are bought from offers)` };
     if (!whole(want) || want < 1) return { why: 'want must be a whole number, at least 1' };
-    return this.post(d, 'buy', good, c, 0, want);
+    const limit = cap === undefined || cap === null ? undefined : cents(cap);
+    if (limit !== undefined && !(limit >= c)) return { why: 'cap must be a number, at least the price' };
+    return this.post(d, 'buy', good, c, 0, want, undefined, limit);
   }
 
   /** A drone's own orders */
@@ -236,15 +257,19 @@ export class Market {
     return this.byDrone.get(drone)?.values() ?? [];
   }
 
-  private post(d: Drone, side: Side, good: Good | 'survey', c: number, keep: number, want: number, place?: number): Done {
+  private post(d: Drone, side: Side, good: Good | 'survey', c: number, keep: number, want: number, place?: number, limit?: number): Done {
     // One order a drone for each good and side (and survey place): posting again changes it
     for (const o of this.ordersOf(d.id))
       if (o.side === side && o.good === good && o.place === place) {
-        Object.assign(o, { cents: c, keep, want, posted: this.host.time });
+        // The same self-adjusting order posted again (to cover what's been mined since, say) keeps its moved price
+        if (limit !== undefined && limit === o.limit && c === o.start) { Object.assign(o, { keep, want }); return { ok: true, order: o.id }; }
+        Object.assign(o, { cents: c, keep, want, posted: this.host.time, start: c });
+        if (limit === undefined) { delete o.limit; delete o.moved; } else { o.limit = limit; o.moved = this.host.time; }
         return { ok: true, order: o.id };
       }
-    const o: Order = { id: this.nextOrder++, drone: d.id, side, good, cents: c, keep, want, posted: this.host.time };
+    const o: Order = { id: this.nextOrder++, drone: d.id, side, good, cents: c, keep, want, posted: this.host.time, start: c };
     if (place !== undefined) o.place = place;
+    if (limit !== undefined) { o.limit = limit; o.moved = this.host.time; }
     this.orders.set(o.id, o);
     let mine = this.byDrone.get(d.id);
     if (!mine) this.byDrone.set(d.id, mine = new Map());
@@ -298,7 +323,10 @@ export class Market {
     return open.map(o => {
       const v: OrderView = { side: o.side, good: o.good, price: credits(o.cents), units: this.available(o), mine: o.drone === viewer };
       if (o.place !== undefined) v.place = o.place;
-      if (v.mine) v.id = o.id;
+      if (v.mine) {
+        v.id = o.id;
+        if (o.limit !== undefined) v[o.side === 'sell' ? 'floor' : 'cap'] = credits(o.limit);
+      }
       return v;
     });
   }
@@ -399,6 +427,8 @@ export class Market {
     this.stats.value[good] = (this.stats.value[good] ?? 0) + c * n;
     this.stats.lastPrice[good] = c;
     this.remember(buyer.place!, good, n, c);
+    const o = this.orders.get(order);
+    if (o) o.filled = this.host.time;
     this.onTrade?.({ time: this.host.time, place: buyer.place!, good, units: n, cents: c, buyer: buyer.id, seller: seller.id, how: 'market', order });
   }
 
@@ -581,6 +611,45 @@ export class Market {
     // The seller gives up: settled as if due now
     if (k.seller === d.id) { this.settle(k); return { ok: true }; }
     return { why: k.buyer === d.id ? 'a contract someone has taken can only be given up by its seller' : 'it is not part of that contract' };
+  }
+
+  /**
+   * Self-adjusting orders (#53), each game hour: an order moves its price
+   * RULES.adjustStep each game day, toward the other side after a day it
+   * didn't trade (an offer down to its floor, a bid up to its cap) and away
+   * after a day it did. Then, if it meets the best order on the other side
+   * where it is, it trades at that order's price, as if its drone had bought
+   * or sold.
+   */
+  /** Whether any self-adjusting order is open */
+  adjusting(): boolean {
+    for (const o of this.orders.values()) if (o.limit !== undefined) return true;
+    return false;
+  }
+
+  adjust(time: number): void {
+    const hour = Math.floor(time / 60);
+    if (hour === this.adjustedHour) return;
+    this.adjustedHour = hour;
+    for (const o of [...this.orders.values()]) {
+      if (o.limit === undefined || o.good === 'survey' || !this.orders.has(o.id)) continue;
+      const d = this.host.drones[o.drone];
+      if (d.place === null) continue;
+      const sell = o.side === 'sell';
+      while (time - o.moved! >= MINUTES_A_DAY) {
+        const traded = o.filled !== undefined && o.filled > o.moved!;
+        const toward = sell ? !traded : traded;
+        const step = Math.max(1, Math.round(o.cents * RULES.adjustStep));
+        o.cents = toward ? o.cents - step : o.cents + step;
+        o.cents = sell ? Math.max(o.limit, o.cents) : Math.min(o.limit, Math.max(0, o.cents));
+        o.moved! += MINUTES_A_DAY;
+      }
+      if (this.available(o) <= 0) continue;
+      const other = this.book(d.place, sell ? 'buy' : 'sell', o.good, d.id)[0];
+      if (!other || (sell ? other.cents < o.cents : other.cents > o.cents)) continue;
+      const r = sell ? this.sell(d, o.good, this.available(o), credits(o.cents)) : this.buy(d, o.good, this.available(o), credits(o.cents));
+      if ('ok' in r) o.filled = this.host.time;
+    }
   }
 
   /** Settles every contract due by `time` */

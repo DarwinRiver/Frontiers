@@ -189,6 +189,7 @@ function ownOrders(sim: Sim, d: Drone): OwnOrder[] {
   for (const o of sim.market.ordersOf(d.id)) {
     const v: OwnOrder = { id: o.id, side: o.side, good: o.good, price: credits(o.cents), keep: o.keep, want: o.want, units: sim.market.available(o) };
     if (o.place !== undefined) v.place = o.place;
+    if (o.limit !== undefined) v[o.side === 'sell' ? 'floor' : 'cap'] = credits(o.limit);
     out.push(v);
   }
   return out;
