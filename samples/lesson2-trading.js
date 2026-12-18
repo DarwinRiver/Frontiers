@@ -35,6 +35,12 @@
 // - Bidding: instead of buying what's on offer, the refiner can post a bid,
 //   await me.bid('ice', 1.5, 50), and the miner can sell into it with
 //   await me.sell('ice'). Which way earns the miner more?
+// - Prices that find the market: guessing the right price is hard. Give an
+//   offer a floor, me.offer('ice', 4, 0, { floor: 1 }), and a bid a cap,
+//   me.bid('ice', 1, 50, { cap: 3 }). Each game day it goes unfilled, an
+//   offer drops 10% (never below its floor) and a bid rises 10% (never above
+//   its cap); after a day it traded, it moves back the other way. When the
+//   two meet, they trade by themselves. Where do ice prices settle?
 // - Next: Lesson 3 shows how modules wear out and how a chain of drones
 //   makes new ones.
 // - Ready for more? Load the Starter sample to see a whole economy: every

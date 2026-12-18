@@ -25,8 +25,8 @@ export type Action =
   | { type: 'remove'; module: Good }
   | { type: 'scrap'; good: Good; n?: number }
   // Trading (market.ts)
-  | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number }
-  | { type: 'bid'; good: Good; price: number; want: number }
+  | { type: 'offer'; good: Good | 'survey'; price: number; keep?: number; place?: number; floor?: number }
+  | { type: 'bid'; good: Good; price: number; want: number; cap?: number }
   | { type: 'cancel'; order: number }
   | { type: 'buy'; good: Good; n?: number; max?: number }
   | { type: 'sell'; good: Good; n?: number; min?: number }
@@ -221,8 +221,12 @@ export class Sim {
     this.rouse();
     const first = this.firstDue();
     if (first > this.end) return [];
-    const until = Math.min(first + this.window - 1, this.end);
+    let until = Math.min(first + this.window - 1, this.end);
     this.market.settleDue(until);
+    // Self-adjusting orders move on the hour: a round ends there, and they move after its actions
+    const hour = (Math.floor(this.time / 60) + 1) * 60;
+    const adjust = hour <= until && this.market.adjusting();
+    if (adjust) until = hour;
     while (this.nextStorm <= until) {
       this.time = Math.max(this.time, this.nextStorm);
       this.storm();
@@ -240,6 +244,7 @@ export class Sim {
       this.awake.add(id);
     }
     this.time = until;
+    if (adjust) this.market.adjust(this.time);
     return wakes;
   }
 
@@ -316,8 +321,8 @@ export class Sim {
       case 'remove': return this.remove(d, a.module);
       case 'scrap': return this.scrap(d, a.good, a.n);
       case 'wait': return this.wait(d, a.minutes, a.until);
-      case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place));
-      case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want));
+      case 'offer': return this.trade(d, this.market.offer(d, a.good, a.price, a.keep, a.place, a.floor));
+      case 'bid': return this.trade(d, this.market.bid(d, a.good, a.price, a.want, a.cap));
       case 'cancel': return this.trade(d, this.market.cancel(d, a.order));
       case 'buy': return this.trade(d, this.market.buy(d, a.good, a.n, a.max));
       case 'sell': return this.trade(d, this.market.sell(d, a.good, a.n, a.min));

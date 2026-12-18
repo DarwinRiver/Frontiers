@@ -372,8 +372,10 @@ class Me {
   wait(hours = 1, until?: { buy: string; max?: number } | { sell: string; min?: number } | { sold: string }) {
     return this._act(opt({ type: 'wait', minutes: Math.max(1, Math.round(hours * 60)), until }) as Action);
   }
-  offer(good: string, price: number, keep = 0) { return this._act({ type: 'offer', good, price, keep } as Action); }
-  bid(good: string, price: number, want: number) { return this._act({ type: 'bid', good, price, want } as Action); }
+  /** Offers what it holds of a good (all but `keep`). With { floor }, the price adjusts itself each game day: down while nothing sells, never below the floor, and up after a day it sold */
+  offer(good: string, price: number, keep = 0, adjust?: { floor: number }) { return this._act(opt({ type: 'offer', good, price, keep, floor: adjust?.floor }) as Action); }
+  /** Bids for a good, to hold up to `want`. With { cap }, the price adjusts itself each game day: up while nothing is bought, never above the cap, and down after a day it bought */
+  bid(good: string, price: number, want: number, adjust?: { cap: number }) { return this._act(opt({ type: 'bid', good, price, want, cap: adjust?.cap }) as Action); }
   cancel(order: number) { return this._act({ type: 'cancel', order }); }
   buy(good: string, n?: number, max?: number) { return this._act(opt({ type: 'buy', good, n, max })); }
   sell(good: string, n?: number, min?: number) { return this._act(opt({ type: 'sell', good, n, min })); }

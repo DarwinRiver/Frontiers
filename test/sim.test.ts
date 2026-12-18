@@ -418,3 +418,49 @@ test('scrap destroys goods to make room; nobody gets them', () => {
   miner.add('ice', 5);
   assert.match((act({ type: 'scrap', good: 'ice', n: 1.5 }) as { why: string }).why, /whole number/);
 });
+
+test('self-adjusting orders move toward each other a step a day and trade when they meet (#53)', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
+  const miner = byIdentity(sim, 'miner'), refiner = byIdentity(sim, 'refiner');
+  miner.add('ferrite', 50);
+  const plans = new Map<Drone, Action[]>([
+    [miner, [{ type: 'offer', good: 'ferrite', price: 4, keep: 0, floor: 1 }]],
+    [refiner, [{ type: 'bid', good: 'ferrite', price: 1, want: 30, cap: 2 }]],
+  ]);
+  // Neither drone acts again after posting, but waits an hour at a time: only the market moves their prices
+  const hourly = (d: Drone): Action => plans.get(d)?.shift() ?? { type: 'wait', minutes: 60 };
+  step(sim, hourly);
+  const startCredits = miner.cents;
+  const price = (d: Drone) => sim.market.ordersAt(d.place!, d.id).find(o => o.mine && o.good === 'ferrite');
+  assert.deepEqual([price(miner)!.price, price(miner)!.floor, price(refiner)!.price, price(refiner)!.cap], [4, 1, 1, 2]);
+  while (sim.time < 1440 * 1.1) step(sim, hourly);
+  assert.equal(price(miner)!.price, 3.6, 'unsold for a day: the offer drops 10%');
+  assert.equal(price(refiner)!.price, 1.1, 'unfilled for a day: the bid rises 10%');
+  assert.equal(miner.has('ferrite'), 50, 'no trade while they don\'t meet');
+  while (refiner.has('ferrite') === 0 && sim.time < 1440 * 40) step(sim, hourly);
+  assert.equal(refiner.has('ferrite'), 30, 'they met: the refiner got all it wanted');
+  assert.equal(miner.has('ferrite'), 20);
+  const paid = (miner.cents - startCredits) / 30 / 100;
+  assert.ok(paid >= 1 && paid <= 2, `at a price between floor and cap (${paid})`);
+  // A floor above the price, or a cap below it, is refused
+  assert.deepEqual(sim.market.offer(miner, 'ferrite', 2, 0, undefined, 3), { why: 'floor must be a number from 0 up to the price' });
+  assert.deepEqual(sim.market.bid(refiner, 'ferrite', 2, 10, 1), { why: 'cap must be a number, at least the price' });
+});
+
+test('posting the same self-adjusting offer again keeps the price it moved to (#53)', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
+  const miner = byIdentity(sim, 'miner');
+  miner.add('ferrite', 10);
+  let plan: Action[] = [{ type: 'offer', good: 'ferrite', price: 4, floor: 1 }];
+  const hourly = (d: Drone): Action => (d === miner && plan.shift()) || { type: 'wait', minutes: 60 };
+  step(sim, hourly);
+  while (sim.time < 1440 * 2.1) step(sim, hourly);
+  const mine = () => sim.market.ordersAt(miner.place!, miner.id).find(o => o.mine)!;
+  assert.equal(mine().price, 3.24, 'two days unsold');
+  plan = [{ type: 'offer', good: 'ferrite', price: 4, floor: 1 }];
+  step(sim, hourly); step(sim, hourly);
+  assert.equal(mine().price, 3.24, 'posted again the same: unchanged');
+  plan = [{ type: 'offer', good: 'ferrite', price: 5, floor: 1 }];
+  step(sim, hourly); step(sim, hourly);
+  assert.equal(mine().price, 5, 'a new price starts it again');
+});

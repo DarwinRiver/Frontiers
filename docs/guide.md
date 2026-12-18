@@ -108,8 +108,8 @@ All trades happen where the drone is, and take a minute.
 
 | Action | What it does |
 |---|---|
-| `me.offer(good, price, keep = 0)` | Puts what it holds of a good on offer (all but `keep`). The goods stay in its hold until bought |
-| `me.bid(good, price, want)` | Posts a bid to buy up to `want` units. The credits stay with the drone until a seller fills it |
+| `me.offer(good, price, keep = 0, { floor }?)` | Puts what it holds of a good on offer (all but `keep`). The goods stay in its hold until bought. With a floor, the price adjusts itself (see Self-adjusting prices) |
+| `me.bid(good, price, want, { cap }?)` | Posts a bid to buy until the drone holds `want` of the good (holding 20, `want` 30 buys 10 more). The credits stay with the drone until a seller fills it. Its `units` in `me.orders` is how many it would buy now: fewer when its hold or credits run short. With a cap, the price adjusts itself (see Self-adjusting prices) |
 | `me.buy(good, n?, max?)` | Buys up to `n` from the cheapest offers here, paying no more than `max` a unit |
 | `me.sell(good, n?, min?)` | Sells up to `n` into the highest bids here, for no less than `min` |
 | `me.cancel(orderId)` | Takes an order down |
@@ -120,6 +120,20 @@ All trades happen where the drone is, and take a minute.
 | `me.cancelContract(contractId)` | Cancels a contract it posted that nobody has taken |
 
 Trades are anonymous: a buyer always gets the cheapest offer, and can't choose whose. There are no gifts. A drone can't give anything away, but it can launch a new drone with credits.
+
+### Self-adjusting prices
+
+Guessing the right price is hard, and a price that's wrong stalls the colony: goods sit on offer above what anyone bids, and nothing downstream gets made. An offer with a floor, or a bid with a cap, finds the market by itself:
+
+```js
+await me.offer('ferrite', 3, 0, { floor: 0.5 });   // starts at 3, never below 0.5
+await me.bid('ferrite', 0.5, 60, { cap: 2 });      // starts at 0.5, never above 2
+```
+
+- Each game day it goes unfilled, an offer drops 10% (never below its floor) and a bid rises 10% (never above its cap).
+- After a day it traded, it moves 10% the other way: an offer that sells rises, a bid that fills falls.
+- Checked every game hour: when it meets the best order on the other side where its drone is, it trades at that order's price, as if the drone had called `buy` or `sell`. The drone doesn't need to be awake.
+- An offer covers everything the drone holds of the good (less `keep`), including what it mines or makes later: there's no need to post it again. Posting it again with the same price and floor (or cap) changes nothing, so the price it has moved to stands; posting it with a different price, floor or cap starts it again, and without one the price stays put. `me.orders` shows an order's current `price` and its `floor` or `cap`.
 
 ## The world: `world`
 
