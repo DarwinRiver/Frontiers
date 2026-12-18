@@ -32,7 +32,7 @@ test('a drone must be given an action before the next round', () => {
   assert.throws(() => sim.nextRound(), /given no action/);
 });
 
-test('mining takes the deposit, and needs a mining bot and a survey', () => {
+test('mining takes the deposit, and needs a mining bot', () => {
   const sim = new Sim({ seed: 2, scenario: FIRST_LANDING });
   const miner = byIdentity(sim, 'miner'), explorer = byIdentity(sim, 'explorer');
   const ice = sim.world.bodies[sim.world.arrival].deposits.find(d => d.ore === 'ice')!;
@@ -43,12 +43,12 @@ test('mining takes the deposit, and needs a mining bot and a survey', () => {
   while (results.size < 2) for (const w of step(sim, () => undefined)) results.set(w.drone, w.result);
   const r = (d: Drone) => results.get(d)!;
   assert.deepEqual(r(explorer), { ok: false, why: 'it has no mining bot' });
-  assert.deepEqual(r(miner), { ok: true, ore: 'ice', amount: ice.abundance * 2 });
+  assert.deepEqual(r(miner), { ok: true, ore: 'ice', amount: ice.abundance * 2, surveyed: true });
   assert.equal(miner.has('ice'), ice.abundance * 2);
   assert.ok(Math.abs(ice.reserve - (before - ice.abundance * 2)) < 0.1);
 });
 
-test('travel burns fuel and takes time; a new place must be surveyed before mining', () => {
+test('travel burns fuel and takes time; without a survey of a place a drone mines blind, at half the rate', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, days: 400 });
   const miner = byIdentity(sim, 'miner'), explorer = byIdentity(sim, 'explorer');
   // The nearest other body with ice
@@ -61,9 +61,16 @@ test('travel burns fuel and takes time; a new place must be surveyed before mini
   let wakes: Wake[] = [];
   while (!wakes.some(w => w.drone === miner)) wakes = step(sim, d => d === miner ? { type: 'mine', ore: 'ice' } : d === explorer ? { type: 'survey' } : undefined);
   assert.equal(miner.place, target.id);
-  // The miner tried to mine on arrival: no survey
-  wakes = step(sim, () => undefined);
-  assert.match(String((wakes.find(w => w.drone === miner)!.result as { why: string }).why), /no survey of this place/);
+  // The miner mined on arrival with no survey: blind, at RULES.blindMining
+  // Then, blind, it tries an ore that isn't there: it can't tell beforehand
+  const missing = (['ferrite', 'silicate', 'carbonite', 'iridite', 'helion'] as const).find(o => !target.deposits.some(d => d.ore === o))!;
+  let mined: Wake | undefined;
+  while (!mined) mined = step(sim, d => d === miner ? { type: 'mine', ore: missing } : undefined).find(w => w.drone === miner);
+  const ice = target.deposits.find(d => d.ore === 'ice')!;
+  assert.deepEqual(mined.result, { ok: true, ore: 'ice', amount: Math.round(ice.abundance * 2 * 0.5), surveyed: false });
+  let w: Wake | undefined;
+  while (!w) w = step(sim, () => undefined).find(x => x.drone === miner);
+  assert.match(String((w.result as { why: string }).why), new RegExp(`there is no ${missing} here`));
   // The explorer's survey finishes later
   while (!explorer.knowledge.has(target.id)) step(sim, () => undefined);
   assert.equal(explorer.knowledge.get(target.id)!.maker, explorer.id);

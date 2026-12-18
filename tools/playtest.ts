@@ -40,6 +40,11 @@ for (const m of card.milestones) console.log(`  ${m.time !== undefined ? `day ${
 const roles: Record<string, number> = {};
 for (const d of sim.drones) { const k = d.identity.split(':')[0] + (d.hull <= 0 ? ' (worn out)' : ''); roles[k] = (roles[k] ?? 0) + 1; }
 console.log('drones: ' + Object.entries(roles).map(([k, n]) => `${n} ${k}`).join(', '));
+const money: Record<string, number> = {};
+let all = 0;
+for (const d of sim.drones) { const k = d.identity.split(':')[0]; money[k] = (money[k] ?? 0) + d.cents; all += d.cents; }
+console.log('money: ' + Object.entries(money).sort((x, y) => y[1] - x[1]).map(([k, c]) => `${k} ${Math.round(100 * c / Math.max(1, all))}%`).join(', '));
+console.log(`surveys sold: ${sim.market.stats.surveysSold}`);
 console.log('what went wrong:');
 for (const f of findings(sim, history, stats.rows).slice(0, 8)) console.log(`  [${f.severity}] day ${f.day + 1}: ${f.title}: ${f.detail}`);
 if (card.fleets) {

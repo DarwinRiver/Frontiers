@@ -92,7 +92,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 
 | Action | What it does |
 |---|---|
-| `me.mine(ore)` | Mines for an hour where it is. It needs mining bots and a survey of the place |
+| `me.mine(ore)` | Mines for an hour where it is, with its mining bots. With a survey of the place it mines at full rate; without one it digs blind, at half the rate, and can't tell beforehand whether the ore is there. The result's `surveyed` says which |
 | `me.make(recipe, batches = 1)` | Makes goods from what it carries, with the right module (see Recipes) |
 | `me.survey()` | Surveys where it is, with scanners: every deposit's ore, abundance and reserve |
 | `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
@@ -218,6 +218,7 @@ More modules of the right kind work faster, and a worn module works as well as i
 - **Travel:** 2 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50, so 25 AU on a full tank: for a longer tour, carry fuel in the hold and `me.refuel()` on the way.
 - **Only an assembler makes modules and hull kits, and only an assembler makes another assembler.** If the colony's last assembler wears out, nothing can make modules or hull kits again: keep a spare.
 - **Holds:** 100 units, plus 100 for each cargo pod. A module takes 10 units of room and a hull kit 30; everything else takes 1.
+- **Surveys double a miner's output.** Every drone knows the arrival body's survey, and a new drone gets its launcher's survey of where it's launched. Anywhere else, a drone without a survey mines blind at half the rate: buying a survey from an explorer (`me.buySurvey(place)`) pays for itself.
 - **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
 - **The arrival body has a little silicate and carbonite** (1,500–3,000 of each, slow to mine), enough to start tier 2 without a long first trip. Bigger deposits are on rocky planets and moons (silicate) and on carbonaceous asteroids and comets (carbonite).
 - **Solar storms** (on unless you untick Storms in the workshop) strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe. While you watch a run, each storm sends a faint pulse of light out from the star on the map.

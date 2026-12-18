@@ -196,6 +196,14 @@ export const RULES = {
    * A worn module is replaced with a new one (install).
    */
   moduleLifeHours: 400,
+  /** A mining bot wears faster than other modules: miners have to keep buying new ones */
+  miningBotLifeHours: 400,
+  /**
+   * Mining without a survey of the place: the drone digs blind, getting this
+   * share of what it would with one (and it can't tell beforehand whether the
+   * ore is there). A survey is worth buying.
+   */
+  blindMining: 0.5,
   /** An engine lasts longer: hours of travel, so that reaching other bodies pays (#10) */
   engineLifeHours: 1200,
   /**

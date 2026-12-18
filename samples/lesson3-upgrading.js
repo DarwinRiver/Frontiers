@@ -38,7 +38,7 @@
 //   then? An economy needs its money to go round.
 // - More of them: have the miner fit a third mining bot in place of its
 //   cargo pod. More bots mine faster, but its hold gets smaller.
-// - Mk II: a 'mining bot II' mines 1.5 times as much and lasts 1.5 times as long,
+// - Mk II: a 'mining bot II' mines 1.5 times as much a run (it wears at the same pace),
 //   but it needs chips and bearings, made from tier-2 ores. The Starter
 //   makes them: see buyBetter() and the assembler's TIER2 list there.
 // - Stations: a station is a drone with 8 slots and no engine, launched
