@@ -11,6 +11,7 @@ import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hb
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
+import { LEVELS, cardLevel, levelOf, setLevel, withoutLevel } from '../cards/level.ts';
 
 declare const __PROGRAMS__: Record<string, string>;
 declare const __GAME__: string;
@@ -221,7 +222,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   worker.onerror = e => status(`The simulation failed: ${e.message}`);
   const { days, fleets } = r;
   setup = { seed: r.seed, days, storms: r.storms,
-    fleet: fleets.map(f => f.name).join(' vs '), code: fingerprint(fleets.map(f => f.source).join('\u0000')), fleets: fleets.length };
+    fleet: fleets.map(f => f.name).join(' vs '), code: fingerprint(fleets.map(f => withoutLevel(f.source)).join('\u0000')), fleets: fleets.length };
   // A replayed run's result was kept when it was first played
   kept = replaying !== null;
   const several = fleets.length > 1;
@@ -232,6 +233,27 @@ function launch(r: NonNullable<typeof recipe>): void {
 }
 
 function status(text: string): void { $('status').textContent = text; }
+
+/**
+ * A card's level: after a game of the workshop's fleet on its own, with
+ * storms on, the level its colony reached in the first LEVEL_DAYS days is
+ * written into the code (and so onto the card) if it beats the level the
+ * code already holds. Says what happened, for the status line.
+ */
+function earnLevel(score: Scorecard): string {
+  if (!recipe || replaying || recipe.fleets.length !== 1 || !recipe.storms) return '';
+  const ran = recipe.fleets[0].source, now = workshop.code();
+  // Only for the code that ran, unchanged since
+  if (withoutLevel(now) !== withoutLevel(ran)) return '';
+  const reached = new Map<string, number>();
+  for (const ms of score.milestones) if (ms.time !== undefined) reached.set(ms.id, ms.time);
+  const { level, day } = levelOf(reached);
+  if (level < 1) return '';
+  const held = cardLevel(now);
+  if (held?.valid && held.level >= level) return ` Its card stays at level ${held.level}.`;
+  workshop.replace(setLevel(now, level, day, recipe.seed), `The card reached level ${level}: ${LEVELS[level - 1].name.toLowerCase()} by day ${day}.`);
+  return ` The card reached level ${level} (${LEVELS[level - 1].name.toLowerCase()} by day ${day}): see it in the workshop.`;
+}
 
 // ---- Messages ---------------------------------------------------------------
 
@@ -258,6 +280,7 @@ function receive(m: FromSim): void {
         m.fleets.map((f, i) => f.why ? ` ${names[i]} was stopped: ${f.why}.` : '').join('')
       : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
     if (m.ended === 'time' && last) keep(last.score);
+    const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };
     $<HTMLButtonElement>('save-run').disabled = false;
     // A replay should end as the run did when it was saved
@@ -270,7 +293,7 @@ function receive(m: FromSim): void {
     }
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
       (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' + again +
-      ' Look back with the slider, or save the run to replay it later.');
+      ' Look back with the slider, or save the run to replay it later.' + levelled);
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
 }
 

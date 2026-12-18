@@ -17,6 +17,8 @@
 //   even after the image is resized.
 // - The header starts "FRN", so an Advolition robot card isn't taken for a fleet.
 
+import { cardLevel, type CardLevel } from './level.ts';
+
 // ------------------------------------------------------------------------
 // Card geometry. Each side of the card is 750 x 1050 (2.5 x 3.5 inches at
 // 300 dpi); the image shows the front and the back side by side.
@@ -247,7 +249,7 @@ function fleetName(code: string): string {
 }
 
 // The card fields a fleet's code can set.
-export const FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits'];
+export const FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits', 'level'];
 
 // Card fields in the code that aren't known (probably misspelled), each
 // with the known field it most likely meant, if one is close.
@@ -490,11 +492,29 @@ export async function draw(canvas: HTMLCanvasElement, code: string) {
 
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
     drawFront(ctx, info, packed, artSeed, hue, cardID);
+    const level = cardLevel(code);
+    if (level?.valid) drawLevel(ctx, level, hue);
     ctx.save(); ctx.translate(SIDE, 0);
     const stripTop = drawBackFrame(ctx, info, packed, hue, cardID, code);
     ctx.restore();
     drawStrip(ctx, packed, seed, hue, stripTop);
     return { info, packed, hue };
+}
+
+// The level the fleet's colony reached (see level.ts): a badge in the art window's top corner.
+function drawLevel(ctx: CanvasRenderingContext2D, level: CardLevel, hue: number) {
+    const w = 190, h = 92, x = SIDE - 30 - 14 - w, y = 114 + 14;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(12,12,12,0.85)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 3; ctx.strokeStyle = hsl(hue, 80, 65); ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.fillStyle = hsl(hue, 80, 78); ctx.font = 'bold 18px Arial';
+    ctx.fillText('LEVEL', x + 16, y + 30);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.font = 'bold 48px Arial';
+    ctx.fillText(String(level.level), x + w - 16, y + 50);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ddd';
+    fitText(ctx, level.name, x + 16, y + h - 14, w - 32, size => `${size}px Arial`, 17, 11);
 }
 
 // A card side's frame, background and footer (where to load the card).

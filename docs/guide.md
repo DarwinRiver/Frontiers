@@ -50,6 +50,8 @@ async function explorer(me) { await me.wait(24); }
 
 Comment lines at the very top of the code set what the fleet's card shows: `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
 
+**Levels.** A card shows a level for how far its colony developed. After a game with your fleet alone and storms on, the game writes the level reached in the first 90 days into the code, as a `// @level` line, if it beats the card's level so far. The levels climb through the milestones in order, each needing all those before it: 1 first fuel, 2 first part, 3 first module, 4 first new drone, 5 10 working drones, 6 25 working drones, 7 a Mk II module working, 8 100 working drones, 9 a Mk III module working, 10 500 working drones. The line holds a fingerprint of the rest of the code and the seed the level was reached on: change the code and the card shows no level until the new code earns one, and anyone can replay the seed to check it.
+
 ## The drone: `me`
 
 | Property | What it is |

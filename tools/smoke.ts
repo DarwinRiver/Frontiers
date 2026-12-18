@@ -71,6 +71,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('text=Max');
     await p.click('#start');
     await statusIs(p, /The run is over/);
+    // A game of the workshop's fleet alone, storms on: its card earns a level, written into its code
+    check(/The card reached level \d+/.test((await p.textContent('#status')) ?? '') && /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(await code(p)),
+      `the run earns the card a level (${(await code(p)).match(/@level.*/)?.[0] ?? 'none'})`);
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
