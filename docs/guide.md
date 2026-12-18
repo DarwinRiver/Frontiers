@@ -6,7 +6,20 @@ New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and
 
 ## Your program
 
-Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. Your six starting drones are launched as `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` and `transporter`, so your program needs a function for each:
+Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. Your six starting drones are launched as `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` and `transporter`, so your program needs a function for each. Each starts with 1,000 credits, a full tank (50 fuel), an engine and three more modules:
+
+| Drone | Modules besides its engine | Hold |
+|---|---|---|
+| explorer | 2 scanners, 1 cargo pod | 200 |
+| miner | 2 mining bots, 1 cargo pod | 200 |
+| refiner | 2 refineries, 1 cargo pod | 200 |
+| manufacturer | 2 fabricators, 1 cargo pod | 200 |
+| assembler | 1 assembler, 2 cargo pods | 300 |
+| transporter | 3 cargo pods | 400 |
+
+Drones they launch start with empty slots and an empty tank, and buy their own modules and fuel.
+
+
 
 ```js
 // Shared: any function can call it
@@ -44,7 +57,7 @@ Comment lines at the very top of the code set what the fleet's card shows: `// @
 | `me.id` | Its number, unique in the run |
 | `me.identity` | The text it was launched with, such as `'miner'` or `'miner:ice:2'`. The part before any `:` names the function it runs; the rest is yours to use |
 | `me.place` | Where it is (a body's id), or `null` while travelling |
-| `me.time`, `me.day` | Game minutes, and game days, since arrival |
+| `me.time`, `me.day` | Game minutes, and game days, since arrival. `me.day` has a fraction (12.5 is noon on day 13): use `Math.floor(me.day)` to count whole days |
 | `me.credits` | Its money |
 | `me.cargo`, `me.has(good)` | What its hold carries; how many of one good |
 | `me.hold`, `me.holdFree` | Its hold's size, and the room left |
@@ -84,7 +97,7 @@ Each action is awaited and resolves with a result: `{ ok: true, ... }`, or `{ ok
 | `me.survey()` | Surveys where it is, with scanners: every deposit's ore, abundance and reserve |
 | `me.travel(place)` | Flies to a body. It uses fuel, and wears its engine and hull. It refuses a trip its hull or engine would wear out on |
 | `me.refuel(amount?)` | Moves fuel from its hold into its tank |
-| `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots |
+| `me.install(module)`, `me.remove(module)` | Fits a module from its hold (`'engine'` or `'engine II'`), in place of the one of that type that does least when the slots are full, or scraps one. 4 slots: with all four full and none of that type fitted, `me.remove()` one first |
 | `me.scrap(good, n?)` | Destroys n of a good in its hold, or all of it, to make room. Nobody gets them. A drone with a full hold can't buy or make anything, so this is the way out when nobody will buy what it holds |
 | `me.launch(identity, credits, frame?)` | Launches a new drone from a hull kit in its hold and gives it credits. The new drone starts with empty slots and an empty tank, and buys its own modules and fuel. With `frame` set to `'hull kit II'` it launches a big drone (see Big drones), and with `'station frame'` a station (see Stations) |
 | `me.wait(hours, until?)` | Sleeps; a sleeping drone doesn't wear. `until` wakes it early: `{ buy: 'fuel', max: 3 }` when fuel is offered at 3 or less, `{ sell: 'ferrite', min: 1 }` when someone bids 1 or more, `{ sold: 'hull kit' }` when someone buys from its offer (it must hold some). A solar storm also wakes it |
@@ -183,16 +196,17 @@ Fit one with `me.install('mining bot II')`. It goes in place of the module of th
 
 **Big drones.** `me.launch('hauler', credits, 'hull kit II')` launches a big drone from a hull kit II: 6 module slots instead of 4, a hold of 150 units before its cargo pods, and a hull that lasts 3,000 working hours instead of 2,000. `me.big` is true for a big drone, and `me.slots` says how many modules any drone can fit.
 
-More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much).
+More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much). A worn-out module (condition 0) does nothing.
 
 ## Rules worth knowing
 
 - **Wear comes only from use.** A module loses 1/400 of its condition for each hour it works; an engine loses 1/1,200 for each hour of travel. A hull loses 1/2,000 for each hour of actions. A worn-out hull can't be replaced: the drone can still trade and launch, but not work or travel. So drones must launch new drones.
-- **Travel:** 2 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50.
+- **Travel:** 2 AU a game day with a new engine, slower as the engine and hull wear, and 2 fuel an AU. A tank holds 50, so 25 AU on a full tank: for a longer tour, carry fuel in the hold and `me.refuel()` on the way.
+- **Only an assembler makes modules and hull kits, and only an assembler makes another assembler.** If the colony's last assembler wears out, nothing can make modules or hull kits again: keep a spare.
 - **Holds:** 100 units, plus 100 for each cargo pod. A module takes 10 units of room and a hull kit 30; everything else takes 1.
 - **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
 - **The arrival body has a little silicate and carbonite** (1,500–3,000 of each, slow to mine), enough to start tier 2 without a long first trip. Bigger deposits are on rocky planets and moons (silicate) and on carbonaceous asteroids and comets (carbonite).
-- **Solar storms** strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe. While you watch a run, each storm sends a faint pulse of light out from the star on the map.
+- **Solar storms** (on unless you untick Storms in the workshop) strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe. While you watch a run, each storm sends a faint pulse of light out from the star on the map.
 - **Money is fixed.** The colony has 6,000 credits, and that never changes. A drone that keeps credits it doesn't need slows down everybody else.
 
 ## Several fleets
@@ -234,6 +248,6 @@ The run screen keeps the whole run's history, so once a run is over (or while it
 
 ## Scoring
 
-A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end. The scorecard shows where the points came from, and your earlier runs of the same seed and length.
+A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end: market volume and output over the last tenth of the run, so a colony that stops trading before the end scores nothing for them. Population counts **working drones**: drones whose hull isn't worn out, with a module besides an engine. A new drone counts once it has fitted one. The scorecard shows where the points came from, and your earlier runs of the same seed and length.
 
 With several fleets, those points are the colony's, all fleets together. **Each fleet also has a standing, which decides who wins:** its working drones, the credits it holds, the credits it trades a day and the goods it makes a day (each 100 points a doubling), and 100 points for each tier of goods it has made.

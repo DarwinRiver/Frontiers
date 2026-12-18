@@ -292,3 +292,21 @@ test('a saved run file is read back, and bad ones are refused with a reason (#25
     assert.ok('why' in x && why.test(x.why), bad);
   }
 });
+
+test('what went wrong: no working assembler left, and drones with nothing to work with', async () => {
+  const sim = new Sim({ seed: '2', scenario: FIRST_LANDING, days: 5, shocks: null });
+  const stats = new RunStats(sim), history = new History(sim);
+  // The assembler's only assembler module is worn out, and three drones have nothing but an engine
+  sim.drones.find(d => d.identity === 'assembler')!.modules.find(m => m.type === 'assembler')!.condition = 0;
+  for (let i = 0; i < 3; i++) (sim as unknown as { addDrone(...a: unknown[]): unknown }).addDrone('refiner:new', sim.world.arrival, ['engine'], 0, 100);
+  const idle = 'async function rest(me) { await me.wait(1000); }\n' +
+    ['explorer', 'miner', 'refiner', 'manufacturer', 'assembler', 'transporter'].map(f => `const ${f} = rest;`).join('\n');
+  const { runFleet } = await import('../src/fleet/host.ts');
+  await runFleet(sim, idle, { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); history.update(); } });
+  stats.update(); history.update();
+  const found = new Map(findings(sim, history, stats.rows).map(f => [f.id, f]));
+  const none = found.get('no-assembler');
+  assert.ok(none && none.severity === 'serious' && none.day === 0, 'no working assembler from the first day');
+  const empty = found.get('empty');
+  assert.ok(empty && /3 drones with nothing to work with/.test(empty.title) && /3 refiner/.test(empty.detail), empty?.detail);
+});

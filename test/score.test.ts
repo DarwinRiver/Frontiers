@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
 import { runFleet } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
-import { LATE_SHARE, MILESTONES, Scorer } from '../src/run/score.ts';
+import { LATE_SHARE, MILESTONES, Scorer, isWorking } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
 const growth = readFileSync(new URL('./programs/growth.js', import.meta.url), 'utf8');
@@ -37,7 +37,8 @@ test('a run is scored on milestones reached and records, and the same run scores
   assert.ok(card.milestones.filter(m => m.locked).every(m => m.points === 0), 'locked milestones score nothing');
   assert.equal(card.milestones.length, MILESTONES.length);
   const pop = card.records.find(r => r.id === 'population')!;
-  assert.equal(pop.value, sim.drones.filter(d => d.hull > 0).length);
+  assert.equal(pop.value, sim.drones.filter(isWorking).length, 'working drones: a hull and a module besides an engine');
+  assert.ok(pop.value < sim.drones.filter(d => d.hull > 0).length, 'a new drone that hasn\'t fitted a module yet doesn\'t count');
   assert.equal(pop.points, Math.round(100 * Math.log2(1 + pop.value / 6)));
   assert.equal(card.total, card.milestones.reduce((a, m) => a + m.points, 0) + card.records.reduce((a, r) => a + r.points, 0));
   assert.ok(card.final);
