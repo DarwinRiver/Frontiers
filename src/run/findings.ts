@@ -206,6 +206,43 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
     }
   }
 
+  // ---- The colony's makers: only an assembler makes modules and hull kits ----
+  {
+    const working = (x: { hull: number }) => x.hull > 0;
+    const assemblers = (snap: typeof history.days[number]) =>
+      snap.drones.filter(working).flatMap(x => x.modules.filter(([g]) => g.split(' ')[0] === 'assembler').map(([, c]) => ({ id: x.id, c })));
+    const live = (snap: typeof history.days[number]) => assemblers(snap).filter(a => a.c > 0);
+    const end = history.days[days - 1];
+    // The first day from which no assembler module had any life left
+    let from = -1;
+    for (let i = days - 1; i >= 0 && live(history.days[i]).length === 0; i--) from = i;
+    if (from >= 0) {
+      const worn = assemblers(end);
+      out.push({ id: 'no-assembler', severity: 'serious', day: from,
+        title: `No working assembler module from ${dayName(from)}`,
+        detail: 'Only an assembler makes modules and hull kits, and only an assembler makes another assembler: from this day no module or hull kit could be made again, so worn modules couldn\'t be replaced and no drone launched. Make a spare assembler before the last one wears out.',
+        links: worn.slice(0, 2).map(a => ({ kind: 'drone' as const, drone: a.id, day: from })) });
+    } else {
+      const left = live(end);
+      if (left.length === 1 && left[0].c < 0.3) {
+        out.push({ id: 'last-assembler', severity: 'warning', day: days - 1,
+          title: `Only one working assembler module, at ${left[0].c.toFixed(2)}`,
+          detail: 'Only an assembler makes modules and hull kits, and only an assembler makes another assembler. When this one wears out, no module or hull kit can be made again.',
+          links: [{ kind: 'drone', drone: left[0].id }] });
+      }
+    }
+    // Drones with nothing to work with: new drones start with empty slots and buy their own modules
+    const empty = end.drones.filter(x => working(x) && !x.modules.some(([g]) => !g.startsWith('engine')));
+    if (empty.length >= 2) {
+      const roles = new Map<string, number>();
+      for (const x of empty) roles.set(role(x.id), (roles.get(role(x.id)) ?? 0) + 1);
+      out.push({ id: 'empty', severity: empty.length >= end.drones.filter(working).length / 4 ? 'serious' : 'warning', day: days - 1,
+        title: `${plural(empty.length, 'drone')} with nothing to work with`,
+        detail: `${[...roles].map(([r, n]) => `${n} ${r}`).join(', ')} ended the run with no module besides an engine, so they can't mine, make or carry anything. A new drone starts with empty slots and must buy its modules: someone has to make and offer them, and it needs the credits to pay.`,
+        links: [...roles.keys()].slice(0, 2).map(r => ({ kind: 'role' as const, role: r })) });
+    }
+  }
+
   // ---- Programs that stopped, and worn-out drones ----
   {
     const stopped = sim.events.filter(e => e.kind === 'stopped' && e.time < days * 1440);

@@ -8,7 +8,8 @@
     "check": "tsc --noEmit",
     "build": "node tools/build.ts",
     "serve": "node tools/serve.ts",
-    "smoke": "node tools/smoke.ts"
+    "smoke": "node tools/smoke.ts",
+    "play": "node tools/playtest.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

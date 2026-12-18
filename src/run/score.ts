@@ -93,11 +93,14 @@ const doubling = (value: number, unit: number): number => Math.round(100 * Math.
 
 const n = (v: number, digits = 0): string => v.toLocaleString('en', { maximumFractionDigits: digits });
 
+/** A working drone: its hull isn't worn out and it has something to work with besides an engine (a station counts) */
+export const isWorking = (d: Sim['drones'][number]): boolean => d.hull > 0 && d.modules.some(m => m.type !== 'engine');
+
 export class Scorer {
   private sim: Sim;
   private stats: RunStats;
   private reached = new Map<string, number>();
-  private launched = -1;
+  private countedHour = -1;
   private working = 0;
 
   constructor(sim: Sim, stats: RunStats) {
@@ -114,9 +117,10 @@ export class Scorer {
   /** Checks for milestones reached: call after each round */
   update(): void {
     const { sim } = this;
-    // Only a launch adds working drones, so count them only then
-    if (sim.stats.launched !== this.launched) {
-      this.launched = sim.stats.launched;
+    // A drone starts working once it has fitted a work module: count about once a game hour
+    const hour = Math.floor(sim.time / 60);
+    if (hour !== this.countedHour) {
+      this.countedHour = hour;
       this.working = this.countWorking();
     }
     for (const m of MILESTONES) {
@@ -128,7 +132,7 @@ export class Scorer {
 
   private countWorking(): number {
     let w = 0;
-    for (const d of this.sim.drones) if (d.hull > 0) w++;
+    for (const d of this.sim.drones) if (isWorking(d)) w++;
     return w;
   }
 
@@ -189,7 +193,7 @@ export class Scorer {
     const out: FleetStanding[] = [];
     for (let f = 0; f < sim.fleets; f++) {
       let working = 0, cents = 0;
-      for (const d of sim.drones) if (d.fleet === f) { if (d.hull > 0) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
+      for (const d of sim.drones) if (d.fleet === f) { if (isWorking(d)) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
       const credits = cents / 100;
       const avg = (pick: (fd: NonNullable<RunStats['rows'][number]['fleets']>[number]) => number) =>
         last.length ? last.reduce((a, r) => a + (r.fleets ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
