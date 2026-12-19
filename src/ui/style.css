@@ -317,3 +317,5 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .k-ore { --kc: #9a8f86; } .k-refined { --kc: #3987e5; } .k-part { --kc: #3fb27f; } .k-equipment { --kc: #e0a63a; }
 .tm-legend { display: flex; gap: 1.2em; margin: 0 0 .8em; color: var(--muted); font-size: 13px; }
 .tm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--kc); margin-right: .4em; }
+.tm-info { min-height: 2.9em; margin: 0 0 .6em; color: var(--muted); }
+.tm-info strong { color: var(--text); }
