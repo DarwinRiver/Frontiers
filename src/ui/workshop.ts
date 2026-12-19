@@ -46,6 +46,8 @@ export interface Workshop {
   alone(): boolean;
   /** The deck's name */
   deckName(): string;
+  /** Replaces the deck with a sample deck, by name */
+  openSampleDeck(name: string): void;
   /** Draws the deck again (the workshop's card may have changed) */
   showDeck(): void;
   /** Replaces the fleet's program (as when a run earns its card a level), with a message */
@@ -70,7 +72,10 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   return { errors, warnings };
 }
 
-export function initWorkshop(samples: Record<string, string>, onChange: () => void): Workshop {
+/** A sample deck (#62): its cards' code, starts and days */
+export interface SampleDeck { name: string; description: string; cards: { code: string; start: string; day: number }[] }
+
+export function initWorkshop(samples: Record<string, string>, onChange: () => void, sampleDecks: SampleDeck[] = []): Workshop {
   const textarea = $<HTMLTextAreaElement>('code');
   // The editor takes the textarea inside it, so put it where the textarea was
   const place = textarea.parentNode!, after = textarea.nextSibling;
@@ -360,6 +365,17 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     if (code !== null) addCard(code, `Added ${file.name} to the deck. Read its code before you run it.`);
     else tell(`${file.name} couldn't be added: ${notice?.text ?? 'it isn\'t a card'}`, 'error');
   };
+  /** Replaces the deck with a sample deck; a card that is the workshop's own stays linked to it */
+  function openSampleDeck(name: string): void {
+    const d = sampleDecks.find(x => x.name === name);
+    if (!d) return;
+    deck = d.cards.map(c => ({ code: c.code === textarea.value ? null : c.code, start: c.start, day: c.day }));
+    deckName.value = d.name; deckName.dispatchEvent(new Event('input'));
+    tell(`Opened the sample deck ${d.name}: ${d.description}`);
+  }
+  const sampleDeck = $<HTMLSelectElement>('sample-deck');
+  for (const d of sampleDecks) sampleDeck.add(new Option(d.name, d.name));
+  sampleDeck.onchange = () => { const v = sampleDeck.value; sampleDeck.value = ''; if (v) openSampleDeck(v); };
   $('deck-reset').onclick = () => { deck = startingDeck(); tell('The deck starts again from the workshop\'s card.'); };
   $('save-deck').onclick = () => {
     const text = writeDeck(nameOfDeck(), deck.map(e => ({ name: Cards.describe(codeOf(e)).name, code: codeOf(e), start: e.start, day: e.day })));
@@ -389,6 +405,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     alone: () => deck.every(e => e.code === null),
     showDeck,
     deckName: () => nameOfDeck(),
+    openSampleDeck,
     replace: (code, message) => load(code, message),
   };
 }

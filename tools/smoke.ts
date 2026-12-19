@@ -219,6 +219,13 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Deck page)`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
+    // A sample deck, from the lessons page
+    await go(p, 'lessons');
+    await p.click('#sample-decks li:has(h2:text-is("Specialists")) button');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    const specialists = await p.locator('#deck li').allTextContents();
+    check(specialists.length === 6 && specialists.every(t => t.includes('Specialist')) && (await p.textContent('#deck-title')) === 'Specialists',
+      `a sample deck opens on the Deck page (${specialists.length} Specialist companies)`);
     await p.click('#deck-reset');
 
     // An endless loop stops the fleet, naming the drone (this needs shared memory)

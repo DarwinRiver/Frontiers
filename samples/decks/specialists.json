@@ -1,0 +1,12 @@
+{
+  "name": "Specialists",
+  "description": "Six Specialist companies, one of each kind: each keeps to its own job and grows only when the colony lacks it.",
+  "cards": [
+    { "sample": "specialist", "start": "explorer", "day": 0 },
+    { "sample": "specialist", "start": "miner", "day": 0 },
+    { "sample": "specialist", "start": "refiner", "day": 0 },
+    { "sample": "specialist", "start": "manufacturer", "day": 0 },
+    { "sample": "specialist", "start": "assembler", "day": 0 },
+    { "sample": "specialist", "start": "transporter", "day": 0 }
+  ]
+}

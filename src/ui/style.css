@@ -347,3 +347,4 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 #standings { table-layout: auto; }
 #standings th.n, #standings td.n { width: auto; padding-left: 1em; }
 #standings td:first-child, #standings th:first-child { width: 2em; }
+.lessons-head { margin: 1.6em 0 .2em; font-size: 20px; }
