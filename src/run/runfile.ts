@@ -1,3 +1,4 @@
+import { MAX_FLEETS } from '../engine/sim.ts';
 // A saved run (#25): everything needed to play the same run again. The game
 // is deterministic, so a run is saved as its recipe (scenario, seed, length,
 // storms and each fleet's program) and its result, not as its history: the
@@ -18,7 +19,8 @@ export interface RunFile {
   seed: string;
   days: number;
   storms: boolean;
-  fleets: { name: string; source: string }[];
+  /** The companies of the deck, in order (#62); one with no start is a whole starting fleet, as runs saved before decks were */
+  fleets: { name: string; source: string; start?: string; day?: number }[];
   /** How it ended, to check a replay against */
   result?: { points: number; ended: string; drones: number; trades: number };
 }
@@ -32,9 +34,10 @@ export function parseRunFile(text: string): RunFile | { why: string } {
   if (r.version !== 1) return { why: `it was saved by a newer version of the game (format ${String(r.version)})` };
   if (typeof r.seed !== 'string' || typeof r.days !== 'number' || !(r.days >= 1 && r.days <= 3650) || typeof r.storms !== 'boolean')
     return { why: 'its seed, length or storms are missing' };
-  if (!Array.isArray(r.fleets) || !r.fleets.length || r.fleets.length > 4 ||
-    !r.fleets.every(f => f && typeof f.name === 'string' && typeof f.source === 'string'))
-    return { why: 'its fleets are missing or not 1 to 4' };
+  if (!Array.isArray(r.fleets) || !r.fleets.length || r.fleets.length > MAX_FLEETS ||
+    !r.fleets.every(f => f && typeof f.name === 'string' && typeof f.source === 'string'
+      && (f.start === undefined || typeof f.start === 'string') && (f.day === undefined || (Number.isInteger(f.day) && f.day >= 0))))
+    return { why: `its companies are missing or not 1 to ${MAX_FLEETS}` };
   return { ...r, scenario: typeof r.scenario === 'string' ? r.scenario : 'first-landing', game: String(r.game ?? '?'), saved: String(r.saved ?? '') } as RunFile;
 }
 

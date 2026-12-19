@@ -5,13 +5,30 @@ import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';
 import { FLEET_COLOURS } from './charts.ts';
 import { FIRST_LANDING } from '../engine/scenario.ts';
+import { MAX_FLEETS } from '../engine/sim.ts';
+import { withoutLevel } from '../cards/level.ts';
 
-const STORE = 'frontiers:code', RIVALS = 'frontiers:rivals';
-/** Rivals a game can have besides the player's own fleet */
-export const MAX_RIVALS = 3;
+const STORE = 'frontiers:code', DECK = 'frontiers:deck';
+/** The most cards a deck can hold (#62) */
+export const MAX_DECK = MAX_FLEETS;
+/** The kinds of drone a company can start with: the scenario's starting loadouts */
+export const KINDS = FIRST_LANDING.fleet.map(d => d.identity);
 
-/** Another fleet in the game: its name and program */
-export interface Rival { name: string; code: string }
+/** A card in the deck: its program (null: the workshop's own card, as it stands), the drone it starts with and the day it arrives */
+interface DeckEntry { code: string | null; start: string; day: number }
+/** A company of the deck, ready to play */
+export interface Company { name: string; code: string; start: string; day: number }
+
+export const hasFunction = (code: string, name: string): boolean =>
+  new RegExp(`\\basync\\s+function\\s+${name}\\s*\\(|\\b(?:const|let|var)\\s+${name}\\s*=\\s*async\\b`).test(code);
+/** The starting kinds a card has a function for */
+export const kindsOf = (code: string): string[] => KINDS.filter(k => hasFunction(code, k));
+/** The drone a card starts with: its "// @start" field, or the first kind it has a function for */
+export function startOf(code: string): string {
+  const named = Cards.describe(code).fields.start?.trim();
+  const kinds = kindsOf(code);
+  return named && kinds.includes(named) ? named : kinds[0] ?? KINDS[1];
+}
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface Workshop {
@@ -21,8 +38,10 @@ export interface Workshop {
   name(): string;
   /** Problems that stop it running (none: []) */
   errors(): string[];
-  /** The rival fleets chosen for the game */
-  rivals(): Rival[];
+  /** The deck: every company that plays, in order (#62) */
+  deck(): Company[];
+  /** Whether every card in the deck is the workshop's own (a game that can earn it a level) */
+  alone(): boolean;
   /** Replaces the fleet's program (as when a run earns its card a level), with a message */
   replace(code: string, message: string): void;
 }
@@ -36,10 +55,10 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   } catch (e) {
     errors.push(`The code can't run: ${e instanceof Error ? e.message : String(e)}.`);
   }
-  // Every starting drone runs the function its identity names
-  const has = (name: string) => new RegExp(`\\basync\\s+function\\s+${name}\\s*\\(|\\b(?:const|let|var)\\s+${name}\\s*=\\s*async\\b`).test(code);
-  const missing = [...new Set(FIRST_LANDING.fleet.map(d => d.identity.split(':')[0]))].filter(n => !has(n));
-  if (missing.length) errors.push(`Each starting drone runs the function named by its identity. Add ${missing.map(n => `async function ${n}(me)`).join(', ')}.`);
+  // A company starts with one drone, which runs the function its kind names
+  if (!kindsOf(code).length) errors.push(`A company starts with one drone, which runs the function named by its kind. Add one of ${KINDS.map(n => `async function ${n}(me)`).join(', ')}.`);
+  const named = Cards.describe(code).fields.start?.trim();
+  if (named && !kindsOf(code).includes(named)) warnings.push(`"// @start ${named}" names no starting drone it has a function for (${KINDS.join(', ')}).`);
   warnings.push(...Cards.fieldWarnings(code));
   if (!Cards.describe(code).fields.name) warnings.push('Give your fleet a name with a "// @name" line at the very top, so its card and results show it.');
   return { errors, warnings };
@@ -97,10 +116,13 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   }
 
   function load(code: string, message: string): void {
+    const fresh = withoutLevel(code) !== withoutLevel(textarea.value);
     textarea.value = code;
     Editor.refresh(textarea);
     notice = { text: message, kind: 'ok' };
     changed();
+    // A different card: a deck of only the workshop's card starts again from it
+    if (fresh && typeof showDeck === 'function' && deck.every(e => e.code === null)) { deck = startingDeck(); showDeck(); }
   }
 
   function fail(message: string): void {
@@ -189,61 +211,86 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   Editor.refresh(textarea);
   changed(false);
 
-  // ---- Rival fleets ---------------------------------------------------------
+  // ---- The deck (#62) --------------------------------------------------------
 
-  let rivals: Rival[] = [];
-  try { rivals = (JSON.parse(localStorage.getItem(RIVALS) ?? '[]') as Rival[]).filter(r => typeof r?.code === 'string').slice(0, MAX_RIVALS); } catch { rivals = []; }
-  const rivalSelect = $<HTMLSelectElement>('add-rival');
-  for (const [file, code] of Object.entries(samples)) rivalSelect.add(new Option(Cards.describe(code).name, file));
-  rivalSelect.add(new Option('From a card or .js file…', '__file'));
-  const rivalFile = $<HTMLInputElement>('rival-file');
+  /** One company per kind of drone the workshop's card has a function for, all at the start: a whole colony from one card */
+  const startingDeck = (): DeckEntry[] => (kindsOf(textarea.value).length ? kindsOf(textarea.value) : [startOf(textarea.value)]).map(start => ({ code: null, start, day: 0 }));
+  let deck: DeckEntry[] = [];
+  try {
+    deck = (JSON.parse(localStorage.getItem(DECK) ?? '[]') as DeckEntry[])
+      .filter(e => (e?.code === null || typeof e?.code === 'string') && KINDS.includes(e.start) && Number.isInteger(e.day) && e.day >= 0).slice(0, MAX_DECK);
+  } catch { deck = []; }
+  if (!deck.length) deck = startingDeck();
+  const codeOf = (e: DeckEntry) => e.code ?? textarea.value;
+  const addSelect = $<HTMLSelectElement>('add-card');
+  addSelect.add(new Option('This card (the workshop\'s)', '__self'));
+  for (const [file, code] of Object.entries(samples)) addSelect.add(new Option(Cards.describe(code).name, file));
+  addSelect.add(new Option('From a card or .js file…', '__file'));
+  const deckFile = $<HTMLInputElement>('deck-file');
 
-  function showRivals(): void {
-    try { localStorage.setItem(RIVALS, JSON.stringify(rivals)); } catch { /* not kept */ }
-    $('rivals').replaceChildren(...rivals.map((r, i) => {
+  function showDeck(): void {
+    try { localStorage.setItem(DECK, JSON.stringify(deck)); } catch { /* not kept */ }
+    $('deck').replaceChildren(...deck.map((e, i) => {
+      const code = codeOf(e);
       const li = document.createElement('li');
       const sw = document.createElement('span');
-      sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[i + 1];
+      sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[i];
       const name = document.createElement('span');
-      name.className = 'name'; name.textContent = `Fleet ${i + 2}: ${r.name}`;
-      const bad = problems(r.code).errors[0];
-      if (bad) { name.textContent += ` (can't run: ${bad})`; li.className = 'error'; }
+      name.className = 'name'; name.textContent = `${i + 1}. ${Cards.describe(code).name}${e.code === null ? ' (this card)' : ''}`;
+      const start = document.createElement('select');
+      start.setAttribute('aria-label', `Company ${i + 1} starts with`);
+      for (const k of kindsOf(code).length ? kindsOf(code) : [e.start]) start.add(new Option(k, k));
+      start.value = e.start;
+      start.onchange = () => { e.start = start.value; showDeck(); };
+      const day = document.createElement('input');
+      day.type = 'number'; day.min = '0'; day.max = '3650'; day.value = String(e.day); day.className = 'day';
+      day.setAttribute('aria-label', `Company ${i + 1} arrives on day`);
+      day.onchange = () => { e.day = Math.max(0, Math.min(3650, Math.round(Number(day.value) || 0))); showDeck(); };
+      const when = document.createElement('label');
+      when.append('day ', day);
       const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove ${r.name}`);
-      remove.onclick = () => { rivals.splice(i, 1); showRivals(); };
-      li.append(sw, name, remove);
+      remove.type = 'button'; remove.textContent = 'Remove'; remove.disabled = deck.length === 1;
+      remove.setAttribute('aria-label', `Remove company ${i + 1}`);
+      remove.onclick = () => { deck.splice(i, 1); showDeck(); };
+      const bad = problems(code).errors[0] ?? (hasFunction(code, e.start) ? undefined : `it has no ${e.start} function`);
+      if (bad) { name.textContent += ` (can't run: ${bad})`; li.className = 'error'; }
+      li.append(sw, name, start, when, remove);
       return li;
     }));
-    rivalSelect.disabled = rivals.length >= MAX_RIVALS;
-    rivalSelect.options[0].text = rivals.length >= MAX_RIVALS ? `at most ${MAX_RIVALS} rivals` : 'a rival fleet…';
+    addSelect.disabled = deck.length >= MAX_DECK;
+    addSelect.options[0].text = deck.length >= MAX_DECK ? `at most ${MAX_DECK} cards` : 'a card…';
+    $('deck-note').textContent = `${deck.length} ${deck.length === 1 ? 'company' : 'companies'}, ${deck.filter(e => !e.day).length} at the start.`;
   }
-  function addRival(code: string, message: string): void {
-    if (rivals.length >= MAX_RIVALS) return;
-    rivals.push({ name: Cards.describe(code).name, code });
+  function addCard(code: string | null, message: string): void {
+    if (deck.length >= MAX_DECK) return;
+    deck.push({ code, start: startOf(code ?? textarea.value), day: 0 });
     notice = { text: message, kind: 'ok' };
     showChecks();
-    showRivals();
+    showDeck();
   }
-  rivalSelect.onchange = () => {
-    const v = rivalSelect.value;
-    rivalSelect.value = '';
-    if (v === '__file') rivalFile.click();
-    else if (v) addRival(samples[v], `Added the sample fleet ${Cards.describe(samples[v]).name} as a rival.`);
+  addSelect.onchange = () => {
+    const v = addSelect.value;
+    addSelect.value = '';
+    if (v === '__file') deckFile.click();
+    else if (v === '__self') addCard(null, 'Added this card to the deck again.');
+    else if (v) addCard(samples[v], `Added the sample ${Cards.describe(samples[v]).name} to the deck.`);
   };
-  rivalFile.onchange = async () => {
-    const file = rivalFile.files?.[0];
-    rivalFile.value = '';
+  deckFile.onchange = async () => {
+    const file = deckFile.files?.[0];
+    deckFile.value = '';
     if (!file) return;
     const code = await readCode(file);
-    if (code !== null) addRival(code, `Added ${file.name} as a rival. Read its code before you run it.`);
+    if (code !== null) addCard(code, `Added ${file.name} to the deck. Read its code before you run it.`);
   };
-  showRivals();
+  $('deck-reset').onclick = () => { deck = startingDeck(); showDeck(); };
+  showDeck();
 
   return {
     code: () => textarea.value,
     name: () => Cards.describe(textarea.value).name,
     errors: () => current.errors,
-    rivals: () => rivals.map(r => ({ ...r })),
+    deck: () => deck.map(e => ({ name: Cards.describe(codeOf(e)).name, code: codeOf(e), start: e.start, day: e.day })),
+    alone: () => deck.every(e => e.code === null),
     replace: (code, message) => load(code, message),
   };
 }

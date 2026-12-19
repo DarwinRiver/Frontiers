@@ -68,7 +68,7 @@ test('an endless loop stops only its own fleet; the others play on', async () =>
   assert.equal(report.fleets[0].why, undefined);
   assert.match(report.fleets[1].why ?? '', /drone 7 took longer than 1000 ms/);
   assert.equal(report.fleets[2].why, undefined);
-  assert.ok(sim.events.some(e => e.text.startsWith('fleet 2 stopped: ')));
+  assert.ok(sim.events.some(e => e.text.startsWith('company 2 stopped: ')));
   assert.ok(sim.time >= sim.end - 60, 'the run went on to the end');
 });
 
@@ -81,9 +81,9 @@ test('the same programs and seed give the same game, whichever fleet answers fir
   assert.equal(await play(), await play());
 });
 
-test('a game has 1 to 4 fleets, and a program for each', async () => {
-  assert.throws(() => game(5, 1), /1 to 4 fleets/);
-  assert.throws(() => game(0, 1), /1 to 4 fleets/);
+test('a game has 1 to 20 fleets, and a program for each', async () => {
+  assert.throws(() => game(21, 1), /1 to 20 fleets/);
+  assert.throws(() => game(0, 1), /1 to 20 fleets/);
   await assert.rejects(runFleets(game(2, 1), [starter], { newWorker: nodeWorker }), /2 fleets but 1 programs/);
 });
 

@@ -5,6 +5,7 @@ import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, initNav, reveal } from './nav.ts';
 import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
+import { hasFunction } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
@@ -220,14 +221,18 @@ let ended: { ended: string } | null = null;
 function start(): void {
   const errors = workshop.errors();
   if (errors.length) { status(`Fix the code first: ${errors[0]}`); go('workshop'); return; }
-  const rivals = workshop.rivals();
   const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
-  const fleets = [{ name: workshop.name(), source: workshop.code() }, ...rivals.map(r => ({ name: r.name, source: r.code }))];
-  // The same card twice: tell them apart
-  fleets.forEach((f, i) => {
-    const same = fleets.filter(g => g.name === f.name);
-    if (same.length > 1) f.name = `${f.name} ${same.indexOf(f) + 1}`;
-  });
+  // The deck's companies (#62): the same card more than once is told apart by the drone it starts with
+  const fleets = workshop.deck().map(c => ({ name: c.name, source: c.code, start: c.start, day: c.day }));
+  // Each company is named by its card and the drone it starts with; the same twice is numbered
+  const seen = new Map<string, number>();
+  for (const f of fleets) {
+    const base = `${f.name} (${f.start})`, n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    f.name = n > 1 ? `${base} ${n}` : base;
+  }
+  const bad = fleets.find(f => !hasFunction(f.source, f.start));
+  if (bad) { status(`Fix the deck first: ${bad.name} starts with a ${bad.start} but has no ${bad.start} function.`); go('workshop'); return; }
   replaying = null;
   launch({ scenario: $<HTMLSelectElement>('scenario').value, seed: $<HTMLInputElement>('seed').value || '1', days,
     storms: $<HTMLInputElement>('storms').checked, fleets });
@@ -274,7 +279,8 @@ function status(text: string): void { $('status').textContent = text; }
  * code already holds. Says what happened, for the status line.
  */
 function earnLevel(score: Scorecard): string {
-  if (!recipe || replaying || recipe.fleets.length !== 1 || !recipe.storms) return '';
+  // A deck of the workshop's card alone (in any number of companies)
+  if (!recipe || replaying || !recipe.storms || new Set(recipe.fleets.map(f => f.source)).size !== 1) return '';
   const ran = recipe.fleets[0].source, now = workshop.code();
   // Only for the code that ran, unchanged since
   if (withoutLevel(now) !== withoutLevel(ran)) return '';
@@ -309,9 +315,9 @@ function receive(m: FromSim): void {
     ($('pause') as HTMLButtonElement).disabled = true;
     const names = world?.fleets ?? [];
     const why = names.length > 1
-      ? (m.ended === 'stopped' ? 'Every fleet was stopped.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : 'The run is over.') +
+      ? (m.ended === 'stopped' ? 'Every company was stopped.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : 'The run is over.') +
         m.fleets.map((f, i) => f.why ? ` ${names[i]} was stopped: ${f.why}.` : '').join('')
-      : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The fleet was stopped: ${m.why}`;
+      : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The company was stopped: ${m.why}`;
     if (m.ended === 'time' && last) keep(last.score);
     const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };

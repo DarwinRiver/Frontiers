@@ -57,7 +57,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm' | 'milestone';
+  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm' | 'milestone' | 'arrived';
   text: string;
 }
 
@@ -95,12 +95,22 @@ export interface SimOptions {
   window?: number;
   /** Solar storms, in place of the scenario's (null: none) */
   shocks?: Shocks | null;
-  /** How many fleets play (1 to MAX_FLEETS). Each arrives with the scenario's starting drones and credits */
+  /** How many fleets play (1 to MAX_FLEETS), each arriving at the start with all the scenario's starting drones. Left out when `companies` is given */
   fleets?: number;
+  /**
+   * The companies of a deck (#62), one fleet each: each arrives on its day
+   * (0: at the start) with one drone, the scenario's starting drone of the
+   * kind it names, and that drone's credits. A company with no `start`
+   * arrives with all the scenario's starting drones, as a fleet does.
+   */
+  companies?: Company[];
 }
 
-/** The most fleets a game can have */
-export const MAX_FLEETS = 4;
+/** One card of a deck in play: the drone it arrives with, and when */
+export interface Company { start?: string; day?: number }
+
+/** The most fleets, or companies, a game can have */
+export const MAX_FLEETS = 20;
 
 const fail = (why: string): Result => ({ ok: false, why });
 
@@ -156,9 +166,17 @@ export class Sim {
   /** When the next storm strikes */
   private nextStorm = Infinity;
 
-  constructor({ seed, scenario, days = scenario.days, window = 10, shocks = scenario.shocks ?? null, fleets = 1 }: SimOptions) {
-    if (!Number.isInteger(fleets) || fleets < 1 || fleets > MAX_FLEETS) throw new Error(`a game has 1 to ${MAX_FLEETS} fleets`);
+  constructor({ seed, scenario, days = scenario.days, window = 10, shocks = scenario.shocks ?? null, fleets = 1, companies }: SimOptions) {
+    companies ??= Array.from({ length: fleets }, () => ({}));
+    fleets = companies.length;
+    if (fleets < 1 || fleets > MAX_FLEETS) throw new Error(`a game has 1 to ${MAX_FLEETS} fleets`);
+    for (const c of companies) {
+      if (c.start !== undefined && !scenario.fleet.some(s => s.identity === c.start))
+        throw new Error(`a company starts with one of: ${scenario.fleet.map(s => s.identity).join(', ')}`);
+      if (c.day !== undefined && !(Number.isInteger(c.day) && c.day >= 0)) throw new Error('a company arrives on a whole day, 0 or more');
+    }
     this.fleets = fleets;
+    this.companies = companies;
     this.world = generateWorld(seed);
     this.scenario = scenario;
     this.end = days * MINUTES_A_DAY;
@@ -171,18 +189,35 @@ export class Sim {
     // nobody made that survey, so nobody may sell it
     const known: Survey = this.surveyOf(arrival.id, null);
     this.surveyed.add(arrival.id);
-    for (let f = 0; f < fleets; f++)
-      for (const s of scenario.fleet) {
-        const d = this.addDrone(s.identity, arrival.id, s.modules, s.fuel, Math.round(s.credits * 100), false, f);
-        d.knowledge.set(arrival.id, known);
-      }
+    this.known = known;
+    // Companies arriving at the start come now, in deck order; the others on their days
+    companies.forEach((c, f) => { if (!c.day) this.arriveCompany(f); });
+    this.arrivals = companies.map((c, f) => ({ f, time: (c.day ?? 0) * MINUTES_A_DAY })).filter(a => a.time > 0).sort((a, b) => a.time - b.time || a.f - b.f);
+  }
+
+  /** The companies playing (#62), in deck order: company f runs fleet f */
+  readonly companies: Company[];
+  /** Companies still to arrive, soonest first */
+  private arrivals: { f: number; time: number }[];
+  private readonly known: Survey;
+
+  /** A company arrives at the arrival body with its starting drone (or, with no start named, all the scenario's) */
+  private arriveCompany(f: number): void {
+    const c = this.companies[f];
+    const arrival = this.world.arrival;
+    for (const s of this.scenario.fleet) {
+      if (c.start !== undefined && s.identity !== c.start) continue;
+      const d = this.addDrone(s.identity, arrival, s.modules, s.fuel, Math.round(s.credits * 100), false, f);
+      d.knowledge.set(arrival, this.known);
+      if (this.time > 0) this.event(d, 'arrived', `company ${f + 1} arrived at ${this.world.bodies[arrival].name} with drone ${d.id} ("${d.identity}")`);
+    }
   }
 
   /** Whether the run has ended */
   get over(): boolean { return this.firstDue() > this.end; }
 
   /** When the next thing happens: an action ends or a storm strikes */
-  private firstDue(): number { return Math.min(this.next()?.time ?? Infinity, this.nextStorm); }
+  private firstDue(): number { return Math.min(this.next()?.time ?? Infinity, this.nextStorm, this.arrivals[0]?.time ?? Infinity); }
 
   /** The next live entry in the queue, dropping stale ones (drones woken early) */
   private next() {
@@ -231,6 +266,12 @@ export class Sim {
       this.time = Math.max(this.time, this.nextStorm);
       this.storm();
       this.nextStorm = this.stormAfter(this.time);
+    }
+    // Companies arriving now: their drones wake in this round
+    while (this.arrivals.length && this.arrivals[0].time <= until) {
+      const { f, time } = this.arrivals.shift()!;
+      this.time = Math.max(this.time, time);
+      this.arriveCompany(f);
     }
     const wakes: Wake[] = [];
     for (let due = this.next(); due && due.time <= until; due = this.next()) {

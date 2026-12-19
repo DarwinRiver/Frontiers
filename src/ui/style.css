@@ -319,3 +319,8 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .tm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--kc); margin-right: .4em; }
 .tm-info { min-height: 2.9em; margin: 0 0 .6em; color: var(--muted); }
 .tm-info strong { color: var(--text); }
+.deck-list li { padding: .15em 0; }
+.deck-list li.error .name { color: #e66; }
+.deck-list input.day { width: 4.5em; }
+.deck-list label { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: .3em; }
+.deck .toolbar { flex-wrap: wrap; }
