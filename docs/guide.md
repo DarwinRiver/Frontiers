@@ -228,15 +228,17 @@ More modules of the right kind work faster, and a worn module works as well as i
 
 ## The deck
 
-A game is played by a **deck** of up to 20 cards, built in the workshop. Each card in it is a **company**: it arrives at the arrival body on its day (day 0 is the start) with one drone of the kind the deck names, and 1,000 credits. Drones a company launches join it.
+A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Each card in it is a **company**: it arrives at the arrival body on its day (day 0 is the start) with one drone of the kind the deck names, and 1,000 credits. Drones a company launches join it.
 
-- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from this card" makes a deck of one company for each kind of drone your card has a function for, all at the start: a whole colony from one card, as the Starter plays.
+- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from the workshop's card" makes a deck of one company for each kind of drone your card has a function for, all at the start: a whole colony from one card, as the Starter plays.
 - **Each company runs its own program,** in its own worker, even when two play the same card. A company's program runs only its own drones.
 - **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own company. Orders, contracts, trades and prices never name a drone or a company.
 - **A mistake stops only its own company.** If one company's program loops forever, its drones wait out the run and the others play on.
 - **Money comes in with companies:** 1,000 credits each, when it arrives. Otherwise it's fixed. A company that sells well ends up with credits the others no longer have.
 - **The score** counts the whole colony; the Fleets table on the colony page ranks each company.
 - **A card's level** (shown on it) is earned by a deck of that card alone, with storms on.
+- **On the Deck page** each company shows as its card, with the kind it starts as and the day it arrives. ◀ and ▶ change the order, *Copy* adds another company with the same card, and *Edit* opens a card in the workshop: your changes then play in the deck.
+- **Save deck** writes the deck to one file (`name.deck.json`) with every card's code in it, to keep or share. *Open a deck…* reads one back; a saved run's file opens as the deck it was played with. Read the code of cards you didn't write before you run them.
 
 ## Looking back at a run
 

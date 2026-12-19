@@ -62,7 +62,7 @@ function fingerprint(text: string): string {
 const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ });
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
-initNav(() => { relayTechMap(); dirty = true; });
+initNav(page => { if (page === 'deck') workshop.showDeck(); relayTechMap(); dirty = true; });
 window.addEventListener('resize', () => { relayTechMap(); dirty = true; });
 $('lessons').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => file !== 'bootstrap').map(([file, code]) => {
   const info = describe(code);
@@ -232,7 +232,7 @@ function start(): void {
     f.name = n > 1 ? `${base} ${n}` : base;
   }
   const bad = fleets.find(f => !hasFunction(f.source, f.start));
-  if (bad) { status(`Fix the deck first: ${bad.name} starts with a ${bad.start} but has no ${bad.start} function.`); go('workshop'); return; }
+  if (bad) { status(`Fix the deck first: ${bad.name} starts with a ${bad.start} but has no ${bad.start} function.`); go('deck'); return; }
   replaying = null;
   launch({ scenario: $<HTMLSelectElement>('scenario').value, seed: $<HTMLInputElement>('seed').value || '1', days,
     storms: $<HTMLInputElement>('storms').checked, fleets });

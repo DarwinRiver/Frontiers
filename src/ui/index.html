@@ -14,6 +14,7 @@
     <a class="brand" href="#home">Frontiers</a>
     <ul class="menu">
       <li><a href="#workshop" data-page="workshop">Workshop</a></li>
+      <li><a href="#deck" data-page="deck">Deck</a></li>
       <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Colony</button>
         <div class="drop-menu">
           <a href="#colony" data-page="colony">Overview <small>map, events, score</small></a>
@@ -85,7 +86,7 @@
   <section class="page" id="page-workshop" data-title="Workshop">
     <header class="page-header" style="--scene: url('img/headers/workshop.webp')">
       <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your fleet</span></h1>
-        <p class="page-subtitle">Write a company card, save it, and build the deck of companies that plays. Then press Run above.</p></div>
+        <p class="page-subtitle">Write a company card and save it. Then put it in your <a href="#deck">deck</a> and press Run above.</p></div>
     </header>
     <div class="page-body">
     <div class="workshop-body" id="drop">
@@ -101,18 +102,6 @@
             <textarea id="code" aria-label="Your fleet's program"></textarea>
             <ul id="checks" class="checks" aria-live="polite"></ul>
             <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
-            <div class="rivals deck" id="deck-box">
-              <h3>The deck</h3>
-              <p class="note">Every card in the deck is a company: it arrives on its day with one drone, which runs the card's function for its kind, and 1,000 credits. Add this card again, samples, or cards others have shared; each company trades in the same market, and no drone can tell whose drones it trades with.</p>
-              <ol id="deck" class="rival-list deck-list"></ol>
-              <div class="toolbar">
-                <label>Add <select id="add-card"><option value="">a card…</option></select></label>
-                <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" hidden>
-                <button type="button" id="deck-reset" title="One company for each kind of drone this card has a function for, all at the start">Start again from this card</button>
-                <span class="note" id="deck-note"></span>
-              </div>
-            </div>
-            </div>
           </div>
           <figure class="workshop-card">
             <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
@@ -122,6 +111,27 @@
     </div>
   </section>
 
+  <section class="page" id="page-deck" data-title="Deck" hidden>
+    <header class="page-header" style="--scene: url('img/headers/deck.webp')">
+      <div class="page-head-in"><h1 class="page-title">Deck: <span id="deck-title">your deck</span></h1>
+        <p class="page-subtitle">Every card in the deck is a company. It arrives on its day with one drone, running the card's function for that kind, and 1,000 credits.</p></div>
+    </header>
+    <div class="page-body">
+      <div class="deck-bar toolbar">
+        <label>Name <input type="text" id="deck-name" maxlength="60" placeholder="My deck"></label>
+        <label>Add <select id="add-card"><option value="">a card…</option></select></label>
+        <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" hidden>
+        <span class="spacer"></span>
+        <button type="button" id="open-deck">Open a deck…</button>
+        <input type="file" id="deck-input" accept=".json,application/json" hidden>
+        <button type="button" id="save-deck">Save deck</button>
+        <button type="button" id="deck-reset" title="One company for each kind of drone the workshop's card has a function for, all at the start">Start again from the workshop's card</button>
+      </div>
+      <p class="note" id="deck-note" aria-live="polite"></p>
+      <ol id="deck" class="deck-grid"></ol>
+      <p class="note">Each company trades in the same market, and no drone can tell whose drones it trades with. A deck file carries its cards' code: read it before you run it. Opening a saved run's file gives you the deck it was played with.</p>
+    </div>
+  </section>
   <section class="page" id="page-colony" data-title="Colony">
     <header class="page-header" style="--scene: url('img/headers/colony.webp')">
       <div class="page-head-in"><h1 class="page-title">The colony</h1>

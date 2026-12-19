@@ -114,6 +114,14 @@ HEADERS = [
         El("drone", (0.5, 0.35), 45, 0.5, "refinery", seed=15, rotation=(18, 0, 210)),
         El("drone", (0.72, 0.55), 70, 0.3, "surveyor", seed=16, rotation=(10, 0, 160)),
     ], sun=(85, 25)),
+    # The deck: a convoy of companies, one drone each, arriving at a new system
+    HeaderScene("deck", "The deck", [
+        El("planet", (0.92, 0.1), 300, 0.9, _p(name="Blue world", kind="ice", seed=21, tilt=12)),
+        El("drone", (0.42, 0.42), 40, 0.42, "surveyor", seed=31, rotation=(12, 0, 200), firing=True),
+        El("drone", (0.54, 0.0), 50, 0.42, "miner", seed=32, rotation=(14, 0, 195), firing=True),
+        El("drone", (0.63, -0.45), 60, 0.4, "refinery", seed=33, rotation=(10, 0, 190), firing=True),
+        El("drone", (0.73, 0.45), 75, 0.36, "hauler", seed=34, rotation=(12, 0, 205), firing=True),
+    ], sun=(75, 20)),
 ]
 
 
@@ -189,6 +197,8 @@ def bodies(a) -> None:
 
 def headers(a) -> None:
     for hs in HEADERS:
+        if a.only and hs.name not in a.only:
+            continue
         scenes.WIDTH, scenes.HEIGHT = 2400, 480
         sc = scenes.build(hs)
         sc.cycles.samples = a.samples
@@ -202,6 +212,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("what", nargs="*", choices=("drones", "bodies", "headers", []), default=[])
     p.add_argument("--draft", action="store_true", help="few samples, to check a layout")
     p.add_argument("--size", type=int, default=256, help="drone and body pictures, pixels square")
+    p.add_argument("--only", nargs="*", default=[], help="headers: just these pages")
     p.add_argument("--quality", type=int, default=80, help="WebP quality, 0-100")
     a = p.parse_args(argv)
     for what in a.what or ["drones", "bodies", "headers"]:
