@@ -5,7 +5,7 @@ import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, initNav, reveal } from './nav.ts';
 import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
-import { hasFunction } from './workshop.ts';
+import { hasFunction, type SampleDeck } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { FleetDay } from '../run/stats.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
@@ -21,6 +21,7 @@ import { LEVELS, cardLevel, levelOf, setLevel, withoutLevel } from '../cards/lev
 
 declare const __PROGRAMS__: Record<string, string>;
 declare const __GAME__: string;
+declare const __DECKS__: SampleDeck[];
 const PROGRAMS = __PROGRAMS__;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -62,7 +63,7 @@ function fingerprint(text: string): string {
 
 // ---- Setup ------------------------------------------------------------------
 
-const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ });
+const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ }, __DECKS__);
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => { if (page === 'deck') { workshop.showDeck(); showDeckResults(); } relayTechMap(); dirty = true; });
@@ -80,6 +81,17 @@ $('lessons').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => file
     sel.value = file; sel.dispatchEvent(new Event('change'));
     go('workshop');
   };
+  li.appendChild(b);
+  return li;
+}));
+$('sample-decks').replaceChildren(...__DECKS__.map(d => {
+  const li = document.createElement('li');
+  li.innerHTML = '<h2></h2><p></p>';
+  li.querySelector('h2')!.textContent = d.name;
+  li.querySelector('p')!.textContent = `${d.description} ${d.cards.length} companies.`;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'primary'; b.textContent = 'Open on the Deck page';
+  b.onclick = () => { workshop.openSampleDeck(d.name); go('deck'); };
   li.appendChild(b);
   return li;
 }));

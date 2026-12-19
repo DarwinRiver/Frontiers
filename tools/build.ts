@@ -3,7 +3,7 @@
 // node tools/build.ts [--watch]
 import { build, context, type BuildOptions } from 'esbuild';
 import { execSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { marked } from 'marked';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -12,9 +12,19 @@ mkdirSync(out, { recursive: true });
 
 // The sample fleets the workshop offers, by file name
 const programs = Object.fromEntries([
-  ['starter', 'samples/starter.js'], ['trader', 'samples/trader.js'], ['lesson1', 'samples/lesson1-one-drone.js'], ['lesson2', 'samples/lesson2-trading.js'], ['lesson3', 'samples/lesson3-upgrading.js'],
+  ['starter', 'samples/starter.js'], ['trader', 'samples/trader.js'], ['specialist', 'samples/specialist.js'],
+  ['lesson1', 'samples/lesson1-one-drone.js'], ['lesson2', 'samples/lesson2-trading.js'], ['lesson3', 'samples/lesson3-upgrading.js'], ['lesson4', 'samples/lesson4-company.js'],
   ['bootstrap', 'test/programs/bootstrap.js'],
 ].map(([name, file]) => [name, readFileSync(root + file, 'utf8')]));
+
+// The sample decks (#62): each card names a sample program, built into the deck with its code
+const decks = readdirSync(root + 'samples/decks').filter(f => f.endsWith('.json')).sort().map(f => {
+  const d = JSON.parse(readFileSync(root + 'samples/decks/' + f, 'utf8'));
+  return { name: d.name, description: d.description, cards: d.cards.map((c: { sample: string; start: string; day: number }) => {
+    if (!programs[c.sample]) throw new Error(`samples/decks/${f}: no sample program "${c.sample}"`);
+    return { code: programs[c.sample], start: c.start, day: c.day };
+  }) };
+}).sort((a, b) => a.cards.length - b.cards.length);   // the smallest deck first
 
 // Which build of the game this is, kept in saved runs: the package version and the commit
 let commit = 'dev';
@@ -26,7 +36,7 @@ const options: BuildOptions = {
   outdir: out, bundle: true, format: 'esm', target: 'es2022', sourcemap: true, minify: true,
   // The fleet worker only imports node:worker_threads when it runs under Node
   external: ['node:*'],
-  define: { __PROGRAMS__: JSON.stringify(programs), __GAME__: JSON.stringify(game) },
+  define: { __PROGRAMS__: JSON.stringify(programs), __DECKS__: JSON.stringify(decks), __GAME__: JSON.stringify(game) },
   logLevel: 'info',
 };
 

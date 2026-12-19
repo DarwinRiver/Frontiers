@@ -241,6 +241,7 @@ A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Ea
 - **A card's level** (shown on it) is earned by a deck of that card alone, with storms on.
 - **On the Deck page** each company shows as its card, with the kind it starts as and the day it arrives. ◀ and ▶ change the order, *Copy* adds another company with the same card, and *Edit* opens a card in the workshop: your changes then play in the deck.
 - **Save deck** writes the deck to one file (`name.deck.json`) with every card's code in it, to keep or share. *Open a deck…* reads one back; a saved run's file opens as the deck it was played with. Read the code of cards you didn't write before you run them.
+- **Sample decks** (under *Sample deck* on the Deck page, or on the Lessons page): *Specialists* is six companies of the Specialist card, one of each kind, each keeping to its own job and growing only when the colony lacks it; *Specialists and newcomers* adds companies that arrive later. Lesson 4 writes a small ore company from scratch to play in them.
 
 ## Looking back at a run
 

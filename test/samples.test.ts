@@ -86,3 +86,31 @@ test('the trader card grows, and its transporters buy away from home and sell el
   assert.ok(sim.drones.some(d => d.identity === 'miner:away'), 'launches field miners');
   assert.ok(sim0.trips >= 6 && sim0.boughtAway >= 2 && sim0.sold >= 2, `transporters trade: ${JSON.stringify(sim0)}`);
 });
+
+// ---- Sample decks (#62) ---------------------------------------------------------------
+async function playDeck(deck: string, days: number, seed = '1', swap?: { start: string; file: string }) {
+  const { runFleets } = await import('../src/fleet/host.ts');
+  const d = JSON.parse(readFileSync(new URL(`../samples/decks/${deck}.json`, import.meta.url), 'utf8')) as { cards: { sample: string; start: string; day: number }[] };
+  const FILES: Record<string, string> = { specialist: 'specialist.js', lesson4: 'lesson4-company.js', trader: 'trader.js', starter: 'starter.js' };
+  const cards = d.cards.map(c => ({ ...c, file: swap && c.start === swap.start && c.sample === 'specialist' ? swap.file : FILES[c.sample] }));
+  const sim = new Sim({ seed, scenario: FIRST_LANDING, days, companies: cards.map(c => ({ start: c.start, day: c.day })) });
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
+  await runFleets(sim, cards.map(c => readFileSync(new URL(`../samples/${c.file}`, import.meta.url), 'utf8')),
+    { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); scorer.update(); } });
+  stats.update(); scorer.update();
+  return { sim, stats, card: scorer.card() };
+}
+
+test('the Specialists deck grows a colony, each company keeping to its own kind', async () => {
+  const { sim, stats } = await playDeck('specialists', 60);
+  assert.ok(sim.drones.filter(d => d.hull > 0).length >= 12, 'a dozen working drones or more');
+  assert.ok(stats.rows.slice(-10).some(r => r.trades > 0), 'still trading at the end');
+  for (const d of sim.drones) assert.equal(d.identity.split(':')[0], sim.companies[d.fleet].start, `drone ${d.id} (${d.identity}) is its company's kind`);
+});
+
+test('lesson 4: the ore company grows inside the Specialists deck', async () => {
+  const { sim, card } = await playDeck('specialists', 60, '1', { start: 'miner', file: 'lesson4-company.js' });
+  const ore = sim.companies.findIndex(c => c.start === 'miner');
+  assert.ok(card.fleets![ore].records.find(r => r.id === 'population')!.value >= 3, 'three or more working miners');
+  assert.ok(card.fleets![ore].records.find(r => r.id === 'trade')!.value > 0, 'and trading');
+});

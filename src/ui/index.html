@@ -60,7 +60,7 @@
         <span id="day-label" class="day-label">Now</span>
         <button id="day-now" type="button" disabled>Back to now</button>
       </div>
-    <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
+    <p id="status" class="status" role="status">Write a card in the workshop, build a deck, then press Run.</p>
   </div>
 
   <main id="main">
@@ -120,6 +120,7 @@
       <div class="deck-bar toolbar">
         <label>Name <input type="text" id="deck-name" maxlength="60" placeholder="My deck"></label>
         <label>Add <select id="add-card"><option value="">a card…</option></select></label>
+        <label>Sample deck <select id="sample-deck"><option value="">Open a sample deck…</option></select></label>
         <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" hidden>
         <span class="spacer"></span>
         <button type="button" id="open-deck">Open a deck…</button>
@@ -339,9 +340,12 @@
   <section class="page" id="page-lessons" data-title="Lessons">
     <header class="page-header" style="--scene: url('img/headers/learn.webp')">
       <div class="page-head-in"><h1 class="page-title">Lessons and samples</h1>
-        <p class="page-subtitle">Fleets to load into the workshop: lessons that teach one idea each, and whole fleets to read and beat.</p></div>
+        <p class="page-subtitle">Cards to load into the workshop: lessons that teach one idea each, and whole programs to read and beat. Then decks of companies to play.</p></div>
     </header>
-    <div class="page-body narrow"><ol class="lessons" id="lessons"></ol></div>
+    <div class="page-body narrow"><ol class="lessons" id="lessons"></ol>
+      <h2 class="lessons-head">Sample decks</h2>
+      <p class="note">Decks of companies to open on the Deck page, play, and add your own cards to.</p>
+      <ol class="lessons" id="sample-decks"></ol></div>
   </section>
 
   <section class="page" id="page-guide" data-title="Players' guide">
