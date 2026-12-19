@@ -63,10 +63,11 @@ export class Drone {
 
   /** How many modules of a type it has fitted, worn or not */
   count(type: ModuleType): number { return this.modules.filter(m => m.type === type).length; }
-  /** What its modules of a type can do together, in new Mk I modules' worth (a Mk II does more), scaled by its hull */
+  /** What its modules of a type can do together, in new Mk I modules' worth (a Mk II does more), scaled by its hull; a worn-out one works at RULES.wornWork */
   power(type: ModuleType): number {
     let sum = 0;
-    for (const m of this.modules) if (m.type === type) sum += m.condition * workOf(m.mk);
+    const floor = type === 'engine' ? 0 : RULES.wornWork;
+    for (const m of this.modules) if (m.type === type) sum += Math.max(m.condition, floor) * workOf(m.mk);
     return sum * this.hull;
   }
   /** The engine it flies on: the one that makes it fastest (worn engines are slower; a Mk II is faster), or undefined */

@@ -212,7 +212,7 @@ Fit one with `me.install('mining bot II')`. It goes in place of the module of th
 
 **Big drones.** `me.launch('hauler', credits, 'hull kit II')` launches a big drone from a hull kit II: 6 module slots instead of 4, a hold of 150 units before its cargo pods, and a hull that lasts 3,000 working hours instead of 2,000. `me.big` is true for a big drone, and `me.slots` says how many modules any drone can fit.
 
-More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much). A worn-out module (condition 0) does nothing.
+More modules of the right kind work faster, and a worn module works as well as its condition (a mining bot at 0.6 mines 60% as much). A worn-out module (condition 0) still works, at a fifth of a new one's speed, and wears no further, so no chain of tools can lock for good: a manufacturer with worn-out fabricators still makes circuits, slowly, for the assembler that makes its new fabricator. A worn-out engine does nothing.
 
 ## Rules worth knowing
 

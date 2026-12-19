@@ -3,7 +3,7 @@
 // @name Trader
 // @description A Starter that trades between places. Transporters buy wherever a good is cheap and sell wherever it pays most, and the fleet launches more of them when the gaps are worth it. New drones take up the job whose prices are rising.
 // @designer Frontiers
-// @version 1.0
+// @version 1.1
 // @colour orange
 //
 // A second fleet to start from, built on the Starter. Run the two side by
@@ -371,8 +371,7 @@ async function upkeep(me) {
     if (me.place !== HOME) return false;
     if (await buyBetter(me, worn.type)) return true;
     if (await buyUpTo(me, worn.type, 1, payForKit(me, worn.type))) return true;
-    // Worn out and none for sale: it can't work, so it sleeps until one is offered (its bid is up)
-    if (worn.condition <= 0) { await me.wait(24, { buy: worn.type, max: payForKit(me, worn.type) }); return true; }
+    // None for sale: its bid is up, and it works on meanwhile (a worn-out module still works, slowly)
     return false;
   }
   // Credits to spare: upgrade the module that matters most to its job
