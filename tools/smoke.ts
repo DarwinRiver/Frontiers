@@ -203,6 +203,16 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(standings === companies && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches >= companies,
       `a deck's run ranks every company (${standings} standings, ${swatches} drones marked by company)`);
     const columns = await p.locator('#standings thead th').count();
+    // By company (#62): trade and output charts, and the drone table filtered to one company
+    await go(p, 'economy');
+    const companyCharts = await p.locator('#ch-fleet-trade svg, #ch-fleet-output svg').count();
+    await go(p, 'drones');
+    const everyone = await p.locator('#drones tbody tr').count();
+    await p.selectOption('#drone-company', '0');
+    await p.waitForFunction(n => document.querySelectorAll('#drones tbody tr').length < n, everyone, { timeout: 10000 });
+    const one = await p.locator('#drones tbody tr').count();
+    check(companyCharts === 2 && one >= 1 && one < everyone, `charts by company (${companyCharts}), and the drone table shows one company (${one} of ${everyone} drones)`);
+    await p.selectOption('#drone-company', '');
     await go(p, 'deck');
     const deckRuns = await p.locator('#deck-results tbody tr').count();
     check(columns === 9 && deckRuns >= 1 && /Smoke deck/.test((await p.textContent('#results tbody')) ?? ''),

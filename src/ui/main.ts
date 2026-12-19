@@ -7,6 +7,7 @@ import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
 import { hasFunction } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
+import type { FleetDay } from '../run/stats.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
@@ -108,6 +109,12 @@ $<HTMLInputElement>('filter').oninput = e => {
   const text = (e.target as HTMLInputElement).value;
   filterTimer = window.setTimeout(() => send({ type: 'filter', text }), 150);
 };
+$<HTMLSelectElement>('drone-company').onchange = e => showCompany((e.target as HTMLSelectElement).value === '' ? null : Number((e.target as HTMLSelectElement).value));
+/** Shows only one company's drones in the drone table (null: every company) */
+function showCompany(fleet: number | null): void {
+  $<HTMLSelectElement>('drone-company').value = fleet === null ? '' : String(fleet);
+  send({ type: 'filter', text: $<HTMLInputElement>('filter').value, fleet });
+}
 
 // ---- Saving and opening runs (#25) ------------------------------------------------
 
@@ -267,7 +274,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   // A replayed run's result was kept when it was first played
   kept = replaying !== null;
   const several = fleets.length > 1;
-  for (const id of ['fleets-card', 'fleet-money-card']) $(id).hidden = !several;
+  for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = !several;
   send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms });
   if (replaying) status(`Replaying a saved run: ${setup.fleet}, seed ${r.seed}, ${days} days…`);
   showResults(null);
@@ -302,6 +309,9 @@ function earnLevel(score: Scorecard): string {
 function receive(m: FromSim): void {
   if (m.type === 'world') {
     world = m.world;
+    const companies = $<HTMLSelectElement>('drone-company');
+    companies.hidden = world.fleets.length < 2;
+    options(companies, [['', 'Every company'], ...world.fleets.map((n, i) => [String(i), n] as [string, string])], '');
     $('map-title').textContent = `The ${m.world.star} system`;
     dirty = true;
   } else if (m.type === 'tick') {
@@ -459,10 +469,18 @@ function charts(t: Tick): void {
   { partial, marks, unitWord: 'units', empty: 'Nothing made yet.' });
 
   if (world && world.fleets.length > 1) {
-    const fleetSeries = world.fleets.map((name, i) => ({ name, colour: FLEET_COLOURS[i] }));
-    legend($('lg-fleets'), fleetSeries);
-    if (!busy('ch-fleets')) stacked($('ch-fleets'), all.map(r => ({ day: r.day, values: world!.fleets.map((_, i) => r.fleets?.[i]?.drones ?? 0) })),
-      fleetSeries, { partial, marks, unitWord: 'drones', minStep: 1 });
+    // Companies past the sixth share one grey "Other companies" series, so colours stay readable (#62)
+    const named = Math.min(world.fleets.length, COLOURS.length);
+    const fleetSeries = [...world.fleets.slice(0, named).map((name, i) => ({ name, colour: FLEET_COLOURS[i] })),
+      ...(world.fleets.length > named ? [{ name: world.fleets.length - named === 1 ? world.fleets[named] : `${world.fleets.length - named} other companies`, colour: GREY }] : [])];
+    const byCompany = (pick: (f: FleetDay) => number) => all.map(r => {
+      const v = world!.fleets.map((_, i) => r.fleets?.[i] ? pick(r.fleets[i]) : 0);
+      return { day: r.day, values: [...v.slice(0, named), ...(v.length > named ? [v.slice(named).reduce((a, x) => a + x, 0)] : [])] };
+    });
+    for (const id of ['lg-fleets', 'lg-fleet-trade', 'lg-fleet-output']) legend($(id), fleetSeries);
+    if (!busy('ch-fleets')) stacked($('ch-fleets'), byCompany(f => f.drones), fleetSeries, { partial, marks, unitWord: 'drones', minStep: 1 });
+    if (!busy('ch-fleet-trade')) stacked($('ch-fleet-trade'), byCompany(f => f.volume), fleetSeries, { partial, marks, unitWord: 'credits', empty: 'No trades yet.' });
+    if (!busy('ch-fleet-output')) stacked($('ch-fleet-output'), byCompany(f => f.output), fleetSeries, { partial, marks, unitWord: 'units', empty: 'Nothing made yet.' });
     if (!busy('ch-fleet-money')) hbars($('ch-fleet-money'), world.fleets.map((name, i) => ({ label: name, colour: FLEET_COLOURS[i],
       segs: [at.fleets?.[i]?.money ?? 0] })), [{ name: 'Credits', colour: COLOURS[0] }], { fmt: v => short(v) });
   }
@@ -682,6 +700,9 @@ function findingsPanel(t: Tick): void {
           : q.kind === 'deposit' ? `untapped ${q.good ?? ''} deposits` : q.kind === 'equipment' ? `unused ${q.good ?? 'module'}s` : 'unsurveyed bodies';
         b.textContent = `Wait times: ${noun}`;
         b.onclick = () => askWaits(l.query);
+      } else if (l.kind === 'company') {
+        b.textContent = `Show the drones of ${world?.fleets[l.fleet] ?? `company ${l.fleet + 1}`}`;
+        b.onclick = () => { showCompany(l.fleet); reveal(document.querySelector('.drones-card')!, 'start'); };
       } else {
         b.textContent = `Show ${l.role}s`;
         b.onclick = () => {
@@ -698,7 +719,7 @@ function findingsPanel(t: Tick): void {
 function activityChart(t: Tick): void {
   const several = (world?.fleets.length ?? 1) > 1;
   $('act-fleet').hidden = !several;
-  if (several) options($('act-fleet'), [['', 'All fleets'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])],
+  if (several) options($('act-fleet'), [['', 'All companies'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])],
     activityFilter.fleet === undefined ? '' : String(activityFilter.fleet));
   options($('act-role'), [['', 'All drones'], ...t.roles.map(r => [r, `${r}s`] as [string, string])], activityFilter.role ?? '');
   const days = t.activity;
@@ -864,7 +885,7 @@ function waitsCard(t: Tick): void {
       : kind === 'resource' ? ['held by any drone', (r: string) => `held by ${r}s`]
       : kind === 'equipment' ? ['on any drone', (r: string) => `on ${r}s`] : ['by any drone', (r: string) => `by ${r}s`];
     parts.push(waitSelect('wq-role', 'Which drones', [['', anyRole], ...a.roles.map(r => [r, role(r)] as [string, string])], q.role ?? '', v => pick('role', v)));
-    if (several) parts.push(waitSelect('wq-fleet', 'Which fleet', [['', 'in any fleet'], ...world!.fleets.map((n, i) => [String(i), `in ${n}`] as [string, string])],
+    if (several) parts.push(waitSelect('wq-fleet', 'Which company', [['', 'in any company'], ...world!.fleets.map((n, i) => [String(i), `in ${n}`] as [string, string])],
       q.fleet === undefined ? '' : String(q.fleet), v => pick('fleet', v, true)));
   } else parts.push(waitSelect('wq-bodykind', 'Which bodies', [['', 'of every kind'], ...a.bodyKinds.map(k => [k, `that are ${k}s`] as [string, string])],
     q.bodyKind ?? '', v => pick('bodyKind', v)));

@@ -113,3 +113,21 @@ test('the scorecard gives each fleet or company its own line', async () => {
   const solo = game(1, 1);
   assert.equal(new Scorer(solo, new RunStats(solo)).card().fleets!.length, 1);
 });
+
+test('findings name a company that never trades (#62)', async () => {
+  const { RunStats } = await import('../src/run/stats.ts');
+  const { History } = await import('../src/run/history.ts');
+  const { findings } = await import('../src/run/findings.ts');
+  const idle = 'async function miner(me) { while (true) await me.wait(24); }';
+  const sim = new Sim({ seed: '1', scenario: FIRST_LANDING, days: 12, shocks: null,
+    companies: [{ start: 'miner' }, { start: 'refiner' }, { start: 'manufacturer' }, { start: 'assembler' }, { start: 'miner', day: 2 }] });
+  const stats = new RunStats(sim), history = new History(sim);
+  await runFleets(sim, [starter, starter, starter, starter, idle], { newWorker: nodeWorker, timeLimit: 10000, onRound: () => { stats.update(); history.update(); } });
+  stats.update(); history.update();
+  const found = new Map(findings(sim, history, stats.rows, ['A', 'B', 'C', 'D', 'Idler']).map(f => [f.id, f]));
+  const silent = found.get('company-silent');
+  assert.ok(silent, [...found.keys()].join(', '));
+  assert.equal(silent.title, 'Idler never traded');
+  assert.equal(silent.day, 2, 'from the day it arrived');
+  assert.deepEqual(silent.links, [{ kind: 'company', fleet: 4 }]);
+});

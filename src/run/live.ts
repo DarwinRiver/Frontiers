@@ -27,6 +27,10 @@ export class LiveView {
   private sentEvents = 0;
   inspecting: number | null = null;
   filter = '';
+  /** Only this company's drones in the table (#62); null: every company */
+  fleet: number | null = null;
+  /** Each company's name, for findings */
+  names: string[] = [];
   /** The past day being looked at, or null for now */
   viewing: number | null = null;
   /** The market being explored */
@@ -75,7 +79,7 @@ export class LiveView {
   }
 
   private findings(): Finding[] {
-    if (this.found.days !== this.history.days.length) this.found = { days: this.history.days.length, list: findings(this.sim, this.history, this.stats.rows) };
+    if (this.found.days !== this.history.days.length) this.found = { days: this.history.days.length, list: findings(this.sim, this.history, this.stats.rows, this.names) };
     return this.found.list;
   }
 
@@ -97,8 +101,8 @@ export class LiveView {
     const f = this.filter.trim().toLowerCase();
     const { bodies } = sim.world;
     const placeOf = (d: Drone) => (bodies[d.place ?? d.destination ?? -1]?.name ?? '').toLowerCase();
-    const matching = f ? sim.drones.filter(d => String(d.id) === f || d.identity.toLowerCase().includes(f) || d.doing.includes(f) || placeOf(d) === f)
-      : sim.drones;
+    const matching = sim.drones.filter(d => (this.fleet === null || d.fleet === this.fleet) &&
+      (!f || String(d.id) === f || d.identity.toLowerCase().includes(f) || d.doing.includes(f) || placeOf(d) === f));
     const m = sim.market.stats;
     const today = Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440) - 1);
     return {
@@ -129,8 +133,8 @@ export class LiveView {
     }
     const f = this.filter.trim().toLowerCase();
     const placeOf = (x: DroneDay) => (bodies[x.place ?? x.dest ?? -1]?.name ?? '').toLowerCase();
-    const matching = f ? snap.drones.filter(x => String(x.id) === f || sim.drones[x.id].identity.toLowerCase().includes(f) || x.doing.includes(f) || placeOf(x) === f)
-      : snap.drones;
+    const matching = snap.drones.filter(x => (this.fleet === null || sim.drones[x.id].fleet === this.fleet) &&
+      (!f || String(x.id) === f || sim.drones[x.id].identity.toLowerCase().includes(f) || x.doing.includes(f) || placeOf(x) === f));
     const row = stats.rows[day];
     const end = (day + 1) * 1440;
     const before = history.trades.filter(t => t.time < end);
