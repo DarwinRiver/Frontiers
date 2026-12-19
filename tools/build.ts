@@ -3,7 +3,8 @@
 // node tools/build.ts [--watch]
 import { build, context, type BuildOptions } from 'esbuild';
 import { execSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { marked } from 'marked';
 
 const root = new URL('../', import.meta.url).pathname;
 const out = root + 'site/';
@@ -29,7 +30,10 @@ const options: BuildOptions = {
   logLevel: 'info',
 };
 
-for (const f of ['index.html', 'style.css', 'coi.js']) copyFileSync(root + 'src/ui/' + f, out + f);
+for (const f of ['style.css', 'coi.js']) copyFileSync(root + 'src/ui/' + f, out + f);
+// The page, with the players' guide rendered into its Guide page (its first heading is the page's own title)
+const guide = marked.parse(readFileSync(root + 'docs/guide.md', 'utf8').replace(/^# .*\n/, ''), { async: false });
+writeFileSync(out + 'index.html', readFileSync(root + 'src/ui/index.html', 'utf8').replace('<!-- GUIDE -->', guide));
 // The rendered pictures (tools/render/frontiers.py)
 cpSync(root + 'src/ui/img', out + 'img', { recursive: true });
 if (process.argv.includes('--watch')) await (await context(options)).watch();

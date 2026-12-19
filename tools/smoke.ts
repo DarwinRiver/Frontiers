@@ -32,6 +32,12 @@ const code = (p: Page) => p.evaluate(() => document.querySelector<HTMLTextAreaEl
 const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
   p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout });
 
+/** Goes to one of the site's pages, as its menu does */
+async function go(p: Page, page: string): Promise<void> {
+  await p.evaluate(pg => { location.hash = pg; }, page);
+  await p.waitForSelector(`#page-${page}:not([hidden])`);
+}
+
 async function run(mode: 'headers' | 'pages', port: number, url?: string): Promise<void> {
   const pages = mode === 'pages';
   const base = pages ? '/Frontiers/' : '/';
@@ -49,6 +55,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.goto(url ?? `http://localhost:${port}${base}`);
     // Without headers, the service worker reloads the page once
     await p.waitForFunction(() => crossOriginIsolated, null, { timeout: 15000 }).catch(() => undefined);
+    check(await p.isVisible('#page-home') && await p.locator('.site-nav .drop').count() === 2, 'the home page opens, with the site menus');
+    await p.click('.site-nav .drop button >> text=Colony');
+    await p.click('.drop-menu a[href="#economy"]');
+    await p.waitForSelector('#page-economy:not([hidden])', { timeout: 5000 }).catch(() => undefined);
+    check(await p.isVisible('#page-economy') && !(await p.isVisible('#page-home')) && /^Economy/.test(await p.title()), 'a menu opens another page');
+    check(await p.locator('#page-guide h2').count() > 5, 'the players\' guide is on its own page');
+    await go(p, 'lessons');
+    check(await p.locator('#lessons li').count() >= 5, 'the lessons page lists the samples');
+    await go(p, 'workshop');
     await p.waitForSelector('.code-input');
     check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
     check(await p.textContent('#fleet-name') === 'Starter', 'the workshop opens with the Starter sample');
@@ -71,6 +86,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('text=Max');
     await p.click('#start');
     await statusIs(p, /The run is over/);
+    check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
     // A game of the workshop's fleet alone, storms on: its card earns a level, written into its code
     check(/The card reached level \d+/.test((await p.textContent('#status')) ?? '') && /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(await code(p)),
       `the run earns the card a level (${(await code(p)).match(/@level.*/)?.[0] ?? 'none'})`);
@@ -78,6 +94,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
     check(await p.locator('#ch-act svg').count() === 1 && await p.locator('#lg-act span, #lg-act li, #lg-act div').count() > 0, 'the activity chart shows what the drones did');
+    await go(p, 'diagnostics');
     // Inactive drones: hovering a day names the drones inactive longest, and clicking it looks back and follows one
     {
       await p.locator('#ch-idle').scrollIntoViewIfNeeded();
@@ -90,7 +107,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
         && /^Drone \d+/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined);
       check(await p.locator('#ch-idle svg').count() === 1 && /Longest: drone/.test(tipText ?? '') && /^Drone \d+/.test((await p.textContent('#inspect h2')) ?? ''),
         'the inactive-drones chart names the longest and follows one');
+      check(await p.isVisible('#page-drones'), 'following a drone goes to the drones page');
       await p.click('#day-now');
+      await go(p, 'diagnostics');
     }
     // How long things wait: ask about bodies, then offers; each gets an answer and a chart
     await p.selectOption('#wq-kind', 'body');
@@ -129,6 +148,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // Looking back at a past day (#25): the tiles, market and inspector show that day
     await p.$eval('#day-slider', e => { (e as HTMLInputElement).value = '5'; e.dispatchEvent(new Event('input')); });
     await p.waitForFunction(() => /Market on Day 6/.test(document.querySelector('#market-title')!.textContent ?? ''), null, { timeout: 10000 });
+    await go(p, 'drones');
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForFunction(() => /at the end of Day 6/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 });
     check(await p.locator('#ch-dx-act svg').count() === 1 && /^Since Day/.test((await p.textContent('#dx-note')) ?? ''),
@@ -137,6 +157,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
     // The market explorer follows a good chosen from the market panel
+    await go(p, 'market');
     const good = (await p.locator('#market tbody tr').first().locator('td').nth(1).textContent())!;
     await p.locator('#market tbody tr').first().click();
     await p.waitForFunction(g => (document.querySelector('#ex-note')!.textContent ?? '').startsWith(`${g} at`), good, { timeout: 10000 });
@@ -154,21 +175,21 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(/exactly as the saved run did/.test(replay), `a saved run (${saved.suggestedFilename()}) replays exactly: "${replay.match(/The replay[^.]*/)?.[0]}"`);
 
     // A game with a rival fleet: both play, and each has a standing
-    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await go(p, 'workshop');
     await p.selectOption('#add-rival', { label: 'Starter' });
     check(await p.locator('#rivals li').count() === 1, 'a rival fleet is added');
     await p.click('#start');
     await statusIs(p, /The run is over/);
     const standings = await p.locator('#standings tbody tr').count();
     const swatches = await p.locator('#drones tbody .swatch').count();
-    check(standings === 2 && await p.isVisible('#fleets-card') && swatches > 6,
+    check(standings === 2 && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches > 6,
       `a run with a rival fleet ranks both (${standings} standings, ${swatches} drones marked by fleet)`);
-    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await go(p, 'workshop');
     await p.click('#rivals li button');
     check(await p.locator('#rivals li').count() === 0, 'the rival is removed');
 
     // An endless loop stops the fleet, naming the drone (this needs shared memory)
-    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await go(p, 'workshop');
     await p.fill('.code-input', LOOP);
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');
@@ -177,7 +198,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(/drone 2 took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
 
     // A syntax error stops a run before it starts
-    await p.evaluate(() => { document.querySelector<HTMLDetailsElement>('#workshop')!.open = true; });
+    await go(p, 'workshop');
     await p.fill('.code-input', 'async function miner(me) {');
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');

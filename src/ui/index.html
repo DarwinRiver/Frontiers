@@ -9,208 +9,325 @@
   <script type="module" src="main.js"></script>
 </head>
 <body>
-  <header class="bar">
-    <h1>Frontiers</h1>
-    <form id="setup" class="setup">
-      <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
-      <label>Seed <input id="seed" value="1" size="8"></label>
-      <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
-      <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
-      <button id="start" type="submit">Run</button>
-      <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
-      <button id="open-run" type="button" title="Open a saved run: it plays again and its history can be explored">Open run</button>
-      <input type="file" id="run-file" accept=".json,application/json" hidden>
-    </form>
-    <div class="run-controls" role="group" aria-label="Speed">
-      <button id="pause" type="button" disabled>Pause</button>
-      <span class="speeds" id="speeds"></span>
-    </div>
-  </header>
-  <details id="workshop" class="workshop" open>
-    <summary>Workshop: <span id="fleet-name">your fleet</span></summary>
-    <div class="workshop-body" id="drop">
-      <div class="workshop-code">
-        <div class="toolbar">
-          <button type="button" id="open">Open a card or .js file…</button>
-          <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
-          <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
-          <span class="spacer"></span>
-          <button type="button" id="save-card">Save as card</button>
-          <button type="button" id="save-js">Save .js</button>
-        </div>
-        <textarea id="code" aria-label="Your fleet's program"></textarea>
-        <ul id="checks" class="checks" aria-live="polite"></ul>
-        <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
-        <div class="rivals" id="rivals-box">
-          <h3>Rival fleets</h3>
-          <p class="note">Up to three other fleets play in the same game, each run by its own program. They arrive with yours and trade in the same market; no drone can tell whose drones it trades with.</p>
-          <ol id="rivals" class="rival-list"></ol>
-          <div class="toolbar">
-            <label>Add <select id="add-rival"><option value="">a rival fleet…</option></select></label>
-            <input type="file" id="rival-file" accept="image/*,.js,.txt,text/javascript" hidden>
-          </div>
-        </div>
-      </div>
-      <figure class="workshop-card">
-        <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
-        <figcaption class="note" id="card-note">The card for your fleet: its front, and its code on the back.</figcaption>
-      </figure>
-    </div>
-  </details>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <nav class="site-nav" aria-label="Site">
+    <a class="brand" href="#home">Frontiers</a>
+    <ul class="menu">
+      <li><a href="#workshop" data-page="workshop">Workshop</a></li>
+      <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Colony</button>
+        <div class="drop-menu">
+          <a href="#colony" data-page="colony">Overview <small>map, events, score</small></a>
+          <a href="#economy" data-page="economy">Economy <small>drones, money, output over time</small></a>
+          <a href="#market" data-page="market">Market <small>order books and price history</small></a>
+          <a href="#drones" data-page="drones">Drones <small>every drone, and inside each one</small></a>
+          <a href="#diagnostics" data-page="diagnostics">Why it stalled <small>idle drones and wait times</small></a>
+        </div></li>
+      <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Learn</button>
+        <div class="drop-menu">
+          <a href="#lessons" data-page="lessons">Lessons and samples</a>
+          <a href="#guide" data-page="guide">Players' guide</a>
+          <a href="#about" data-page="about">About</a>
+        </div></li>
+    </ul>
+    <a class="nav-run" id="nav-run" href="#colony"></a>
+  </nav>
 
-  <section class="tiles" id="tiles" aria-label="The colony now"></section>
-  <div class="progress"><div id="progress-bar"></div></div>
-  <div class="lookback" id="lookback">
-    <label for="day-slider">Look back</label>
-    <button id="day-prev" type="button" aria-label="The day before" disabled>‹</button>
-    <input id="day-slider" type="range" min="0" max="0" step="1" value="0" disabled aria-describedby="day-label">
-    <button id="day-next" type="button" aria-label="The day after" disabled>›</button>
-    <span id="day-label" class="day-label">Now</span>
-    <button id="day-now" type="button" disabled>Back to now</button>
+  <div class="run-bar" id="run-bar">
+    <div class="run-row">
+      <form id="setup" class="setup">
+            <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
+            <label>Seed <input id="seed" value="1" size="8"></label>
+            <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
+            <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
+            <button id="start" type="submit">Run</button>
+            <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
+            <button id="open-run" type="button" title="Open a saved run: it plays again and its history can be explored">Open run</button>
+            <input type="file" id="run-file" accept=".json,application/json" hidden>
+          </form>
+      <div class="run-controls" role="group" aria-label="Speed">
+            <button id="pause" type="button" disabled>Pause</button>
+            <span class="speeds" id="speeds"></span>
+          </div>
+    </div>
+    <div class="progress"><div id="progress-bar"></div></div>
+    <div class="lookback" id="lookback">
+        <label for="day-slider">Look back</label>
+        <button id="day-prev" type="button" aria-label="The day before" disabled>‹</button>
+        <input id="day-slider" type="range" min="0" max="0" step="1" value="0" disabled aria-describedby="day-label">
+        <button id="day-next" type="button" aria-label="The day after" disabled>›</button>
+        <span id="day-label" class="day-label">Now</span>
+        <button id="day-now" type="button" disabled>Back to now</button>
+      </div>
+    <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
   </div>
-  <p id="status" class="status" role="status">Write or load a fleet, then press Run.</p>
 
-  <main class="grid">
-    <section class="card findings-card" id="findings-card">
-      <h2>What went wrong</h2>
-      <p class="note" id="findings-note">Likely causes of a stall, found in the run's history once a few days have passed. Each points to where to look.</p>
-      <ol class="findings" id="findings"></ol>
-    </section>
-    <section class="card map-card">
-      <div class="card-head">
-        <h2 id="map-title">The system</h2>
-        <label class="check"><input id="whole" type="checkbox"> Whole system</label>
+  <main id="main">
+  <section class="page" id="page-home" data-title="Frontiers">
+    <header class="hero" style="--scene: url('img/headers/colony.webp')">
+      <div class="page-head-in">
+        <h1 class="hero-title">Frontiers</h1>
+        <p class="hero-sub">Program a fleet of drones that turns an empty star system into a working economy.</p>
+        <p class="hero-actions"><a class="button primary" href="#workshop">Open the workshop</a> <a class="button" href="#lessons">Start with a lesson</a></p>
       </div>
-      <div id="map" class="map"></div>
-      <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones.</p>
-    </section>
-    <section class="card feed-card">
-      <h2>Events</h2>
-      <ol id="feed" class="feed" aria-live="off"></ol>
-    </section>
+    </header>
+    <div class="page-body narrow">
+      <p class="lead">Six drones arrive at an asteroid with a little equipment and some credits. You write one JavaScript program for the whole fleet. Its drones mine, refine, make parts, build new drones and trade with each other, and nothing else reaches the colony from outside. How big an economy can your code grow before the clock runs out?</p>
+      <ol class="steps">
+        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a fleet</h2><p>In the <a href="#workshop">workshop</a>, write a function for each kind of drone, or load a sample. Your program saves as a card image you can share.</p></li>
+        <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose. Storms damage modules; drones wear out and must build their replacements.</p></li>
+        <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>When it's over, look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
+      </ol>
+      <p>New to programming the game? Begin with <a href="#lessons">Lesson 1</a>, and keep the <a href="#guide">players' guide</a> open beside you.</p>
+    </div>
+  </section>
 
-    <section class="card score-card" id="score-card">
-      <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
-      <div class="score-cols">
-        <div><h3>Milestones</h3><p class="note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
-        <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
-          <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
-          <div id="standings-box" hidden>
-            <h3>Fleets</h3><p class="note">Each fleet's own standing decides who wins: its drones, credits, trade and output (100 points a doubling) and tech level. Hover a fleet for its records.</p>
-            <table id="standings" class="records"><thead><tr><th class="n">#</th><th>Fleet</th><th class="n">Drones</th><th class="n">Credits</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+  <section class="page" id="page-workshop" data-title="Workshop">
+    <header class="page-header" style="--scene: url('img/headers/workshop.webp')">
+      <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your fleet</span></h1>
+        <p class="page-subtitle">Write your fleet's program, save it as a card, and pick rival fleets. Then press Run above.</p></div>
+    </header>
+    <div class="page-body">
+    <div class="workshop-body" id="drop">
+          <div class="workshop-code">
+            <div class="toolbar">
+              <button type="button" id="open">Open a card or .js file…</button>
+              <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
+              <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
+              <span class="spacer"></span>
+              <button type="button" id="save-card">Save as card</button>
+              <button type="button" id="save-js">Save .js</button>
+            </div>
+            <textarea id="code" aria-label="Your fleet's program"></textarea>
+            <ul id="checks" class="checks" aria-live="polite"></ul>
+            <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
+            <div class="rivals" id="rivals-box">
+              <h3>Rival fleets</h3>
+              <p class="note">Up to three other fleets play in the same game, each run by its own program. They arrive with yours and trade in the same market; no drone can tell whose drones it trades with.</p>
+              <ol id="rivals" class="rival-list"></ol>
+              <div class="toolbar">
+                <label>Add <select id="add-rival"><option value="">a rival fleet…</option></select></label>
+                <input type="file" id="rival-file" accept="image/*,.js,.txt,text/javascript" hidden>
+              </div>
+            </div>
           </div>
-          <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
-          <table id="results" class="records"><thead><tr><th>When</th><th>Fleet</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+          <figure class="workshop-card">
+            <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
+            <figcaption class="note" id="card-note">The card for your fleet: its front, and its code on the back.</figcaption>
+          </figure>
         </div>
-      </div>
-    </section>
+    </div>
+  </section>
 
+  <section class="page" id="page-colony" data-title="Colony">
+    <header class="page-header" style="--scene: url('img/headers/colony.webp')">
+      <div class="page-head-in"><h1 class="page-title">The colony</h1>
+        <p class="page-subtitle">How the run is going: the system, what happened, and the score.</p></div>
+    </header>
+    <div class="page-body">
+    <section class="tiles" id="tiles" aria-label="The colony now"></section>
+    <p class="findings-link" id="findings-link"></p>
+    <div class="grid">
+    <section class="card map-card">
+          <div class="card-head">
+            <h2 id="map-title">The system</h2>
+            <label class="check"><input id="whole" type="checkbox"> Whole system</label>
+          </div>
+          <div id="map" class="map"></div>
+          <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones.</p>
+        </section>
+    <section class="card feed-card">
+          <h2>Events</h2>
+          <ol id="feed" class="feed" aria-live="off"></ol>
+        </section>
+    <section class="card score-card" id="score-card">
+          <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
+          <div class="score-cols">
+            <div><h3>Milestones</h3><p class="note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
+            <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
+              <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+              <div id="standings-box" hidden>
+                <h3>Fleets</h3><p class="note">Each fleet's own standing decides who wins: its drones, credits, trade and output (100 points a doubling) and tech level. Hover a fleet for its records.</p>
+                <table id="standings" class="records"><thead><tr><th class="n">#</th><th>Fleet</th><th class="n">Drones</th><th class="n">Credits</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+              </div>
+              <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
+              <table id="results" class="records"><thead><tr><th>When</th><th>Fleet</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+            </div>
+          </div>
+        </section>
+    </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-economy" data-title="Economy">
+    <header class="page-header" style="--scene: url('img/headers/economy.webp')">
+      <div class="page-head-in"><h1 class="page-title">Economy</h1>
+        <p class="page-subtitle">The colony over time: drones, money, trade and output, day by day.</p></div>
+    </header>
+    <div class="page-body grid">
     <section class="card" id="fleets-card" hidden><h2>Fleets</h2><p class="note">Each fleet's working drones at the end of each day</p>
-      <div class="ex-legend" id="lg-fleets"></div><div class="ex-chart" id="ch-fleets" aria-label="Working drones by fleet, a day"></div></section>
+          <div class="ex-legend" id="lg-fleets"></div><div class="ex-chart" id="ch-fleets" aria-label="Working drones by fleet, a day"></div></section>
     <section class="card" id="fleet-money-card" hidden><h2>Money by fleet</h2><p class="note">Credits each fleet holds now (the total never changes)</p>
-      <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by fleet"></div></section>
+          <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by fleet"></div></section>
     <section class="card"><h2>Drones by function</h2><p class="note">Working drones at the end of each day</p>
-      <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by function, a day"></div></section>
-    <section class="card activity-card">
-      <div class="card-head"><h2>What the drones did</h2>
-        <div class="toolbar"><select id="act-fleet" aria-label="Which fleet" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
-      <p class="note" id="act-note">Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full</p>
-      <div class="ex-legend" id="lg-act"></div><div class="ex-chart" id="ch-act" aria-label="What the drones did each day"></div>
-      <h3>Inactive drones</h3>
-      <p class="note" id="idle-note">Drones idle or stuck all day, by how many days in a row. Click a day to look back at it and follow the drone inactive longest</p>
-      <div class="ex-legend" id="lg-idle"></div><div class="ex-chart" id="ch-idle" aria-label="Drones inactive all day, by how many days in a row"></div></section>
-    <section class="card waits-card" id="waits-card">
-      <h2>How long things wait</h2>
-      <p class="note">Every kind of wait at a glance. Time lost is how many waited times how long, so 10 units waiting 3 days is 30 unit-days; compare it within a row's kind. Ask about one to see it in detail below</p>
-      <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th>Waiting now</th><th>Half within</th><th>1 in 10 over</th>
-        <th>Waiting at each day's end</th><th>Time lost</th><th>Lost most on</th><th></th></tr></thead><tbody></tbody></table></div>
-      <h3 id="wq-ask">Ask about one</h3>
-      <p class="question">How long do <select id="wq-kind" aria-label="What waits">
-          <option value="drone">drones</option><option value="bid">bids</option><option value="offer">offers</option><option value="body">bodies</option>
-          <option value="equipment">modules</option><option value="resource">goods</option><option value="deposit">deposits</option>
-        </select><span id="wq-filters"></span> wait <span id="wq-end">to work again</span>?</p>
-      <p class="note answer" id="wq-answer"></p>
-      <div class="ex-legend" id="lg-waits"></div><div class="ex-chart" id="ch-waits" aria-label="How long they waited"></div>
-      <h3>Waiting at the end of each day</h3>
-      <p class="note">How many were still waiting when each day ended, by how long they had waited so far. Click a day to look back at it</p>
-      <div class="ex-legend" id="lg-waits-age"></div><div class="ex-chart" id="ch-waits-age" aria-label="Waits open at the end of each day, by how long so far"></div>
-      <h3>How long they took, by the day they started</h3>
-      <p class="note" id="wq-start-note">Of the waits that started each day and have ended, half took less than the median and 1 in 10 longer than the other line</p>
-      <div class="ex-legend" id="lg-waits-start"></div><div class="ex-chart" id="ch-waits-start" aria-label="How long waits took, by the day they started"></div>
-      <h3>Longest waits</h3>
-      <ol class="waits-longest" id="wq-longest"></ol>
-      <p class="note" id="wq-define"></p>
-    </section>
-    <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>
-      <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
-    <section class="card"><h2>Prices</h2><p class="note">Average price paid a day, in credits</p>
-      <div class="ex-legend" id="lg-prices"></div><div class="ex-chart" id="ch-prices" aria-label="Average prices a day"></div></section>
+          <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by function, a day"></div></section>
     <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by the function each drone runs, now (the total never changes)</p>
-      <div class="ex-chart" id="ch-money" aria-label="Credits held by function"></div></section>
+          <div class="ex-chart" id="ch-money" aria-label="Credits held by function"></div></section>
+    <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>
+          <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
+    <section class="card"><h2>Prices</h2><p class="note">Average price paid a day, in credits</p>
+          <div class="ex-legend" id="lg-prices"></div><div class="ex-chart" id="ch-prices" aria-label="Average prices a day"></div></section>
     <section class="card"><h2>Output</h2><p class="note">Goods made a day</p>
-      <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
+          <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
     <section class="card"><h2>Ore left</h2><p class="note">In the deposits the colony has surveyed</p>
-      <div class="ex-legend" id="lg-ore"></div><div class="ex-chart" id="ch-ore" aria-label="Ore left in surveyed deposits"></div></section>
+          <div class="ex-legend" id="lg-ore"></div><div class="ex-chart" id="ch-ore" aria-label="Ore left in surveyed deposits"></div></section>
+    </div>
+  </section>
 
+  <section class="page" id="page-market" data-title="Market">
+    <header class="page-header" style="--scene: url('img/headers/market.webp')">
+      <div class="page-head-in"><h1 class="page-title">Market</h1>
+        <p class="page-subtitle">What traded where, each order book, and one good's market over the whole run.</p></div>
+    </header>
+    <div class="page-body grid">
     <section class="card market-card">
-      <div class="card-head">
-        <h2 id="market-title">Market today</h2>
-        <input id="market-filter" type="search" placeholder="Filter: good or place" aria-label="Filter the market">
-      </div>
-      <p class="note" id="market-note">What traded today at each place, and each order book now. Look back at a past day to see its trading and its books at the end of the day.</p>
-      <div class="table-wrap"><table id="market"><thead><tr>
-        <th>Place</th><th>Good</th><th class="n">Traded</th><th class="n">Average</th><th class="n">Low–high</th>
-        <th class="n">Best bid</th><th class="n">Best ask</th><th class="n">Wanted</th><th class="n">Offered</th>
-      </tr></thead><tbody></tbody></table></div>
-    </section>
-
+          <div class="card-head">
+            <h2 id="market-title">Market today</h2>
+            <input id="market-filter" type="search" placeholder="Filter: good or place" aria-label="Filter the market">
+          </div>
+          <p class="note" id="market-note">What traded today at each place, and each order book now. Look back at a past day to see its trading and its books at the end of the day.</p>
+          <div class="table-wrap"><table id="market"><thead><tr>
+            <th>Place</th><th>Good</th><th class="n">Traded</th><th class="n">Average</th><th class="n">Low–high</th>
+            <th class="n">Best bid</th><th class="n">Best ask</th><th class="n">Wanted</th><th class="n">Offered</th>
+          </tr></thead><tbody></tbody></table></div>
+        </section>
     <section class="card explorer-card" id="explorer-card">
-      <div class="card-head">
-        <h2>Market explorer</h2>
-        <div class="toolbar">
-          <label>Place <select id="ex-place"></select></label>
-          <label>Good <select id="ex-good"></select></label>
-        </div>
-      </div>
-      <p class="note" id="ex-note">Follow one good's market at one place over the whole run. Pick it here, or click a row of the market panel.</p>
-      <div class="ex-cols">
-        <div><h3>Price</h3><p class="note">Average paid each day, and the best bid and ask at the end of the day, in credits</p>
-          <div class="ex-legend" id="lg-ex-price"></div><div class="ex-chart" id="ch-ex-price" aria-label="Price a day"></div></div>
-        <div><h3>Traded</h3><p class="note">Units traded each day</p>
-          <div class="ex-chart" id="ch-ex-units" aria-label="Units traded a day"></div></div>
-        <div><h3>Order book</h3><p class="note">Units wanted and offered at the end of each day</p>
-          <div class="ex-legend" id="lg-ex-book"></div><div class="ex-chart" id="ch-ex-book" aria-label="Units wanted and offered a day"></div></div>
-      </div>
-      <h3>Who traded it, by function</h3>
-      <p class="note">Every trade of this good here over the run, by the function the seller and the buyer run. Drones never learn who they trade with; you can</p>
-      <div class="table-wrap"><table id="ex-flows"><thead><tr><th>Sold by</th><th>Bought by</th><th class="n">Units</th><th class="n">Trades</th><th class="n">Average price</th><th>Last</th></tr></thead><tbody></tbody></table></div>
-    </section>
+          <div class="card-head">
+            <h2>Market explorer</h2>
+            <div class="toolbar">
+              <label>Place <select id="ex-place"></select></label>
+              <label>Good <select id="ex-good"></select></label>
+            </div>
+          </div>
+          <p class="note" id="ex-note">Follow one good's market at one place over the whole run. Pick it here, or click a row of the market panel.</p>
+          <div class="ex-cols">
+            <div><h3>Price</h3><p class="note">Average paid each day, and the best bid and ask at the end of the day, in credits</p>
+              <div class="ex-legend" id="lg-ex-price"></div><div class="ex-chart" id="ch-ex-price" aria-label="Price a day"></div></div>
+            <div><h3>Traded</h3><p class="note">Units traded each day</p>
+              <div class="ex-chart" id="ch-ex-units" aria-label="Units traded a day"></div></div>
+            <div><h3>Order book</h3><p class="note">Units wanted and offered at the end of each day</p>
+              <div class="ex-legend" id="lg-ex-book"></div><div class="ex-chart" id="ch-ex-book" aria-label="Units wanted and offered a day"></div></div>
+          </div>
+          <h3>Who traded it, by function</h3>
+          <p class="note">Every trade of this good here over the run, by the function the seller and the buyer run. Drones never learn who they trade with; you can</p>
+          <div class="table-wrap"><table id="ex-flows"><thead><tr><th>Sold by</th><th>Bought by</th><th class="n">Units</th><th class="n">Trades</th><th class="n">Average price</th><th>Last</th></tr></thead><tbody></tbody></table></div>
+        </section>
+    </div>
+  </section>
 
+  <section class="page" id="page-drones" data-title="Drones">
+    <header class="page-header" style="--scene: url('img/headers/drones.webp')">
+      <div class="page-head-in"><h1 class="page-title">Drones</h1>
+        <p class="page-subtitle">Every drone in the colony. Click one to see inside it and follow it over the run.</p></div>
+    </header>
+    <div class="page-body grid">
     <section class="card drones-card">
-      <div class="card-head">
-        <h2>Drones</h2>
-        <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
-      </div>
-      <div class="table-wrap"><table id="drones"><thead><tr>
-        <th>#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th>
-      </tr></thead><tbody></tbody></table></div>
-      <p class="note" id="table-note"></p>
-    </section>
+          <div class="card-head">
+            <h2>Drones</h2>
+            <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
+          </div>
+          <div class="table-wrap"><table id="drones"><thead><tr>
+            <th>#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th>
+          </tr></thead><tbody></tbody></table></div>
+          <p class="note" id="table-note"></p>
+        </section>
     <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p></section>
     <section class="card explorer-card" id="drone-explorer">
-      <div class="card-head"><h2 id="dx-title">Drone explorer</h2></div>
-      <p class="note" id="dx-note">Click a drone in the table to follow it over the whole run.</p>
-      <div class="ex-cols" id="dx-charts" hidden>
-        <div><h3>How it spent each day</h3><p class="note">Hours a day. Stuck: an action failed, or it waited with its hold full</p>
-          <div class="ex-legend" id="lg-dx-act"></div><div class="ex-chart" id="ch-dx-act" aria-label="How the drone spent each day"></div></div>
-        <div><h3>Credits</h3><p class="note">Held at the end of each day, and earned and spent each day</p>
-          <div class="ex-legend" id="lg-dx-money"></div><div class="ex-chart" id="ch-dx-money" aria-label="The drone's credits"></div></div>
-        <div><h3>Condition</h3><p class="note">Hull and modules (average, cargo pods left out) at the end of each day, in %</p>
-          <div class="ex-legend" id="lg-dx-wear"></div><div class="ex-chart" id="ch-dx-wear" aria-label="The drone's condition"></div></div>
-        <div><h3>Hold</h3><p class="note">Space used and its size at the end of each day</p>
-          <div class="ex-legend" id="lg-dx-hold"></div><div class="ex-chart" id="ch-dx-hold" aria-label="The drone's hold"></div></div>
-      </div>
-    </section>
+          <div class="card-head"><h2 id="dx-title">Drone explorer</h2></div>
+          <p class="note" id="dx-note">Click a drone in the table to follow it over the whole run.</p>
+          <div class="ex-cols" id="dx-charts" hidden>
+            <div><h3>How it spent each day</h3><p class="note">Hours a day. Stuck: an action failed, or it waited with its hold full</p>
+              <div class="ex-legend" id="lg-dx-act"></div><div class="ex-chart" id="ch-dx-act" aria-label="How the drone spent each day"></div></div>
+            <div><h3>Credits</h3><p class="note">Held at the end of each day, and earned and spent each day</p>
+              <div class="ex-legend" id="lg-dx-money"></div><div class="ex-chart" id="ch-dx-money" aria-label="The drone's credits"></div></div>
+            <div><h3>Condition</h3><p class="note">Hull and modules (average, cargo pods left out) at the end of each day, in %</p>
+              <div class="ex-legend" id="lg-dx-wear"></div><div class="ex-chart" id="ch-dx-wear" aria-label="The drone's condition"></div></div>
+            <div><h3>Hold</h3><p class="note">Space used and its size at the end of each day</p>
+              <div class="ex-legend" id="lg-dx-hold"></div><div class="ex-chart" id="ch-dx-hold" aria-label="The drone's hold"></div></div>
+          </div>
+        </section>
+    </div>
+  </section>
+
+  <section class="page" id="page-diagnostics" data-title="Why it stalled">
+    <header class="page-header" style="--scene: url('img/headers/diagnostics.webp')">
+      <div class="page-head-in"><h1 class="page-title">Why it stalled</h1>
+        <p class="page-subtitle">Where drones sat idle and what waited too long: the clues to a colony that stopped growing.</p></div>
+    </header>
+    <div class="page-body grid">
+    <section class="card findings-card" id="findings-card">
+          <h2>What went wrong</h2>
+          <p class="note" id="findings-note">Likely causes of a stall, found in the run's history once a few days have passed. Each points to where to look.</p>
+          <ol class="findings" id="findings"></ol>
+        </section>
+    <section class="card activity-card">
+          <div class="card-head"><h2>What the drones did</h2>
+            <div class="toolbar"><select id="act-fleet" aria-label="Which fleet" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
+          <p class="note" id="act-note">Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full</p>
+          <div class="ex-legend" id="lg-act"></div><div class="ex-chart" id="ch-act" aria-label="What the drones did each day"></div>
+          <h3>Inactive drones</h3>
+          <p class="note" id="idle-note">Drones idle or stuck all day, by how many days in a row. Click a day to look back at it and follow the drone inactive longest</p>
+          <div class="ex-legend" id="lg-idle"></div><div class="ex-chart" id="ch-idle" aria-label="Drones inactive all day, by how many days in a row"></div></section>
+    <section class="card waits-card" id="waits-card">
+          <h2>How long things wait</h2>
+          <p class="note">Every kind of wait at a glance. Time lost is how many waited times how long, so 10 units waiting 3 days is 30 unit-days; compare it within a row's kind. Ask about one to see it in detail below</p>
+          <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th>Waiting now</th><th>Half within</th><th>1 in 10 over</th>
+            <th>Waiting at each day's end</th><th>Time lost</th><th>Lost most on</th><th></th></tr></thead><tbody></tbody></table></div>
+          <h3 id="wq-ask">Ask about one</h3>
+          <p class="question">How long do <select id="wq-kind" aria-label="What waits">
+              <option value="drone">drones</option><option value="bid">bids</option><option value="offer">offers</option><option value="body">bodies</option>
+              <option value="equipment">modules</option><option value="resource">goods</option><option value="deposit">deposits</option>
+            </select><span id="wq-filters"></span> wait <span id="wq-end">to work again</span>?</p>
+          <p class="note answer" id="wq-answer"></p>
+          <div class="ex-legend" id="lg-waits"></div><div class="ex-chart" id="ch-waits" aria-label="How long they waited"></div>
+          <h3>Waiting at the end of each day</h3>
+          <p class="note">How many were still waiting when each day ended, by how long they had waited so far. Click a day to look back at it</p>
+          <div class="ex-legend" id="lg-waits-age"></div><div class="ex-chart" id="ch-waits-age" aria-label="Waits open at the end of each day, by how long so far"></div>
+          <h3>How long they took, by the day they started</h3>
+          <p class="note" id="wq-start-note">Of the waits that started each day and have ended, half took less than the median and 1 in 10 longer than the other line</p>
+          <div class="ex-legend" id="lg-waits-start"></div><div class="ex-chart" id="ch-waits-start" aria-label="How long waits took, by the day they started"></div>
+          <h3>Longest waits</h3>
+          <ol class="waits-longest" id="wq-longest"></ol>
+          <p class="note" id="wq-define"></p>
+        </section>
+    </div>
+  </section>
+
+  <section class="page" id="page-lessons" data-title="Lessons">
+    <header class="page-header" style="--scene: url('img/headers/learn.webp')">
+      <div class="page-head-in"><h1 class="page-title">Lessons and samples</h1>
+        <p class="page-subtitle">Fleets to load into the workshop: lessons that teach one idea each, and whole fleets to read and beat.</p></div>
+    </header>
+    <div class="page-body narrow"><ol class="lessons" id="lessons"></ol></div>
+  </section>
+
+  <section class="page" id="page-guide" data-title="Players' guide">
+    <header class="page-header" style="--scene: url('img/headers/learn.webp')">
+      <div class="page-head-in"><h1 class="page-title">Players' guide</h1>
+        <p class="page-subtitle">Everything a fleet program can do, the rules of the colony, and how runs are scored.</p></div>
+    </header>
+    <div class="page-body narrow guide"><!-- GUIDE --></div>
+  </section>
+
+  <section class="page" id="page-about" data-title="About">
+    <header class="page-header" style="--scene: url('img/headers/about.webp')">
+      <div class="page-head-in"><h1 class="page-title">About Frontiers</h1>
+        <p class="page-subtitle">A programming game by Ludocia.</p></div>
+    </header>
+    <div class="page-body narrow">
+      <p>Frontiers runs entirely in your browser: there is no server, and nothing you write leaves your computer unless you share its card. Fleets run in a sandbox, a fixed amount of money circulates, and drones can only deal with each other through the market.</p>
+      <p>It borrows from two other Ludocia games: the economy, contracts and market from <strong>Ex Machinis</strong>, and program cards from <strong>Advolition</strong>. The pictures are rendered with the Ex Machinis render toolkit (MIT licence, David Rozak and the Ex Machinis contributors).</p>
+    </div>
+  </section>
   </main>
 </body>
 </html>

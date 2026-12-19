@@ -2,6 +2,8 @@
 // it runs: headline figures, the map, the event feed, charts that grow a day
 // at a time (today's bar hatched), and a drone table with an inspector.
 import { dronePicture, picture } from './pictures.ts';
+import { currentPage, go, initNav, reveal } from './nav.ts';
+import { describe } from '../cards/cards.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
@@ -56,6 +58,25 @@ function fingerprint(text: string): string {
 // ---- Setup ------------------------------------------------------------------
 
 const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ });
+
+// The pages, and the lessons page: each sample with its description, to open in the workshop
+initNav(() => { dirty = true; });
+$('lessons').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => file !== 'bootstrap').map(([file, code]) => {
+  const info = describe(code);
+  const li = document.createElement('li');
+  li.innerHTML = '<h2></h2><p></p>';
+  li.querySelector('h2')!.textContent = info.name;
+  li.querySelector('p')!.textContent = info.fields.description ?? info.tagline;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'primary'; b.textContent = 'Open in the workshop';
+  b.onclick = () => {
+    const sel = $<HTMLSelectElement>('sample');
+    sel.value = file; sel.dispatchEvent(new Event('change'));
+    go('workshop');
+  };
+  li.appendChild(b);
+  return li;
+}));
 
 const speeds = $('speeds');
 for (const s of SPEEDS) {
@@ -187,7 +208,7 @@ let ended: { ended: string } | null = null;
 
 function start(): void {
   const errors = workshop.errors();
-  if (errors.length) { status(`Fix the code first: ${errors[0]}`); $<HTMLDetailsElement>('workshop').open = true; return; }
+  if (errors.length) { status(`Fix the code first: ${errors[0]}`); go('workshop'); return; }
   const rivals = workshop.rivals();
   const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
   const fleets = [{ name: workshop.name(), source: workshop.code() }, ...rivals.map(r => ({ name: r.name, source: r.code }))];
@@ -206,7 +227,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   recipe = r;
   ended = null;
   $<HTMLButtonElement>('save-run').disabled = true;
-  $<HTMLDetailsElement>('workshop').open = false;
+  if (currentPage() === 'workshop' || currentPage() === 'home') go('colony');
   worker?.terminate();
   shownFindings = '';
   world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
@@ -320,8 +341,9 @@ function render(): void {
   if (t && !paused && $('status').textContent?.startsWith('Starting')) status('Running.');
   if (t && paused) status('Paused.');
   $('progress-bar').style.width = `${Math.min(100, day / (world.end / 1440) * 100)}%`;
+  $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(Math.min(Math.floor(day), Math.ceil(world.end / 1440) - 1))} of ${Math.round(world.end / 1440)}`;
   tiles(t);
-  drawMap($('map'), world, t, mapState, pickBody);
+  drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) go('drones'); });
   if (!t) return;
   lookback();
   charts(t);
@@ -501,7 +523,7 @@ function market(t: Tick): void {
     const place = world!.bodies.find(b => b.name === r.place)?.id;
     if (place !== undefined) {
       if (exploring && exploring.place === place && exploring.good === r.good) tr.classList.add('picked');
-      tr.onclick = () => { explore(place, r.good); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+      tr.onclick = () => { explore(place, r.good); reveal($('explorer-card'), 'nearest'); };
     }
     return tr;
   }));
@@ -605,6 +627,11 @@ function findingsPanel(t: Tick): void {
   $('findings-note').textContent = t.findings.length
     ? 'Likely causes, found in the run\'s history. Each points to where to look: the explorers show the detail.'
     : t.daysEnded < 3 ? 'Likely causes of a stall appear here once a few days have passed.' : 'Nothing looks wrong so far.';
+  // On the overview, a pointer to them
+  const worst = t.findings[0];
+  $('findings-link').innerHTML = worst
+    ? `<a href="#diagnostics">${t.findings.length} ${t.findings.length === 1 ? 'problem' : 'problems'} found</a>, the worst: ${esc(worst.title)}.`
+    : '';
   $('findings').replaceChildren(...t.findings.map(f => {
     const li = document.createElement('li');
     li.className = `f-${f.severity}`;
@@ -622,11 +649,11 @@ function findingsPanel(t: Tick): void {
         b.textContent = `Follow drone ${l.drone}`;
         b.onclick = () => {
           inspecting = l.drone; send({ type: 'inspect', drone: l.drone });
-          $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          reveal($('drone-explorer'), 'start');
         };
       } else if (l.kind === 'market') {
         b.textContent = `Explore ${l.good} at ${world!.bodies[l.place].name}`;
-        b.onclick = () => { explore(l.place, l.good); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        b.onclick = () => { explore(l.place, l.good); reveal($('explorer-card'), 'start'); };
       } else if (l.kind === 'waits') {
         const q = l.query, where = q.place !== undefined && world ? ` at ${world.bodies[q.place].name}` : '';
         const noun = q.kind === 'drone' ? (q.role ? `idle ${q.role}s` : 'idle drones') : q.kind === 'bid' ? `bids for ${q.good}${where}`
@@ -638,7 +665,7 @@ function findingsPanel(t: Tick): void {
         b.textContent = `Show ${l.role}s`;
         b.onclick = () => {
           $<HTMLSelectElement>('act-role').value = l.role; setActivity();
-          document.querySelector('.activity-card')!.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          reveal(document.querySelector('.activity-card')!, 'start');
         };
       }
       li.appendChild(b);
@@ -703,7 +730,7 @@ function sendWaits(): void { send({ type: 'waits', query: waitQuery }); }
 function askWaits(q: WaitQuery): void {
   waitQuery = q; sendWaits();
   $<HTMLSelectElement>('wq-kind').value = q.kind;
-  $('wq-ask').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  reveal($('wq-ask'), 'start');
 }
 
 const OVERVIEW_NAMES: Record<WaitKind, [string, string]> = {
@@ -876,14 +903,14 @@ function waitsCard(t: Tick): void {
       : `Drone ${l.who} (${l.role}): ${kind === 'bid' ? 'bid' : 'offer'} for ${l.good} at ${world!.bodies[l.place!].name}`;
     li.append(`${what}: ${len}, ${when}`);
     const button = (text: string, go: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = go; li.append(b); };
-    if (kind === 'body' || kind === 'deposit') button('Show on the map', () => { pickBody(l.who); $('map').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    if (kind === 'body' || kind === 'deposit') button('Show on the map', () => { pickBody(l.who); reveal($('map'), 'center'); });
     else {
       button(`Follow drone ${l.who}`, () => {
         inspecting = l.who; send({ type: 'inspect', drone: l.who });
-        $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        reveal($('drone-explorer'), 'start');
       });
       if (l.good !== undefined && l.place !== undefined && kind !== 'equipment')
-        button(`Explore ${l.good}`, () => { explore(l.place!, l.good!); $('explorer-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+        button(`Explore ${l.good}`, () => { explore(l.place!, l.good!); reveal($('explorer-card'), 'start'); });
     }
     return li;
   }));
@@ -948,7 +975,7 @@ function inactionChart(t: Tick): void {
     onPick: day => {
       const top = byDay.get(day)?.longest[0];
       view(day);
-      if (top) { inspecting = top.id; send({ type: 'inspect', drone: top.id }); $('drone-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (top) { inspecting = top.id; send({ type: 'inspect', drone: top.id }); reveal($('drone-explorer'), 'start'); }
     },
   });
   // In words: how many drones sat out the last day, and for how long
