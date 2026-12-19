@@ -13,7 +13,7 @@ export type ToSim =
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }
-  | { type: 'filter'; text: string }
+  | { type: 'filter'; text: string; fleet?: number | null }
   /** Look back at the end of a past day (0-based), or null for now (#25) */
   | { type: 'view'; day: number | null }
   /** Follow a good's market at a place over the run, or stop (#25) */

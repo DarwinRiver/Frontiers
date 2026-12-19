@@ -39,7 +39,7 @@ scope.onmessage = e => {
   else if (m.type === 'speed') { speed = m.speed; repace(); }
   else if (m.type === 'pause') { paused = m.paused; repace(); tick(); }
   else if (m.type === 'inspect' && view) { view.inspecting = m.drone; tick(); }
-  else if (m.type === 'filter' && view) { view.filter = m.text; tick(); }
+  else if (m.type === 'filter' && view) { view.filter = m.text; if (m.fleet !== undefined) view.fleet = m.fleet; tick(); }
   else if (m.type === 'view' && view) { view.viewing = m.day; tick(); }
   else if (m.type === 'activity' && view) { view.activityOf = { fleet: m.fleet, role: m.role }; tick(); }
   else if (m.type === 'waits' && view) { view.waitQuery = m.query; tick(); }
@@ -53,6 +53,7 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
     const scorer = new Scorer(sim, stats);
     const history = new History(sim);
     view = new LiveView(sim, stats, scorer, history);
+    view.names = m.fleets.map(f => f.name);
     post({ type: 'world', world: worldView(sim, m.fleets.map(f => f.name)) });
     repace();
     tick();

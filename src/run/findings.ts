@@ -16,7 +16,8 @@ export type Link =
   | { kind: 'drone'; drone: number; day?: number }
   | { kind: 'market'; place: number; good: string; day?: number }
   | { kind: 'role'; role: string }
-  | { kind: 'waits'; query: WaitQuery };
+  | { kind: 'waits'; query: WaitQuery }
+  | { kind: 'company'; fleet: number };
 
 export interface Finding {
   id: string;
@@ -33,7 +34,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const dayName = (d: number) => `Day ${d + 1}`;
 
 /** Every finding for the days that have ended, most serious first */
-export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] {
+export function findings(sim: Sim, history: History, rows: DayRow[], names: string[] = []): Finding[] {
   const days = history.days.length;
   if (days < 3) return [];
   const out: Finding[] = [];
@@ -261,6 +262,52 @@ export function findings(sim: Sim, history: History, rows: DayRow[]): Finding[] 
         detail: 'Hulls wear as drones work and can\'t be repaired: a fleet has to launch successors (and hand on their credits) to keep going.',
         links: worn.slice(0, 2).map(x => ({ kind: 'drone' as const, drone: x.id })) });
     }
+  }
+
+  // ---- Companies in trouble (#62): one finding for each kind, naming every company it applies to ----
+  if (sim.fleets > 1) {
+    const name = (f: number) => names[f] ?? `company ${f + 1}`;
+    const list = (fs: number[]) => fs.length <= 3 ? fs.map(name).join(', ').replace(/, ([^,]*)$/, ' and $1') : `${fs.slice(0, 3).map(name).join(', ')} and ${fs.length - 3} more`;
+    const arrived = (f: number) => sim.companies[f].day ?? 0;
+    const at = (d: number, f: number) => rows[d]?.fleets?.[f];
+    const end = rows.length - 1;
+    const gone: { f: number; day: number }[] = [], silent: number[] = [], quiet: { f: number; day: number }[] = [], small: number[] = [];
+    for (let f = 0; f < sim.fleets; f++) {
+      const from = arrived(f);
+      if (end - from < 3) continue;
+      const span = rows.slice(from).map(r => r.fleets?.[f]);
+      const peak = Math.max(0, ...span.map(x => x?.drones ?? 0));
+      if (peak > 0 && (at(end, f)?.drones ?? 0) === 0) {
+        let d = end;
+        while (d > from && (at(d - 1, f)?.drones ?? 0) === 0) d--;
+        gone.push({ f, day: d });
+        continue;
+      }
+      const traded = span.reduce((a, x) => a + (x?.volume ?? 0), 0);
+      if (traded === 0) { silent.push(f); continue; }
+      if (end - from >= 10 && rows.slice(-5).every(r => (r.fleets?.[f]?.volume ?? 0) === 0)) {
+        let d = end;
+        while (d > from && (at(d - 1, f)?.volume ?? 0) === 0) d--;
+        quiet.push({ f, day: d });
+      }
+      if (end - from >= 30 && peak <= 1) small.push(f);
+    }
+    if (gone.length) out.push({ id: 'company-gone', severity: 'serious', day: Math.min(...gone.map(g => g.day)),
+      title: `${list(gone.map(g => g.f))} ${gone.length === 1 ? 'has' : 'have'} no working drones left`,
+      detail: `${gone.map(g => `${name(g.f)} from ${dayName(g.day)}`).join('; ')}. Without a working drone a company's program has nothing to run: its drones wore out or never fitted a module besides an engine, and none launched a successor.`,
+      links: gone.slice(0, 2).flatMap(g => [{ kind: 'company' as const, fleet: g.f }, { kind: 'day' as const, day: g.day }]) });
+    if (silent.length) out.push({ id: 'company-silent', severity: 'warning', day: Math.min(...silent.map(arrived)),
+      title: `${list(silent)} never traded`,
+      detail: `Since ${silent.length === 1 ? 'it' : 'they'} arrived, no drone of ${silent.length === 1 ? 'this company' : 'these companies'} has bought or sold anything. A company grows only by trading: its card may be waiting for prices it never sees, or for goods no one in this deck makes.`,
+      links: silent.slice(0, 3).map(f => ({ kind: 'company' as const, fleet: f })) });
+    if (quiet.length) out.push({ id: 'company-quiet', severity: 'warning', day: Math.min(...quiet.map(q => q.day)),
+      title: `${list(quiet.map(q => q.f))} stopped trading`,
+      detail: `${quiet.map(q => `${name(q.f)} from ${dayName(q.day)}`).join('; ')}: no trades for at least the last five days, after trading earlier.`,
+      links: quiet.slice(0, 2).flatMap(q => [{ kind: 'company' as const, fleet: q.f }, { kind: 'day' as const, day: q.day }]) });
+    if (small.length) out.push({ id: 'company-small', severity: 'note', day: end,
+      title: `${list(small)} never grew past one drone`,
+      detail: 'A company grows by launching drones from hull kits it buys; one that never does stays as small as it arrived.',
+      links: small.slice(0, 3).map(f => ({ kind: 'company' as const, fleet: f })) });
   }
 
   // Trade stopping is the headline; the rest are its likely causes

@@ -181,10 +181,14 @@
         <p class="page-subtitle">The colony over time: drones, money, trade and output, day by day.</p></div>
     </header>
     <div class="page-body grid">
-    <section class="card" id="fleets-card" hidden><h2>Fleets</h2><p class="note">Each fleet's working drones at the end of each day</p>
-          <div class="ex-legend" id="lg-fleets"></div><div class="ex-chart" id="ch-fleets" aria-label="Working drones by fleet, a day"></div></section>
-    <section class="card" id="fleet-money-card" hidden><h2>Money by fleet</h2><p class="note">Credits each fleet holds now (the total never changes)</p>
-          <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by fleet"></div></section>
+    <section class="card" id="fleets-card" hidden><h2>Drones by company</h2><p class="note">Each company's working drones at the end of each day</p>
+          <div class="ex-legend" id="lg-fleets"></div><div class="ex-chart" id="ch-fleets" aria-label="Working drones by company, a day"></div></section>
+    <section class="card" id="fleet-trade-card" hidden><h2>Trade by company</h2><p class="note">Credits each company's drones traded each day, buying or selling</p>
+          <div class="ex-legend" id="lg-fleet-trade"></div><div class="ex-chart" id="ch-fleet-trade" aria-label="Credits traded by company, a day"></div></section>
+    <section class="card" id="fleet-output-card" hidden><h2>Output by company</h2><p class="note">Goods each company's drones made each day, weighted by tier</p>
+          <div class="ex-legend" id="lg-fleet-output"></div><div class="ex-chart" id="ch-fleet-output" aria-label="Goods made by company, a day"></div></section>
+    <section class="card" id="fleet-money-card" hidden><h2>Money by company</h2><p class="note">Credits each company holds now (only arrivals add to the total)</p>
+          <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by company"></div></section>
     <section class="card"><h2>Drones by function</h2><p class="note">Working drones at the end of each day</p>
           <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by function, a day"></div></section>
     <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by the function each drone runs, now (the total never changes)</p>
@@ -262,6 +266,7 @@
     <section class="card drones-card">
           <div class="card-head">
             <h2>Drones</h2>
+            <select id="drone-company" aria-label="Which company's drones" hidden></select>
             <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
           </div>
           <div class="table-wrap"><table id="drones"><thead><tr>
@@ -300,7 +305,7 @@
         </section>
     <section class="card activity-card">
           <div class="card-head"><h2>What the drones did</h2>
-            <div class="toolbar"><select id="act-fleet" aria-label="Which fleet" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
+            <div class="toolbar"><select id="act-fleet" aria-label="Which company" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
           <p class="note" id="act-note">Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full</p>
           <div class="ex-legend" id="lg-act"></div><div class="ex-chart" id="ch-act" aria-label="What the drones did each day"></div>
           <h3>Inactive drones</h3>
