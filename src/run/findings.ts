@@ -304,6 +304,18 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       title: `${list(quiet.map(q => q.f))} stopped trading`,
       detail: `${quiet.map(q => `${name(q.f)} from ${dayName(q.day)}`).join('; ')}: no trades for at least the last five days, after trading earlier.`,
       links: quiet.slice(0, 2).flatMap(q => [{ kind: 'company' as const, fleet: q.f }, { kind: 'day' as const, day: q.day }]) });
+    // One company holding most of the money: the others can't buy from it, or sell to each other
+    const held = Array.from({ length: sim.fleets }, (_, f) => at(end, f)?.money ?? 0);
+    const total = held.reduce((x, y) => x + y, 0);
+    const richest = held.indexOf(Math.max(...held));
+    if (total > 0 && sim.fleets >= 3 && held[richest] / total >= 0.6) {
+      let d = end;
+      while (d > 0 && (rows[d - 1]?.fleets?.[richest]?.money ?? 0) / Math.max(1, rows[d - 1].fleets!.reduce((x, y) => x + y.money, 0)) >= 0.5) d--;
+      out.push({ id: 'company-money', severity: held[richest] / total >= 0.75 ? 'serious' : 'warning', day: d,
+        title: `${name(richest)} holds ${Math.round(held[richest] / total * 100)}% of the money`,
+        detail: `Since ${dayName(d)} one company has held over half of the colony's credits, so the companies it buys from are too poor to buy their own inputs. Credits only work while they move: a company that earns more than it spends should spend its surplus, by growing, replacing worn modules early, upgrading, or selling for less. The Specialist card's SPENDING notes show one way.`,
+        links: [{ kind: 'company', fleet: richest }, { kind: 'day', day: d }] });
+    }
     if (small.length) out.push({ id: 'company-small', severity: 'note', day: end,
       title: `${list(small)} never grew past one drone`,
       detail: 'A company grows by launching drones from hull kits it buys; one that never does stays as small as it arrived.',

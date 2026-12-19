@@ -114,3 +114,9 @@ test('lesson 4: the ore company grows inside the Specialists deck', async () => 
   assert.ok(card.fleets![ore].records.find(r => r.id === 'population')!.value >= 3, 'three or more working miners');
   assert.ok(card.fleets![ore].records.find(r => r.id === 'trade')!.value > 0, 'and trading');
 });
+
+test('Specialists spend: on seed 7 the deck still trades on day 120 (a deck that never spent stalled from day 31)', async () => {
+  const { stats } = await playDeck('specialists', 120, '7');
+  const last = stats.rows.slice(-7).reduce((a, r) => a + r.trades, 0) / 7;
+  assert.ok(last >= 3, `${last.toFixed(1)} trades a day over the last week`);
+});

@@ -3,7 +3,7 @@
 // @name Specialist
 // @description A company that does one job. Its drones are all of the kind it started as, and it launches another only when the colony lacks that kind. Play several, starting as different kinds, to make a colony.
 // @designer Frontiers
-// @version 1.0
+// @version 1.1
 // @colour teal
 //
 // A card for decks (#62). It is the Starter's code with one change: a company
@@ -16,9 +16,14 @@
 // The "Specialists" sample deck plays six of these, one of each kind. Add
 // your own cards to it: Lesson 4 writes a miner company from scratch.
 //
-// HOW IT DIFFERS FROM THE STARTER (search for SPECIALIST below)
+// HOW IT DIFFERS FROM THE STARTER (search for SPECIALIST and SPENDING below)
 // - invest(): it launches a new drone only if lacking() names its own kind
 //   (a miner company may launch prospectors, 'miner:iridite', too).
+// - Spending: a rich drone (over RICH credits) launches another of its own
+//   kind anyway, replaces worn modules early and sells without a margin.
+//   Without this, the miners end up with most of the colony's credits, the
+//   assemblers go broke, and the colony stalls: in a deck nobody else
+//   spends a company's money for it.
 // - Everything else, prices, outfitting, upkeep and each kind's job, is the
 //   Starter's: read the Starter's notes for how they work.
 //
@@ -69,6 +74,17 @@ const MAKER_SAVINGS = 300;
 const PROSPECTING = 100;
 /** A drone whose hull is below this launches its successor */
 const OLD = 0.25;
+
+// SPENDING: credits only work while they move. A drone that sells more than
+// it buys ends up holding the colony's money while the drones it buys from
+// go broke, and then nothing gets made. So a rich drone spends: it grows its
+// company, replaces worn modules early, upgrades, and sells without holding
+// out for a margin.
+/** A drone with more credits than this, after its company's first two weeks, is rich */
+const RICH = 600;
+const rich = me => me.credits > RICH && me.day >= 14;   // (not the credits a company arrives with)
+/** A rich drone replaces a module below this, not WORN */
+const WORN_RICH = 0.6;
 
 // Each drone runs its own copy of this program: these variables are its
 // own, and it learns about the other drones only through the market
@@ -151,7 +167,7 @@ const lastHeld = {}, sinceSale = {}, lastSold = {};
 function ask(me, good) {
   // Its floor: costs plus a margin; bare costs after three days without a sale; half when short of credits
   const stuck = me.time - (lastSold[good] ?? me.time) >= 3 * STALE;
-  const floor = cost(me, good) * (me.credits < SHORT ? 0.5 : stuck ? 1 : 1 + MARGIN_SELL);
+  const floor = cost(me, good) * (me.credits < SHORT ? 0.5 : stuck || rich(me) ? 1 : 1 + MARGIN_SELL);
   asks[good] ??= Math.max(worth(me, good), floor);
   const key = good, held = me.has(good);
   if (lastHeld[key] === undefined) { lastHeld[key] = held; sinceSale[key] = lastSold[key] = me.time; }
@@ -309,10 +325,12 @@ function backlog(me, kind) {
 async function invest(me, role) {
   if (await buildStation(me)) return true;
   const successor = me.hull < OLD && role !== 'transporter' && !me.station;
-  // SPECIALIST: a company launches only its own kind, and only when the colony lacks it
+  // SPECIALIST: a company launches only its own kind, when the colony lacks it,
+  // or when the drone is rich (SPENDING: the hull kit and the new drone's modules pay the makers)
   const want = lacking(me);
-  if (!successor && want.split(':')[0] !== role) return false;
-  const kind = successor ? role : want;
+  const ours = want.split(':')[0] === role;
+  if (!successor && !ours && !(rich(me) && MODULES[role])) return false;
+  const kind = successor || !ours ? role : want;
   const keep = role === 'assembler' ? ASSEMBLER_SAVINGS : role === 'refiner' || role === 'manufacturer' ? MAKER_SAVINGS : SAVINGS;
   if (!successor && me.credits < keep + startingCost(me, kind) + worth(me, 'hull kit')) return false;
   // Not while new drones are already waiting for modules nobody offers (backlog)
@@ -370,9 +388,10 @@ async function upkeep(me) {
   const bought = !me.identity.startsWith('assembler') && Object.keys(me.cargo).find(g => / III?$/.test(g) && world.goods[g]?.kind === 'equipment' && !g.startsWith('hull') && !(me.station && g.startsWith('engine')));
   if (bought) { await me.install(bought); return true; }
   // A spare in its hold for a worn module (an engine too, though it is home): fit it
-  const spare = me.modules.find(m => m.type !== 'cargo pod' && m.condition < WORN && me.has(m.type) > 0);
+  const wornAt = rich(me) ? WORN_RICH : WORN;          // SPENDING: a rich drone replaces early
+  const spare = me.modules.find(m => m.type !== 'cargo pod' && m.condition < wornAt && me.has(m.type) > 0);
   if (spare) { await me.install(spare.type); return true; }
-  const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < WORN)
+  const worn = me.modules.filter(m => m.type !== 'cargo pod' && (m.type !== 'engine' || travels) && m.condition < wornAt)
     .sort((a, b) => a.condition - b.condition)[0];
   if (worn) {
     if (me.has(worn.type) > 0) { await me.install(worn.type); return true; }
