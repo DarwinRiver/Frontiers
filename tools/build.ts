@@ -3,7 +3,7 @@
 // node tools/build.ts [--watch]
 import { build, context, type BuildOptions } from 'esbuild';
 import { execSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url).pathname;
 const out = root + 'site/';
@@ -30,5 +30,7 @@ const options: BuildOptions = {
 };
 
 for (const f of ['index.html', 'style.css', 'coi.js']) copyFileSync(root + 'src/ui/' + f, out + f);
+// The rendered pictures (tools/render/frontiers.py)
+cpSync(root + 'src/ui/img', out + 'img', { recursive: true });
 if (process.argv.includes('--watch')) await (await context(options)).watch();
 else await build(options);

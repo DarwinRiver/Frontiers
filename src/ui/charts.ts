@@ -38,7 +38,7 @@ export function el<K extends keyof SVGElementTagNameMap>(name: K, attrs: Attrs, 
 
 // ---- Tooltips ---------------------------------------------------------------
 
-export type TipLine = string | { colour?: string; text: string };
+export type TipLine = string | { colour?: string; text: string } | { image: string };
 let tipBox: HTMLDivElement | null = null;
 function tipNode(): HTMLDivElement {
   if (!tipBox) { tipBox = document.createElement('div'); tipBox.className = 'ex-tip'; tipBox.hidden = true; document.body.appendChild(tipBox); }
@@ -49,7 +49,11 @@ export function showTip(lines: TipLine[], x: number, y: number): void {
   t.replaceChildren();
   for (const l of lines) {
     const d = document.createElement('div');
-    if (typeof l === 'object') {
+    if (typeof l === 'object' && 'image' in l) {
+      const i = document.createElement('img');
+      i.src = l.image; i.alt = ''; i.className = 'tip-pic';
+      d.appendChild(i);
+    } else if (typeof l === 'object') {
       if (l.colour) { const i = document.createElement('i'); i.style.background = l.colour; d.appendChild(i); }
       d.appendChild(document.createTextNode(l.text));
     } else d.textContent = l;
