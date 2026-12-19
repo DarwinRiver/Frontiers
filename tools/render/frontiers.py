@@ -117,6 +117,12 @@ HEADERS = [
 ]
 
 
+# The other pages' headers are Ex Machinis's own scenes, renamed for the page each heads
+HEADERS += [replace(scenes.SCENES[exm], name=page) for page, exm in
+            (("economy", "default"), ("market", "market"), ("drones", "spacecraft"),
+             ("diagnostics", "locations"), ("learn", "learn"), ("about", "about"))]
+
+
 def save(sc, out: Path, quality: int) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
