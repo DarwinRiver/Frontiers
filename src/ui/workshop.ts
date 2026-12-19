@@ -44,6 +44,8 @@ export interface Workshop {
   deck(): Company[];
   /** Whether every card in the deck is the workshop's own (a game that can earn it a level) */
   alone(): boolean;
+  /** The deck's name */
+  deckName(): string;
   /** Draws the deck again (the workshop's card may have changed) */
   showDeck(): void;
   /** Replaces the fleet's program (as when a run earns its card a level), with a message */
@@ -386,6 +388,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     deck: () => deck.map(e => ({ name: Cards.describe(codeOf(e)).name, code: codeOf(e), start: e.start, day: e.day })),
     alone: () => deck.every(e => e.code === null),
     showDeck,
+    deckName: () => nameOfDeck(),
     replace: (code, message) => load(code, message),
   };
 }

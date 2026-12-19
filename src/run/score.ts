@@ -71,13 +71,17 @@ export interface Scorecard {
   records: RecordScore[];
   /** The scorecard is final: the run is over */
   final: boolean;
-  /** In a game with several fleets: each fleet's standing, which decides who wins (in fleet order) */
+  /** Each company's own line (#62), in deck order: what it has built, scored as the colony's records are */
   fleets?: FleetStanding[];
 }
 
-/** One fleet's standing in a game with several (#22) */
+/** One company's standing (#22, #62) */
 export interface FleetStanding {
   fleet: number;
+  /** The day it arrived */
+  arrived: number;
+  /** Drones it started with */
+  started: number;
   /** 1 for the leader; fleets with the same points share a place */
   place: number;
   points: number;
@@ -178,15 +182,15 @@ export class Scorer {
     ];
     const total = milestones.reduce((a, m) => a + m.points, 0) + records.reduce((a, r) => a + r.points, 0);
     const card: Scorecard = { total, milestones, records, final: sim.over };
-    if (sim.fleets > 1) card.fleets = this.standings(last);
+    card.fleets = this.standings(last);
     return card;
   }
 
   /**
-   * Each fleet's standing: its working drones, the credits it holds, the
-   * credits it trades and the goods it makes a day (over the last tenth of
-   * the run), and the highest tier it has made, each scored as the colony's
-   * records are
+   * Each company's standing: its working drones (100 points each time the
+   * drones it started with double), the credits it holds, the credits it
+   * trades and the goods it makes a day (over the last tenth of the run), and
+   * the highest tier it has made, each scored as the colony's records are
    */
   private standings(last: RunStats['rows']): FleetStanding[] {
     const { sim } = this;
@@ -195,14 +199,15 @@ export class Scorer {
       let working = 0, cents = 0;
       for (const d of sim.drones) if (d.fleet === f) { if (isWorking(d)) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
       const credits = cents / 100;
+      const started = sim.companies[f].start === undefined ? sim.scenario.fleet.length : 1;
       const avg = (pick: (fd: NonNullable<RunStats['rows'][number]['fleets']>[number]) => number) =>
         last.length ? last.reduce((a, r) => a + (r.fleets ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
       const volume = avg(fd => fd.volume), output = avg(fd => fd.output);
       const made = sim.stats.madeBy[f] ?? {};
       const tier = Math.max(0, ...Object.keys(made).filter(g => made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
       const records: RecordScore[] = [
-        { id: 'population', name: 'Population', how: 'its working drones; 100 points each time its starting six double',
-          value: working, shown: `${n(working)} drones`, points: doubling(working, 6) },
+        { id: 'population', name: 'Population', how: `its working drones; 100 points each time the ${started === 1 ? 'drone it started with doubles' : `${started} drones it started with double`}`,
+          value: working, shown: `${n(working)} drones`, points: doubling(working, started) },
         { id: 'wealth', name: 'Wealth', how: 'credits its drones hold; 100 points a doubling of 1,000',
           value: credits, shown: `${n(credits)} credits`, points: doubling(credits, 1000) },
         { id: 'trade', name: 'Trade', how: 'credits its drones trade a day, over the last tenth of the run; 100 points a doubling of 50',
@@ -212,7 +217,7 @@ export class Scorer {
         { id: 'tech', name: 'Tech level', how: 'highest tier of goods it has made; 100 points a tier',
           value: tier, shown: `tier ${tier}`, points: 100 * tier },
       ];
-      out.push({ fleet: f, place: 0, points: records.reduce((a, r) => a + r.points, 0), records });
+      out.push({ fleet: f, arrived: sim.companies[f].day ?? 0, started, place: 0, points: records.reduce((a, r) => a + r.points, 0), records });
     }
     for (const s of out) s.place = 1 + out.filter(o => o.points > s.points).length;
     return out;

@@ -336,3 +336,14 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-tools { display: flex; flex-wrap: wrap; gap: .3em; }
 .deck-tools button { padding: .15em .5em; font-size: 13px; }
 .deck-why { margin: 0; color: #e66; font-size: 13px; }
+
+.table-scroll { overflow-x: auto; }
+#standings-box { margin-top: .8em; border-top: 1px solid var(--line); padding-top: .4em; }
+#standings td:nth-child(2) { white-space: nowrap; }
+#standings tr.due td { color: var(--muted); }
+.deck-results-head { font-size: 16px; margin: 1.2em 0 .2em; }
+#deck-results { max-width: 900px; }
+#standings th { white-space: nowrap; }
+#standings { table-layout: auto; }
+#standings th.n, #standings td.n { width: auto; padding-left: 1em; }
+#standings td:first-child, #standings th:first-child { width: 2em; }
