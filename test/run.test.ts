@@ -287,7 +287,7 @@ test('a saved run file is read back, and bad ones are refused with a reason (#25
   assert.equal(runFileName(r as never), 'frontiers-starter-vs-rival-2-seed-7-30d.json');
   for (const [bad, why] of [['not json', /not JSON/], ['{"format":"other"}', /isn't a saved Frontiers run/],
     [JSON.stringify({ ...file, version: 2 }), /newer version/], [JSON.stringify({ ...file, days: 0 }), /length/],
-    [JSON.stringify({ ...file, fleets: [] }), /fleets/]] as const) {
+    [JSON.stringify({ ...file, fleets: [] }), /companies/]] as const) {
     const x = parseRunFile(bad);
     assert.ok('why' in x && why.test(x.why), bad);
   }

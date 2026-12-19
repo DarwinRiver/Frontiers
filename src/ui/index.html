@@ -85,7 +85,7 @@
   <section class="page" id="page-workshop" data-title="Workshop">
     <header class="page-header" style="--scene: url('img/headers/workshop.webp')">
       <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your fleet</span></h1>
-        <p class="page-subtitle">Write your fleet's program, save it as a card, and pick rival fleets. Then press Run above.</p></div>
+        <p class="page-subtitle">Write a company card, save it, and build the deck of companies that plays. Then press Run above.</p></div>
     </header>
     <div class="page-body">
     <div class="workshop-body" id="drop">
@@ -101,14 +101,17 @@
             <textarea id="code" aria-label="Your fleet's program"></textarea>
             <ul id="checks" class="checks" aria-live="polite"></ul>
             <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
-            <div class="rivals" id="rivals-box">
-              <h3>Rival fleets</h3>
-              <p class="note">Up to three other fleets play in the same game, each run by its own program. They arrive with yours and trade in the same market; no drone can tell whose drones it trades with.</p>
-              <ol id="rivals" class="rival-list"></ol>
+            <div class="rivals deck" id="deck-box">
+              <h3>The deck</h3>
+              <p class="note">Every card in the deck is a company: it arrives on its day with one drone, which runs the card's function for its kind, and 1,000 credits. Add this card again, samples, or cards others have shared; each company trades in the same market, and no drone can tell whose drones it trades with.</p>
+              <ol id="deck" class="rival-list deck-list"></ol>
               <div class="toolbar">
-                <label>Add <select id="add-rival"><option value="">a rival fleet…</option></select></label>
-                <input type="file" id="rival-file" accept="image/*,.js,.txt,text/javascript" hidden>
+                <label>Add <select id="add-card"><option value="">a card…</option></select></label>
+                <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" hidden>
+                <button type="button" id="deck-reset" title="One company for each kind of drone this card has a function for, all at the start">Start again from this card</button>
+                <span class="note" id="deck-note"></span>
               </div>
+            </div>
             </div>
           </div>
           <figure class="workshop-card">

@@ -471,3 +471,24 @@ test('posting the same self-adjusting offer again keeps the price it moved to (#
   step(sim, hourly); step(sim, hourly);
   assert.equal(mine().price, 5, 'a new price starts it again');
 });
+
+test('companies of a deck arrive on their days, each with one starting drone and its credits (#62)', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, days: 10, shocks: null,
+    companies: [{ start: 'miner' }, { start: 'refiner', day: 2 }, { start: 'miner', day: 5 }] });
+  assert.equal(sim.fleets, 3);
+  assert.deepEqual(sim.drones.map(d => [d.identity, d.fleet]), [['miner', 0]]);
+  assert.equal(sim.moneySupply, 100000);
+  const arrived: number[] = [];
+  run(sim, (wakes: Wake[], s: Sim) => {
+    for (const w of wakes) {
+      if (w.result && 'started' in w.result) arrived.push(Math.floor(s.time / 1440));
+      s.act(w.drone.id, { type: 'wait', minutes: 600 });
+    }
+  });
+  assert.deepEqual(sim.drones.map(d => [d.identity, d.fleet, d.modules.map(m => m.type).join('+')]),
+    [['miner', 0, 'engine+mining bot+mining bot+cargo pod'], ['refiner', 1, 'engine+refinery+refinery+cargo pod'], ['miner', 2, 'engine+mining bot+mining bot+cargo pod']]);
+  assert.deepEqual(arrived, [0, 2, 5]);
+  assert.equal(sim.moneySupply, 300000);
+  assert.ok(sim.events.some(e => e.kind === 'arrived' && /company 3 arrived/.test(e.text)));
+  assert.throws(() => new Sim({ seed: 3, scenario: FIRST_LANDING, companies: [{ start: 'pirate' }] }), /starts with one of/);
+});

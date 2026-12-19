@@ -12,7 +12,8 @@ export const GREY = '#6b7283';
 /** Reserved for something gone wrong (a drone stuck), always with its label */
 export const CRITICAL = '#e66767';
 /** Each fleet's colour, in fleet order (the categorical palette's first four) */
-export const FLEET_COLOURS = COLOURS.slice(0, 4);
+/** A colour for each fleet or company: the first six have their own, the rest are grey */
+export const FLEET_COLOURS: readonly string[] = [...COLOURS, ...Array(14).fill(GREY)];
 const GRID = '#34353f', AXIS = '#828590';
 export const STORM = '#e0a43a';
 /** The day being looked back at (#25) */

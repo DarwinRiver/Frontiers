@@ -106,7 +106,7 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
     report.fleets[f] = { why: c.why, time: sim.time };
     if (report.why === undefined) report.why = c.why;
     c.worker.terminate();
-    if (sim.fleets > 1) sim.note('stopped', -1, `fleet ${f + 1} stopped: ${c.why}`);
+    if (sim.fleets > 1) sim.note('stopped', -1, `company ${f + 1} stopped: ${c.why}`);
   };
   const live = () => conns.some(c => c.why === undefined);
   try {
@@ -115,7 +115,9 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
     await Promise.all(conns.map(async (c, f) => {
       const seed = Math.floor(new Rng(f === 0 ? `${sim.world.seed}:fleet` : `${sim.world.seed}:fleet:${f}`).next() * 2 ** 32);
       try {
-        const starting = sim.drones.filter(x => x.fleet === f).map(x => x.identity);
+        // The drones it starts with, now or when it arrives later
+        const start = sim.companies[f].start;
+        const starting = start !== undefined ? [start] : sim.scenario.fleet.map(x => x.identity);
         const ready = await c.ask({ type: 'init', source: sources[f], seed, world, running: c.shared, starting }, 'load');
         if (ready.type === 'ready' && ready.error) throw new Error(ready.error);
       } catch (e) { stopFleet(f, e); }

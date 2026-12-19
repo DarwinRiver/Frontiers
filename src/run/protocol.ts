@@ -9,7 +9,7 @@ import type { DayRow } from './stats.ts';
 export type Speed = number | 'max';
 
 export type ToSim =
-  | { type: 'start'; seed: string; days: number; fleets: { name: string; source: string }[]; speed: Speed; storms: boolean }
+  | { type: 'start'; seed: string; days: number; fleets: { name: string; source: string; start?: string; day?: number }[]; speed: Speed; storms: boolean }
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }

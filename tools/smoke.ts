@@ -20,6 +20,7 @@ async function miner(me) { await rest(me); }
 async function manufacturer(me) { await rest(me); }
 async function assembler(me) { await rest(me); }
 async function transporter(me) { await rest(me); }
+async function transporter(me) { await rest(me); }
 `;
 
 let failed = 0;
@@ -181,28 +182,30 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const replay = (await p.textContent('#status')) ?? '';
     check(/exactly as the saved run did/.test(replay), `a saved run (${saved.suggestedFilename()}) replays exactly: "${replay.match(/The replay[^.]*/)?.[0]}"`);
 
-    // A game with a rival fleet: both play, and each has a standing
+    // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
     await go(p, 'workshop');
-    await p.selectOption('#add-rival', { label: 'Starter' });
-    check(await p.locator('#rivals li').count() === 1, 'a rival fleet is added');
+    const before = await p.locator('#deck li').count();
+    await p.selectOption('#add-card', { label: 'Starter' });
+    const companies = await p.locator('#deck li').count();
+    check(before >= 1 && companies === before + 1, `a card is added to the deck (${before} → ${companies} companies)`);
     await p.click('#start');
     await statusIs(p, /The run is over/);
     const standings = await p.locator('#standings tbody tr').count();
     const swatches = await p.locator('#drones tbody .swatch').count();
-    check(standings === 2 && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches > 6,
-      `a run with a rival fleet ranks both (${standings} standings, ${swatches} drones marked by fleet)`);
+    check(standings === companies && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches >= companies,
+      `a deck's run ranks every company (${standings} standings, ${swatches} drones marked by company)`);
     await go(p, 'workshop');
-    await p.click('#rivals li button');
-    check(await p.locator('#rivals li').count() === 0, 'the rival is removed');
+    await p.click('#deck li:last-child button');
+    check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
 
     // An endless loop stops the fleet, naming the drone (this needs shared memory)
     await go(p, 'workshop');
     await p.fill('.code-input', LOOP);
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');
-    await statusIs(p, /The fleet was stopped/);
+    await statusIs(p, /was stopped/);
     const status = (await p.textContent('#status')) ?? '';
-    check(/drone 2 took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
+    check(/drone \d+ took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
 
     // A syntax error stops a run before it starts
     await go(p, 'workshop');

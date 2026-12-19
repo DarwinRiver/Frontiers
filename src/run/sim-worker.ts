@@ -48,7 +48,7 @@ scope.onmessage = e => {
 
 async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
   try {
-    sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, fleets: m.fleets.length, ...(m.storms ? {} : { shocks: null }) });
+    sim = new Sim({ seed: m.seed, scenario: FIRST_LANDING, days: m.days, companies: m.fleets.map(f => ({ start: f.start, day: f.day })), ...(m.storms ? {} : { shocks: null }) });
     const stats = new RunStats(sim);
     const scorer = new Scorer(sim, stats);
     const history = new History(sim);

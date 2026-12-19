@@ -1,12 +1,12 @@
 # Frontiers players' guide
 
-You write one JavaScript program for a fleet of drones. Six drones arrive at an asteroid in a new star system with modules, a full tank, 1,000 credits each, and nothing else. Everything the colony becomes, it makes there: it mines ore, refines it, makes parts, builds modules and hull kits, and launches new drones. Drones trade with each other on the market, and that's the only way goods and credits move between them.
+You write JavaScript programs for companies of drones, each on its own card, and build a deck of cards that plays together. Each company arrives at an asteroid in a new star system with one drone, its modules, a full tank and 1,000 credits, and nothing else. Everything the colony becomes, it makes there: it mines ore, refines it, makes parts, builds modules and hull kits, and launches new drones. Drones trade with each other on the market, and that's the only way goods and credits move between them.
 
-New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lessons 2 and 3 (trading, then wear and replacing parts), then read the **Starter** fleet. The **Trader** is the Starter with a different plan: its transporters buy goods where they're cheap and sell them where they're wanted, and some miners work deposits away from home. Run the two against each other and compare.
+New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lessons 2 and 3 (trading, then wear and replacing parts), then read the **Starter** fleet. The **Trader** is the Starter with a different plan: its transporters buy goods where they're cheap and sell them where they're wanted, and some miners work deposits away from home. Put both in one deck and compare how their companies do.
 
 ## Your program
 
-Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. Your six starting drones are launched as `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` and `transporter`, so your program needs a function for each. Each starts with 1,000 credits, a full tank (50 fuel), an engine and three more modules:
+Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. A company starts with one drone of one of six kinds, `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` or `transporter`, which runs the function of that name; the deck says which kind each company starts with (a card can suggest one with a `// @start miner` line). It has 1,000 credits, a full tank (50 fuel), an engine and three more modules:
 
 | Drone | Modules besides its engine | Hold |
 |---|---|---|
@@ -43,14 +43,14 @@ async function explorer(me) { await me.wait(24); }
 - **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
 - **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
 - **Each drone runs its own copy of your program.** Variables outside its function belong to that drone alone, like the Starter's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
-- **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops the whole fleet and names the drone.
+- **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops that company's program and names the drone.
 - `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same seed and program always play the same game.
 
 ### Card fields
 
 Comment lines at the very top of the code set what the fleet's card shows: `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
 
-**Levels.** A card shows a level for how far its colony developed. After a game with your fleet alone and storms on, the game writes the level reached in the first 90 days into the code, as a `// @level` line, if it beats the card's level so far. The levels climb through the milestones in order, each needing all those before it: 1 first fuel, 2 first part, 3 first module, 4 first new drone, 5 10 working drones, 6 25 working drones, 7 a Mk II module working, 8 100 working drones, 9 a Mk III module working, 10 500 working drones. The line holds a fingerprint of the rest of the code and the seed the level was reached on: change the code and the card shows no level until the new code earns one, and anyone can replay the seed to check it.
+**Levels.** A card shows a level for how far its colony developed. After a game with a deck of your card alone and storms on, the game writes the level reached in the first 90 days into the code, as a `// @level` line, if it beats the card's level so far. The levels climb through the milestones in order, each needing all those before it: 1 first fuel, 2 first part, 3 first module, 4 first new drone, 5 10 working drones, 6 25 working drones, 7 a Mk II module working, 8 100 working drones, 9 a Mk III module working, 10 500 working drones. The line holds a fingerprint of the rest of the code and the seed the level was reached on: change the code and the card shows no level until the new code earns one, and anyone can replay the seed to check it.
 
 ## The drone: `me`
 
@@ -141,7 +141,7 @@ await me.bid('ferrite', 0.5, 60, { cap: 2 });      // starts at 0.5, never above
 
 | | What it is |
 |---|---|
-| `world.arrival` | The body the fleet arrived at. It has been surveyed already (but nobody may sell that survey) |
+| `world.arrival` | The body every company arrives at. It has been surveyed already (but nobody may sell that survey) |
 | `world.bodies` | Every body: `{ id, name, kind, x, y, parent }` (positions in AU) |
 | `world.distance(a, b)` | Distance between two bodies, in AU |
 | `world.goods`, `world.recipes`, `world.rules` | The game's goods, recipes and rules, as below |
@@ -224,16 +224,19 @@ More modules of the right kind work faster, and a worn module works as well as i
 - **Deposits run out,** and refill slowly. The arrival body's ferrite lasts a few months; after that, ore comes from farther away.
 - **The arrival body has a little silicate and carbonite** (1,500–3,000 of each, slow to mine), enough to start tier 2 without a long first trip. Bigger deposits are on rocky planets and moons (silicate) and on carbonaceous asteroids and comets (carbonite).
 - **Solar storms** (on unless you untick Storms in the workshop) strike every 5–15 days from day 10, most often where most drones are, and damage fitted modules (not cargo pods). Modules in a hold are safe. While you watch a run, each storm sends a faint pulse of light out from the star on the map.
-- **Money is fixed.** The colony has 6,000 credits, and that never changes. A drone that keeps credits it doesn't need slows down everybody else.
+- **Money is fixed.** Each company brings 1,000 credits when it arrives, and no credits are made or lost after that. A drone that keeps credits it doesn't need slows down everybody else.
 
-## Several fleets
+## The deck
 
-A game can have up to four fleets: yours, and up to three rivals added in the workshop (a sample, or someone else's card or .js file; the same card twice is fine). Every fleet arrives at the same body with its own six drones and 6,000 credits, and drones it launches join it.
+A game is played by a **deck** of up to 20 cards, built in the workshop. Each card in it is a **company**: it arrives at the arrival body on its day (day 0 is the start) with one drone of the kind the deck names, and 1,000 credits. Drones a company launches join it.
 
-- **Each fleet runs its own program,** in its own worker. Your program runs only your drones.
-- **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own fleet. Orders, contracts, trades and prices never name a drone or a fleet.
-- **A mistake stops only its own fleet.** If one fleet's program loops forever, its drones wait out the run and the others play on.
-- **The money is fixed for the whole game:** 6,000 credits a fleet. A fleet that sells well ends up with credits the others no longer have.
+- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from this card" makes a deck of one company for each kind of drone your card has a function for, all at the start: a whole colony from one card, as the Starter plays.
+- **Each company runs its own program,** in its own worker, even when two play the same card. A company's program runs only its own drones.
+- **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own company. Orders, contracts, trades and prices never name a drone or a company.
+- **A mistake stops only its own company.** If one company's program loops forever, its drones wait out the run and the others play on.
+- **Money comes in with companies:** 1,000 credits each, when it arrives. Otherwise it's fixed. A company that sells well ends up with credits the others no longer have.
+- **The score** counts the whole colony; the Fleets table on the colony page ranks each company.
+- **A card's level** (shown on it) is earned by a deck of that card alone, with storms on.
 
 ## Looking back at a run
 
@@ -267,4 +270,4 @@ The run screen keeps the whole run's history, so once a run is over (or while it
 
 A run is a race against its length, which you choose. **Milestones** (first fuel, first new drone, 10, 25, 100 drones, every body surveyed...) are worth full points if reached at the start and a quarter at the end. **Records** score 100 points for each doubling of the colony's population, market volume, output, knowledge, reach and variety, measured at the end: market volume and output over the last tenth of the run, so a colony that stops trading before the end scores nothing for them. Population counts **working drones**: drones whose hull isn't worn out, with a module besides an engine. A new drone counts once it has fitted one. The scorecard shows where the points came from, and your earlier runs of the same seed and length.
 
-With several fleets, those points are the colony's, all fleets together. **Each fleet also has a standing, which decides who wins:** its working drones, the credits it holds, the credits it trades a day and the goods it makes a day (each 100 points a doubling), and 100 points for each tier of goods it has made.
+With several companies, those points are the colony's, all companies together. **Each company also has a standing:** its working drones, the credits it holds, the credits it trades a day and the goods it makes a day (each 100 points a doubling), and 100 points for each tier of goods it has made.
