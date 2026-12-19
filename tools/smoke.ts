@@ -165,6 +165,13 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `the market explorer follows ${good} over the run, with who traded it by function`);
     await p.click('#day-now');
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
+    // The production page: every good, how many exist, and a click opens its market
+    await go(p, 'production');
+    await p.waitForFunction(() => document.querySelectorAll('.tm-item').length > 40 && document.querySelectorAll('.tm-lines path[d]').length > 40, null, { timeout: 10000 });
+    const plates = Number((await p.textContent('.tm-item[data-good="plate"] .tm-n'))!.replace(/,/g, ''));
+    await p.click('.tm-item[data-good="plate"]');
+    await p.waitForFunction(() => (document.querySelector('#ex-note')!.textContent ?? '').startsWith('plate at'), null, { timeout: 10000 });
+    check(plates > 0 && await p.isVisible('#page-market'), `the production page counts goods (${plates} plates) and opens a good's market`);
 
     // Saving a run and opening it again replays it exactly (#25)
     const [saved] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);

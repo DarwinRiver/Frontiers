@@ -99,6 +99,11 @@ export interface Tick {
   /** The market being explored, day by day, and the places and goods there are to choose from */
   explorer: { place: number; good: string; days: MarketDay[]; flows: Flow[] } | null;
   markets: { place: number; good: string }[];
+  /** How many of each good exist now, in working drones' holds and fitted as modules */
+  stock: Record<string, number>;
+  /** Goods made, and ores mined, over the whole run */
+  made: Record<string, number>;
+  mined: Record<string, number>;
   /** The inspected drone over the run, day by day (#25) */
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;
   /** What the drones did each day: the average number at each activity */

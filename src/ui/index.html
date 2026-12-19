@@ -18,6 +18,7 @@
         <div class="drop-menu">
           <a href="#colony" data-page="colony">Overview <small>map, events, score</small></a>
           <a href="#economy" data-page="economy">Economy <small>drones, money, output over time</small></a>
+          <a href="#production" data-page="production">Production <small>what makes what, and how many exist</small></a>
           <a href="#market" data-page="market">Market <small>order books and price history</small></a>
           <a href="#drones" data-page="drones">Drones <small>every drone, and inside each one</small></a>
           <a href="#diagnostics" data-page="diagnostics">Why it stalled <small>idle drones and wait times</small></a>
@@ -180,6 +181,17 @@
           <div class="ex-legend" id="lg-made"></div><div class="ex-chart" id="ch-made" aria-label="Goods made a day"></div></section>
     <section class="card"><h2>Ore left</h2><p class="note">In the deposits the colony has surveyed</p>
           <div class="ex-legend" id="lg-ore"></div><div class="ex-chart" id="ch-ore" aria-label="Ore left in surveyed deposits"></div></section>
+    </div>
+  </section>
+
+  <section class="page" id="page-production" data-title="Production">
+    <header class="page-header" style="--scene: url('img/headers/economy.webp')">
+      <div class="page-head-in"><h1 class="page-title">Production</h1>
+        <p class="page-subtitle">Every pathway from ore to equipment, left to right. The number on each item is how many exist now, in drones' holds or fitted. Hover an item to trace it, click it to open its market.</p></div>
+    </header>
+    <div class="page-body">
+      <p class="tm-legend"><span class="k-ore">Ore</span><span class="k-refined">Refined</span><span class="k-part">Part</span><span class="k-equipment">Equipment</span></p>
+      <div class="techmap" id="techmap"></div>
     </div>
   </section>
 
