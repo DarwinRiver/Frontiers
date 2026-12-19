@@ -87,7 +87,7 @@ test('a game has 1 to 20 fleets, and a program for each', async () => {
   await assert.rejects(runFleets(game(2, 1), [starter], { newWorker: nodeWorker }), /2 fleets but 1 programs/);
 });
 
-test('with several fleets, the scorecard ranks each fleet', async () => {
+test('the scorecard gives each fleet or company its own line', async () => {
   const { RunStats } = await import('../src/run/stats.ts');
   const { Scorer } = await import('../src/run/score.ts');
   const idle = asRoles(`async function drone(me) { while (true) await me.wait(24); }`);
@@ -104,7 +104,12 @@ test('with several fleets, the scorecard ranks each fleet', async () => {
   assert.equal(busy.points, busy.records.reduce((a, r) => a + r.points, 0));
   const last = stats.rows[stats.rows.length - 1].fleets!;
   assert.ok(Math.abs(last[0].money + last[1].money - 12000) < 1e-6, 'all the money, by fleet');
-  // One fleet: no standings
+  assert.equal(lazy.started, 6, 'a whole starting fleet doubles from six');
+  // A deck (#62): even one company has its line; it doubles from the one drone it started with, and says when it arrives
+  const deck = new Sim({ seed: '1', scenario: FIRST_LANDING, days: 10, companies: [{ start: 'miner' }, { start: 'refiner', day: 3 }] });
+  const lines = new Scorer(deck, new RunStats(deck)).card().fleets!;
+  assert.deepEqual(lines.map(l => [l.started, l.arrived]), [[1, 0], [1, 3]]);
+  assert.equal(lines[0].records.find(r => r.id === 'population')!.points, 100, 'one working drone is one doubling of one');
   const solo = game(1, 1);
-  assert.equal(new Scorer(solo, new RunStats(solo)).card().fleets, undefined);
+  assert.equal(new Scorer(solo, new RunStats(solo)).card().fleets!.length, 1);
 });

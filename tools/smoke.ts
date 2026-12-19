@@ -202,7 +202,11 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const swatches = await p.locator('#drones tbody .swatch').count();
     check(standings === companies && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches >= companies,
       `a deck's run ranks every company (${standings} standings, ${swatches} drones marked by company)`);
+    const columns = await p.locator('#standings thead th').count();
     await go(p, 'deck');
+    const deckRuns = await p.locator('#deck-results tbody tr').count();
+    check(columns === 9 && deckRuns >= 1 && /Smoke deck/.test((await p.textContent('#results tbody')) ?? ''),
+      `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Deck page)`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
     await p.click('#deck-reset');
