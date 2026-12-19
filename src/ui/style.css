@@ -14,7 +14,10 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
 input, select { padding: .25em .4em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75em 1.5em; padding: .75em 1em; border-bottom: 1px solid var(--line); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75em 1.5em; padding: .75em 1em; border-bottom: 1px solid var(--line);
+  min-height: 72px; background: var(--bg) url(img/headers/colony.webp) right center / auto 100% no-repeat; }
+.bar > * { position: relative; }
+@media (max-width: 900px) { .bar { background-size: cover; background-position: 70% center; } }
 .setup, .run-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .9em; }
 .setup label { display: flex; align-items: center; gap: .4em; color: var(--muted); }
 .check { display: inline-flex; align-items: center; gap: .35em; color: var(--muted); }
@@ -103,6 +106,7 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .ex-tip { position: fixed; z-index: 1000; pointer-events: none; background: #0b0f1a; color: #e9e9ef; border: 1px solid #828590;
   border-radius: 4px; padding: .3em .6em; font-size: 13px; line-height: 1.5; max-width: min(320px, calc(100vw - 24px)); }
 .ex-tip div:first-child { font-weight: 600; }
+.ex-tip .tip-pic { display: block; width: 96px; height: 96px; margin: 4px auto; }
 .ex-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .ex-chart { position: relative; width: 100%; min-height: 200px; }
 .ex-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -131,7 +135,8 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 
 /* The workshop (#9) */
 .workshop { border-bottom: 1px solid var(--line); }
-.workshop > summary { padding: .6em 1em; cursor: pointer; color: var(--muted); }
+.workshop > summary { padding: .6em 1em; cursor: pointer; color: var(--muted);
+  background: url(img/headers/workshop.webp) right center / auto 100% no-repeat; min-height: 2.2em; }
 .workshop > summary span { color: var(--text); font-weight: 600; }
 .workshop-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1em; padding: 0 1em 1em; }
 .workshop-body.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
@@ -222,3 +227,7 @@ body.viewing .day-label { color: var(--accent); font-weight: 600; }
 .findings .title { font-weight: 600; }
 .findings p { margin: .2em 0 .4em; color: var(--muted); }
 .findings button { font-size: .85em; margin: 0 .4em .2em 0; }
+
+/* Rendered pictures (src/ui/pictures.ts) */
+img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px -6px -4px; }
+.inspect-card img.portrait { float: right; width: 140px; height: 140px; margin: -.4em -.4em .2em .6em; }

@@ -1,6 +1,7 @@
 // The run screen (#7): starts a game in the simulation worker and shows it as
 // it runs: headline figures, the map, the event feed, charts that grow a day
 // at a time (today's bar hatched), and a drone table with an inspector.
+import { dronePicture, picture } from './pictures.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import type { Scorecard } from '../run/score.ts';
@@ -462,6 +463,7 @@ function table(t: Tick): void {
       if (cls) td.className = cls;
       tr.appendChild(td);
     }
+    tr.children[1].prepend(picture(dronePicture(r.identity), 'thumb'));
     if (world && world.fleets.length > 1) {
       // Which fleet it's in: a swatch before its identity
       const sw = document.createElement('span');
@@ -1025,7 +1027,8 @@ function inspector(d: DroneDetail | null): void {
   const clock = (time: number) => `${dayName(Math.floor(time / 1440))} ${String(Math.floor(time % 1440 / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
   const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${a.why ? `${esc(a.doing)} failed: ${esc(a.why)}` : esc(a.doing)}</li>`).join('');
   const trades = d.trades.map(x => `<li>${clock(x.time)} ${x.side} ${x.units > 1 || !x.good.startsWith('survey') ? `${num(x.units)} ` : ''}${esc(x.good)} at ${x.price.toFixed(2)} ${x.side === 'bought' ? 'from' : 'to'} drone ${x.with}${x.how === 'contract' ? ' (contract)' : ''}</li>`).join('');
-  box.innerHTML = `<h2>Drone ${d.id}: ${esc(d.identity)}${viewing === null ? '' : ` <span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
+  box.innerHTML = `<img class="portrait" src="${dronePicture(d.identity)}" alt="">
+    <h2>Drone ${d.id}: ${esc(d.identity)}${viewing === null ? '' : ` <span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
     <dl>${fleet}
       <dt>Where</dt><dd>${esc(d.where)}</dd>
       <dt>Doing</dt><dd>${esc(d.doing)}</dd>

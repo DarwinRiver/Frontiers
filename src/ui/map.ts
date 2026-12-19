@@ -5,6 +5,7 @@
 // the whole system.
 import type { BodyInfo, Tick, WorldView } from '../run/protocol.ts';
 import { FLEET_COLOURS, el, tip, type TipLine } from './charts.ts';
+import { bodyPicture, dronePicture } from './pictures.ts';
 
 const KIND_COLOUR: Record<string, string> = {
   'rocky planet': '#b08968', 'gas giant': '#c9a36b', 'rocky moon': '#9a8f86', 'icy moon': '#9ad1e6',
@@ -93,7 +94,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
     // With several fleets, each drone in its fleet's colour
     const several = world.fleets.length > 1;
     tip(el('circle', { class: 'drone', cx: px, cy: py, r: 0.6 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
-      [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
+      [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, { image: dronePicture(f.role) }, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
   }
 
   // Bodies, each with its drones as dots around it
@@ -119,7 +120,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       text.textContent = b.name;
       if (n > 0) { const c = el('tspan', { class: 'count' }, text); c.textContent = ' ' + n.toLocaleString('en'); }
     }
-    const lines: TipLine[] = [b.name, `${b.kind}${b.id === world.arrival ? ', where the fleet arrived' : ''}`,
+    const lines: TipLine[] = [b.name, { image: bodyPicture(b) }, `${b.kind}${b.id === world.arrival ? ', where the fleet arrived' : ''}`,
       `${n.toLocaleString('en')} ${n === 1 ? 'drone' : 'drones'} here` + (st ? `, ${st} ${st === 1 ? 'station' : 'stations'}` : ''),
       known ? (b.ores.length ? `Surveyed: ${b.ores.join(', ')}` : 'Surveyed: nothing to mine') : 'Not surveyed yet'];
     tip(g, lines);
