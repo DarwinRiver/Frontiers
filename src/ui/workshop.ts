@@ -23,6 +23,8 @@ export interface Workshop {
   errors(): string[];
   /** The rival fleets chosen for the game */
   rivals(): Rival[];
+  /** Replaces the fleet's program (as when a run earns its card a level), with a message */
+  replace(code: string, message: string): void;
 }
 
 /** Finds mistakes that stop the code running at all, without running it */
@@ -242,5 +244,6 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     name: () => Cards.describe(textarea.value).name,
     errors: () => current.errors,
     rivals: () => rivals.map(r => ({ ...r })),
+    replace: (code, message) => load(code, message),
   };
 }
