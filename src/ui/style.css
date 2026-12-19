@@ -292,3 +292,28 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .findings-link:empty { display: none; }
 .findings-link a { font-weight: 600; }
 @media (max-width: 600px) { .nav-run { display: none; } .site-nav { gap: .6em; } .site-nav .menu > li > a, .site-nav .drop > button { padding: .35em .5em; } .hero-title { font-size: 34px; } }
+
+/* The production page (src/ui/techmap.ts): columns of goods, lines from inputs to what they make */
+.techmap { overflow-x: auto; padding-bottom: 1em; }
+.tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
+.tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.tm-lines path { fill: none; stroke: #4a5064; stroke-width: 1.2; opacity: .55; }
+.tracing .tm-lines path { opacity: .12; }
+.tracing .tm-lines path.up { stroke: var(--accent); opacity: .9; stroke-width: 2; }
+.tracing .tm-lines path.down { stroke: #e0a63a; opacity: .9; stroke-width: 2; }
+.tm-col { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; width: 140px; }
+.tm-col h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .2em; }
+.tm-item { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 .4em; padding: .35em .55em .35em .7em; text-decoration: none;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--kc); border-radius: 5px; }
+.tm-item:hover, .tm-item:focus-visible { border-color: var(--kc); }
+.tm-name { font-size: 14px; }
+.tm-n { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tm-made { grid-column: 1 / -1; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tm-made:empty { display: none; }
+.tm-item.none .tm-n { color: var(--muted); font-weight: 400; }
+.tracing .tm-item { opacity: .35; }
+.tracing .tm-item.on, .tracing .tm-item.up, .tracing .tm-item.down { opacity: 1; }
+.tm-item.on { box-shadow: 0 0 0 2px var(--kc); }
+.k-ore { --kc: #9a8f86; } .k-refined { --kc: #3987e5; } .k-part { --kc: #3fb27f; } .k-equipment { --kc: #e0a63a; }
+.tm-legend { display: flex; gap: 1.2em; margin: 0 0 .8em; color: var(--muted); font-size: 13px; }
+.tm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--kc); margin-right: .4em; }

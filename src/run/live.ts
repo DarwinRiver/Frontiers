@@ -53,13 +53,25 @@ export class LiveView {
       explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good),
         flows: history.flows(this.exploring.place, this.exploring.good) } : null,
       markets: history.markets(), activity: history.activity(this.activityOf), inaction: history.inaction(this.activityOf), waitOverview: history.overview(), waits: history.waits(this.waitQuery), findings: this.findings(),
-      droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null };
+      droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null,
+      stock: this.stock(), made: { ...sim.stats.made }, mined: { ...sim.stats.mined } };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
     // Only the latest events, if very many came at once
     base.events = sim.events.slice(Math.max(this.sentEvents, sim.events.length - MAX_EVENTS));
     this.sentEvents = sim.events.length;
     return this.viewing === null ? { ...base, ...this.now() } : { ...base, ...this.past(this.viewing) };
+  }
+
+  /** How many of each good exist now: in working drones' holds, and fitted as modules */
+  private stock(): Record<string, number> {
+    const n: Record<string, number> = {};
+    for (const d of this.sim.drones) {
+      if (d.hull <= 0) continue;
+      for (const [g, u] of d.cargo) n[g] = (n[g] ?? 0) + u;
+      for (const m of d.modules) { const g = goodOf(m.type, m.mk); n[g] = (n[g] ?? 0) + 1; }
+    }
+    return n;
   }
 
   private findings(): Finding[] {

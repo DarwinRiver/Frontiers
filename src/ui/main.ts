@@ -3,6 +3,7 @@
 // at a time (today's bar hatched), and a drone table with an inspector.
 import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, initNav, reveal } from './nav.ts';
+import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
@@ -60,7 +61,8 @@ function fingerprint(text: string): string {
 const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ });
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
-initNav(() => { dirty = true; });
+initNav(() => { relayTechMap(); dirty = true; });
+window.addEventListener('resize', () => { relayTechMap(); dirty = true; });
 $('lessons').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => file !== 'bootstrap').map(([file, code]) => {
   const info = describe(code);
   const li = document.createElement('li');
@@ -181,6 +183,15 @@ function pickBody(id: number | null): void {
   f.value = id === null ? '' : world!.bodies[id].name;
   send({ type: 'filter', text: f.value });
   dirty = true;
+}
+
+/** Opens a good's market: where it trades most, or at home if it hasn't traded yet */
+function openMarket(good: string): void {
+  if (!world) { go('market'); return; }
+  const places = (last?.markets ?? []).filter(m => m.good === good).map(m => m.place);
+  explore(places.includes(world.arrival) || !places.length ? world.arrival : places[0], good);
+  $<HTMLInputElement>('market-filter').value = good; marketFilter = good;
+  go('market', $('explorer-card'));
 }
 
 function explore(place: number, good: string): void {
@@ -335,6 +346,7 @@ function roleColour(role: string): string {
 }
 
 function render(): void {
+  if (currentPage() === 'production') drawTechMap($('techmap'), last, openMarket);
   if (!world) return;
   const t = last;
   const day = t ? t.time / 1440 : 0;
