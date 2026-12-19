@@ -3,8 +3,9 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.5
+// @version 3.0
 // @colour sky
+// @start explorer, miner, refiner, manufacturer, assembler, transporter
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
 // it, run it, then make it yours.
@@ -856,4 +857,15 @@ async function explorer(me) {
     if (!await refuelFor(me, next.id)) { await me.wait(6); return; }
   }
   if ((await me.travel(next.id)).ok) await me.survey();
+}
+
+// ---- The company ---------------------------------------------------------------
+// Every drone of the company runs company(me). This card gives each drone its job
+// by the identity it was launched with, up to any ':' ('miner:silicate' is a
+// miner). A company's first drone is launched as the kind it starts as.
+const JOBS = { explorer, miner, refiner, manufacturer, assembler, transporter };
+async function company(me) {
+  const job = JOBS[me.identity.split(':')[0]];
+  if (!job) throw new Error(`no job for a drone launched as ${me.identity}`);
+  await job(me);
 }

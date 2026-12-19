@@ -295,3 +295,14 @@ async function explorer(me) {
   }
   if ((await me.travel(next.id)).ok) await me.survey();
 }
+
+// ---- The company ---------------------------------------------------------------
+// Every drone of the company runs company(me). This card gives each drone its job
+// by the identity it was launched with, up to any ':' ('miner:silicate' is a
+// miner). A company's first drone is launched as the kind it starts as.
+const JOBS = { explorer, miner, refiner, manufacturer, assembler, transporter };
+async function company(me) {
+  const job = JOBS[me.identity.split(':')[0]];
+  if (!job) throw new Error(`no job for a drone launched as ${me.identity}`);
+  await job(me);
+}

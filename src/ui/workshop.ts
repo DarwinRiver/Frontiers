@@ -23,14 +23,17 @@ export interface Company { name: string; code: string; start: string; day: numbe
 
 export const hasFunction = (code: string, name: string): boolean =>
   new RegExp(`\\basync\\s+function\\s+${name}\\s*\\(|\\b(?:const|let|var)\\s+${name}\\s*=\\s*async\\b`).test(code);
-/** The starting kinds a card has a function for */
-export const kindsOf = (code: string): string[] => KINDS.filter(k => hasFunction(code, k));
-/** The drone a card starts with: its "// @start" field, or the first kind it has a function for */
-export function startOf(code: string): string {
-  const named = Cards.describe(code).fields.start?.trim();
-  const kinds = kindsOf(code);
-  return named && kinds.includes(named) ? named : kinds[0] ?? KINDS[1];
+/** Whether a card has the function every drone of its company runs */
+export const hasCompany = (code: string): boolean => hasFunction(code, 'company');
+/** The kinds a card's "// @start" field names ('miner' or 'miner, refiner'), in order */
+const namedStarts = (code: string): string[] => (Cards.describe(code).fields.start ?? '').split(/[\s,]+/).filter(Boolean);
+/** The kinds a card suggests starting as: those its "// @start" field names that a company can start as, or a miner */
+export function startsOf(code: string): string[] {
+  const kinds = [...new Set(namedStarts(code).filter(k => KINDS.includes(k)))];
+  return kinds.length ? kinds : [KINDS[1]];
 }
+/** The kind a card starts as, played alone: the first its "// @start" field names */
+export const startOf = (code: string): string => startsOf(code)[0];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface Workshop {
@@ -63,10 +66,16 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   } catch (e) {
     errors.push(`The code can't run: ${e instanceof Error ? e.message : String(e)}.`);
   }
-  // A company starts with one drone, which runs the function its kind names
-  if (!kindsOf(code).length) errors.push(`A company starts with one drone, which runs the function named by its kind. Add one of ${KINDS.map(n => `async function ${n}(me)`).join(', ')}.`);
-  const named = Cards.describe(code).fields.start?.trim();
-  if (named && !kindsOf(code).includes(named)) warnings.push(`"// @start ${named}" names no starting drone it has a function for (${KINDS.join(', ')}).`);
+  // Every drone of the company runs company(me)
+  if (!hasCompany(code)) {
+    // An older card, with a function for each kind of drone: the line that plays it as before
+    const jobs = KINDS.filter(k => hasFunction(code, k));
+    errors.push(jobs.length
+      ? `Every drone of a company now runs its company function, and this card has none. To keep handing each drone the function its identity names, add: const JOBS = { ${jobs.join(', ')} }; async function company(me) { await JOBS[me.identity.split(':')[0]](me); }`
+      : 'Every drone of a company runs its company function. Add async function company(me) { ... }.');
+  }
+  const unknown = namedStarts(code).filter(k => !KINDS.includes(k));
+  if (unknown.length) warnings.push(`"// @start" names ${unknown.map(k => `"${k}"`).join(', ')}: a company can start as ${KINDS.join(', ')}.`);
   warnings.push(...Cards.fieldWarnings(code));
   if (!Cards.describe(code).fields.name) warnings.push('Give your fleet a name with a "// @name" line at the very top, so its card and results show it.');
   return { errors, warnings };
@@ -225,8 +234,8 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
 
   // ---- The deck (#62) --------------------------------------------------------
 
-  /** One company per kind of drone the workshop's card has a function for, all at the start: a whole colony from one card */
-  const startingDeck = (): DeckEntry[] => (kindsOf(textarea.value).length ? kindsOf(textarea.value) : [startOf(textarea.value)]).map(start => ({ code: null, start, day: 0 }));
+  /** One company per kind the workshop's card names in "// @start", all at the start ("// @start" listing all six: a whole colony from one card) */
+  const startingDeck = (): DeckEntry[] => startsOf(textarea.value).map(start => ({ code: null, start, day: 0 }));
   let deck: DeckEntry[] = [];
   try {
     deck = (JSON.parse(localStorage.getItem(DECK) ?? '[]') as DeckEntry[])
@@ -289,7 +298,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
       if (e.code === null) { const tag = document.createElement('small'); tag.textContent = 'the workshop\'s card'; head.append(tag); }
       const start = document.createElement('select');
       start.setAttribute('aria-label', `Company ${i + 1} starts with`);
-      for (const k of kindsOf(code).length ? kindsOf(code) : [e.start]) start.add(new Option(k, k));
+      for (const k of KINDS) start.add(new Option(k, k));
       start.value = e.start;
       start.onchange = () => { e.start = start.value; showDeck(); };
       const kind = document.createElement('label');
@@ -315,7 +324,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
         button('Edit', `Open this card in the workshop`, () => editCard(i), e.code === null),
         button('Remove', `Remove company ${i + 1}`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1),
       );
-      const bad = problems(code).errors[0] ?? (hasFunction(code, e.start) ? undefined : `it has no ${e.start} function`);
+      const bad = problems(code).errors[0];
       li.append(img, head, kind, when, tools);
       if (bad) {
         li.classList.add('error');

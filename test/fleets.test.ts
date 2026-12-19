@@ -8,8 +8,7 @@ import { runFleets } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 
 // Older test programs define one drone(me) for every drone: each kind of drone's function calls it
-const ROLES = ['explorer', 'miner', 'refiner', 'manufacturer', 'assembler', 'transporter'];
-const asRoles = (src: string) => /async function drone\b/.test(src) ? src + ROLES.map(r => `\nasync function ${r}(me) { return drone(me); }`).join('') : src;
+const asRoles = (src: string) => /async function drone\b/.test(src) ? src + '\nasync function company(me) { return drone(me); }' : src;
 
 const starter = readFileSync(new URL('../samples/starter.js', import.meta.url), 'utf8');
 
@@ -118,7 +117,7 @@ test('findings name a company that never trades (#62)', async () => {
   const { RunStats } = await import('../src/run/stats.ts');
   const { History } = await import('../src/run/history.ts');
   const { findings } = await import('../src/run/findings.ts');
-  const idle = 'async function miner(me) { while (true) await me.wait(24); }';
+  const idle = 'async function company(me) { while (true) await me.wait(24); }';
   const sim = new Sim({ seed: '1', scenario: FIRST_LANDING, days: 12, shocks: null,
     companies: [{ start: 'miner' }, { start: 'refiner' }, { start: 'manufacturer' }, { start: 'assembler' }, { start: 'miner', day: 2 }] });
   const stats = new RunStats(sim), history = new History(sim);

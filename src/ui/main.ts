@@ -5,7 +5,7 @@ import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, initNav, reveal } from './nav.ts';
 import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
-import { hasFunction, type SampleDeck } from './workshop.ts';
+import { hasCompany, type SampleDeck } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { FleetDay } from '../run/stats.ts';
 import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
@@ -252,8 +252,8 @@ function start(): void {
     seen.set(base, n);
     f.name = n > 1 ? `${base} ${n}` : base;
   }
-  const bad = fleets.find(f => !hasFunction(f.source, f.start));
-  if (bad) { status(`Fix the deck first: ${bad.name} starts with a ${bad.start} but has no ${bad.start} function.`); go('deck'); return; }
+  const bad = fleets.find(f => !hasCompany(f.source));
+  if (bad) { status(`Fix the deck first: ${bad.name} has no company function (async function company(me) { ... }).`); go('deck'); return; }
   replaying = null;
   launch({ scenario: $<HTMLSelectElement>('scenario').value, seed: $<HTMLInputElement>('seed').value || '1', days,
     storms: $<HTMLInputElement>('storms').checked, fleets });

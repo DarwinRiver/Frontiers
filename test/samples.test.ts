@@ -4,17 +4,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
-import { runFleet } from '../src/fleet/host.ts';
+import { runFleets } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
 
+/** Plays a card as the workshop does alone: one company for each kind its "// @start" line names */
 async function play(file: string, days: number, seed = '1', watch?: (sim: Sim) => void) {
-  const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
+  const code = readFileSync(new URL(`../samples/${file}`, import.meta.url), 'utf8');
+  const starts = (code.match(/^\/\/ @start (.*)$/m)?.[1] ?? 'miner').split(/[\s,]+/).filter(Boolean);
+  const sim = new Sim({ seed, scenario: FIRST_LANDING, days, companies: starts.map(start => ({ start })) });
   watch?.(sim);
   const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
   const logs: string[] = [];
-  const report = await runFleet(sim, readFileSync(new URL(`../samples/${file}`, import.meta.url), 'utf8'), {
+  const report = await runFleets(sim, starts.map(() => code), {
     newWorker: nodeWorker, timeLimit: 10000, onLog: l => logs.push(`${l.drone}: ${l.text}`),
     onRound: () => { stats.update(); scorer.update(); },
   });
@@ -23,12 +26,12 @@ async function play(file: string, days: number, seed = '1', watch?: (sim: Sim) =
   return { sim, report, logs, reached };
 }
 
-test('lesson 1: the miner fills its hold with ice and offers it; the others wait', async () => {
+test('lesson 1: the miner fills its hold with ice and offers it', async () => {
   const { sim, report, logs } = await play('lesson1-one-drone.js', 5);
   assert.equal(report.stopped.length, 0);
   const miner = sim.drones.find(d => d.identity === 'miner')!;
   assert.ok(miner.has('ice') > 150, 'a nearly full hold of ice');
-  assert.ok(logs.some(l => /^1: hold full: offering \d+ ice at 2$/.test(l)), 'its log says so');
+  assert.ok(logs.some(l => /^0: hold full: offering \d+ ice at 2$/.test(l)), 'its log says so');
   assert.equal(sim.market.stats.trades, 0, 'nobody buys yet');
 });
 
@@ -36,7 +39,7 @@ test('lesson 3: a supply chain makes mining bots and the miner fits new ones as 
   const { sim, report, logs, reached } = await play('lesson3-upgrading.js', 30);
   assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
   assert.ok((sim.stats.made['mining bot'] ?? 0) >= 2, 'the assembler made mining bots');
-  assert.ok(logs.some(l => /^1: fitted a new mining bot in place of one at 0\.\d\d$/.test(l)), 'the miner fitted one');
+  assert.ok(logs.some(l => /^0: fitted a new mining bot in place of one at 0\.\d\d$/.test(l)), 'the miner fitted one');
   assert.ok(reached.has('module'), 'the first-module milestone');
 });
 
@@ -46,19 +49,20 @@ test('lesson 2: the refiner buys ice from the miner and makes fuel', async () =>
   assert.ok(sim.market.stats.trades > 0);
   assert.ok((sim.stats.made.fuel ?? 0) > 0);
   assert.ok(reached.has('fuel'), 'the first-fuel milestone');
-  assert.ok(logs.some(l => /^2: bought \d+ ice for/.test(l)));
-  assert.equal(sim.moneySupply, 6000 * 100);
+  assert.ok(logs.some(l => /^1: bought \d+ ice for/.test(l)));
+  assert.equal(sim.moneySupply, 2000 * 100, 'two companies of 1,000 credits');
 });
 
-// The starter spends effort on tier 2, so a colony can grow more slowly: on
-// every seed it must make fuel, parts, modules and drones and reach 10
-// drones; on at least two of three, a working Mk II module and 25 working
-// drones. (Over 12 seeds of 120 days, Starter 2.3 had a Mk II working on 10
-// and 2.4 on 9: which seeds miss changes with almost any change to it.)
+// The starter, played as six companies (one per kind, as its "// @start" line
+// asks), spends effort on tier 2, so a colony can grow more slowly: on every
+// seed it must make fuel, parts, modules and drones and reach 10 drones; on at
+// least two of three, a working Mk II module and 25 working drones. (As six
+// companies, Starter 3.0 fits its first Mk II on days 144 and 149 of seeds 1
+// and 2, and none by day 180 on seed 3.)
 const grown: boolean[] = [], tier2: boolean[] = [];
 for (const seed of ['1', '2', '3']) {
-  test(`the starter card grows a colony (seed ${seed}, 120 days)`, async () => {
-    const { sim, report, reached } = await play('starter.js', 120, seed);
+  test(`the starter card grows a colony (seed ${seed}, 165 days)`, async () => {
+    const { sim, report, reached } = await play('starter.js', 165, seed);
     assert.equal(report.stopped.length, 0, report.stopped.map(s => s.why).join('; '));
     for (const m of ['fuel', 'part', 'module', 'drone', 'drones-10']) assert.ok(reached.has(m), `reaches ${m}`);
     grown.push(reached.has('drones-25') && sim.drones.filter(d => d.hull > 0).length >= 25);
@@ -89,7 +93,7 @@ test('the trader card grows, and its transporters buy away from home and sell el
 
 // ---- Sample decks (#62) ---------------------------------------------------------------
 async function playDeck(deck: string, days: number, seed = '1', swap?: { start: string; file: string }) {
-  const { runFleets } = await import('../src/fleet/host.ts');
+
   const d = JSON.parse(readFileSync(new URL(`../samples/decks/${deck}.json`, import.meta.url), 'utf8')) as { cards: { sample: string; start: string; day: number }[] };
   const FILES: Record<string, string> = { specialist: 'specialist.js', lesson4: 'lesson4-company.js', trader: 'trader.js', starter: 'starter.js' };
   const cards = d.cards.map(c => ({ ...c, file: swap && c.start === swap.start && c.sample === 'specialist' ? swap.file : FILES[c.sample] }));

@@ -3,8 +3,9 @@
 // @name Trader
 // @description A Starter that trades between places. Transporters buy wherever a good is cheap and sell wherever it pays most, and the fleet launches more of them when the gaps are worth it. New drones take up the job whose prices are rising.
 // @designer Frontiers
-// @version 1.1
+// @version 2.0
 // @colour orange
+// @start explorer, miner, refiner, manufacturer, assembler, transporter
 //
 // A second fleet to start from, built on the Starter. Run the two side by
 // side, or against each other, and compare.
@@ -891,4 +892,15 @@ async function explorer(me) {
     if (!await refuelFor(me, next.id)) { await me.wait(6); return; }
   }
   if ((await me.travel(next.id)).ok) await me.survey();
+}
+
+// ---- The company ---------------------------------------------------------------
+// Every drone of the company runs company(me). This card gives each drone its job
+// by the identity it was launched with, up to any ':' ('miner:silicate' is a
+// miner). A company's first drone is launched as the kind it starts as.
+const JOBS = { explorer, miner, refiner, manufacturer, assembler, transporter };
+async function company(me) {
+  const job = JOBS[me.identity.split(':')[0]];
+  if (!job) throw new Error(`no job for a drone launched as ${me.identity}`);
+  await job(me);
 }

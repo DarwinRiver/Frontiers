@@ -138,7 +138,7 @@ Every colony faces the same first problems: refining **fuel** from ice before th
 
 ## Your program
 
-One card, one JavaScript file: a collection of functions. Every drone is launched with the name of a function, and runs it for its whole life; the program has one for each kind of drone it launches (`miner`, `transporter`, `refiner`, ...) and shared functions those call on. A drone's function is called again each time it returns, so it usually decides one step, takes it and returns:
+One card, one JavaScript file, one company. Every drone of the company runs the card's `async function company(me)` for its whole life; the rest of the program is shared functions and values it calls on. The card decides each drone's job itself, from its modules, what it remembers or its identity. `company(me)` is called again each time it returns, so it usually decides one step, takes it and returns:
 
 ```js
 // @name Prospector Co.
@@ -158,10 +158,12 @@ async function miner(me) {
   else await me.mine(ore);
 }
 
-// refiner, manufacturer, assembler, transporter, and the shared functions
+// Every drone runs this; this card picks a job by the identity up to any ':'
+const JOBS = { explorer, miner };
+async function company(me) { await JOBS[me.identity.split(':')[0]](me); }
 ```
 
-The function is the identity up to any `:`; the rest is the program's to read. The six starting drones are launched as `'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` and `'transporter'`, so a program must define those six (the workshop and the run check before starting). A drone that launches a new one gives it an identity and credits: `await me.launch('miner:ice', 300)` runs `miner(me)`; a name the program has no function for is refused. A function that returns without taking an action waits a game minute before it is called again. The new drone then buys and fits its modules.
+A company's first drone is launched with the kind it starts as (`'explorer'`, `'miner'`, `'refiner'`, `'manufacturer'`, `'assembler'` or `'transporter'`) as its identity. A card without `company` can't play (the workshop and the run check before starting). A drone that launches a new one gives it an identity and credits: `await me.launch('miner:ice', 300)`; the new drone runs `company(me)` like every other, and its identity is only text for the card to read. (Until #62's follow-up, the identity named the function a drone ran.) A function that returns without taking an action waits a game minute before it is called again. The new drone then buys and fits its modules.
 
 Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 

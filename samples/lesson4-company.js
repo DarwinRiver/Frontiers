@@ -3,7 +3,7 @@
 // @name Lesson 4: Ore Company
 // @description Tutorial lesson 4. A whole company in one short card: miners that dig the ore the colony is short of, sell it at prices that find the market, replace worn bots, launch more miners when ore is short, and hand on to a successor before their hulls wear out.
 // @designer Frontiers tutorial
-// @version 1.1
+// @version 2.0
 // @traits Miner, Patient
 // @start miner
 //
@@ -14,10 +14,11 @@
 // A deck is a set of cards; each card is a company that arrives with one
 // drone and 1,000 credits. Companies never talk to each other: they meet
 // only in the market. So a company card only has to do its own job, and
-// trade. This one mines. It has just one function for a kind of drone,
-// miner(me), and "// @start miner" says that's the drone it starts with.
+// trade. This one mines. "// @start miner" says it starts with a
+// miner, and every drone of a company runs async function company(me):
+// here every drone it launches is a miner too, so it needs no other job.
 //
-// Each miner, every time its function runs, does the first of these that
+// Each miner, every time company(me) runs, does the first of these that
 // applies:
 //   1. old: its hull is nearly worn out, so it launches its successor and
 //      hands it every credit,
@@ -97,7 +98,7 @@ async function buyOne(me, good, max) {
   return false;
 }
 
-async function miner(me) {
+async function company(me) {
   const rich = me.credits > RICH && me.day >= 14;
   // A retired drone keeps the rest of its ore on offer and rests
   if (retired) { await me.wait(48); return; }
