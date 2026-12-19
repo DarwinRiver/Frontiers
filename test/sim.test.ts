@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_LANDING, RECIPES, Sim, run, type Action, type Drone, type Scenario, type Wake } from '../src/engine/index.ts';
+import { FIRST_LANDING, RECIPES, RULES, Sim, run, type Action, type Drone, type Scenario, type Wake } from '../src/engine/index.ts';
 
 const byIdentity = (sim: Sim, identity: string) => sim.drones.find(d => d.identity === identity)!;
 
@@ -225,9 +225,12 @@ test('modules wear only with use, and work as well as their condition', () => {
   miner.hull = 1;
   const r = act({ type: 'mine', ore: 'ferrite' }) as unknown as { amount: number };
   assert.equal(r.amount, Math.round(abundance * 2 * (0.5 - 1 / 400)));
-  // Worn out: no more
+  // Worn out: it still mines, at a fifth of a new one's speed, and wears no further (#53)
   for (const m of miner.modules) if (m.type === 'mining bot') m.condition = 0;
-  assert.deepEqual(act({ type: 'mine', ore: 'ferrite' }), { ok: false, why: 'its mining bots are worn out' });
+  const slow = act({ type: 'mine', ore: 'ferrite' }) as unknown as { ok: boolean; amount: number };
+  assert.ok(slow.ok);
+  assert.equal(slow.amount, Math.round(abundance * 2 * RULES.wornWork));
+  assert.ok(bots().every(c => c === 0));
 });
 
 test('a worn module is replaced by fitting a new one; modules can be taken out', () => {

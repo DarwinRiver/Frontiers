@@ -3,7 +3,7 @@
 // @name Starter
 // @description Every kind of drone does its job and trades at prices that follow the market. Drones with savings launch whichever kind of drone the colony lacks most, and worn-out drones launch their successors.
 // @designer Frontiers
-// @version 2.4
+// @version 2.5
 // @colour sky
 //
 // A fleet to start from: it grows from six drones to thirty or more. Read
@@ -406,8 +406,7 @@ async function upkeep(me) {
     if (me.place !== HOME) return false;
     if (await buyBetter(me, worn.type)) return true;
     if (await buyUpTo(me, worn.type, 1, payForKit(me, worn.type))) return true;
-    // Worn out and none for sale: it can't work, so it sleeps until one is offered (its bid is up)
-    if (worn.condition <= 0) { await me.wait(24, { buy: worn.type, max: payForKit(me, worn.type) }); return true; }
+    // None for sale: its bid is up, and it works on meanwhile (a worn-out module still works, slowly)
     return false;
   }
   // Credits to spare: upgrade the module that matters most to its job

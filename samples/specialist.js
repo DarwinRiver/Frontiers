@@ -3,7 +3,7 @@
 // @name Specialist
 // @description A company that does one job. Its drones are all of the kind it started as, and it launches another only when the colony lacks that kind. Play several, starting as different kinds, to make a colony.
 // @designer Frontiers
-// @version 1.1
+// @version 1.2
 // @colour teal
 //
 // A card for decks (#62). It is the Starter's code with one change: a company
@@ -398,8 +398,7 @@ async function upkeep(me) {
     if (me.place !== HOME) return false;
     if (await buyBetter(me, worn.type)) return true;
     if (await buyUpTo(me, worn.type, 1, payForKit(me, worn.type))) return true;
-    // Worn out and none for sale: it can't work, so it sleeps until one is offered (its bid is up)
-    if (worn.condition <= 0) { await me.wait(24, { buy: worn.type, max: payForKit(me, worn.type) }); return true; }
+    // None for sale: its bid is up, and it works on meanwhile (a worn-out module still works, slowly)
     return false;
   }
   // Credits to spare: upgrade the module that matters most to its job

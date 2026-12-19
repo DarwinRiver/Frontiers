@@ -196,6 +196,14 @@ export const RULES = {
    * A worn module is replaced with a new one (install).
    */
   moduleLifeHours: 400,
+  /**
+   * A worn-out work module (a scanner, mining bot, refinery, fabricator or
+   * assembler) still works, at this fraction of a new one's speed, and wears
+   * no further (#53). So no chain of tools locks for good: a manufacturer
+   * whose fabricators are worn out still makes circuits, slowly, for the
+   * assembler that makes its new fabricator. Engines don't limp.
+   */
+  wornWork: 0.2,
   /** A mining bot wears faster than other modules: miners have to keep buying new ones */
   miningBotLifeHours: 400,
   /**
