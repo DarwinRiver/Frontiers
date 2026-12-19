@@ -3,7 +3,7 @@
 // @name Lesson 4: Ore Company
 // @description Tutorial lesson 4. A whole company in one short card: miners that dig the ore the colony is short of, sell it at prices that find the market, replace worn bots, launch more miners when ore is short, and hand on to a successor before their hulls wear out.
 // @designer Frontiers tutorial
-// @version 1.0
+// @version 1.1
 // @traits Miner, Patient
 // @start miner
 //
@@ -23,12 +23,20 @@
 //      hands it every credit,
 //   2. fit: it has fewer mining bots than it wants (a new miner has none),
 //      or one is worn, so it buys and fits one,
-//   3. grow: it has savings and the colony is short of ore, so it launches
-//      another miner with a stake of credits,
+//   3. grow: it has savings and the colony is short of ore, or it is rich,
+//      so it launches another miner with a stake of credits,
 //   4. sell: it keeps what it has mined on offer, at a price that finds the
 //      market (a floor: see Self-adjusting prices in the guide),
 //   5. mine: it digs the ore that is shortest here; with a full hold it
 //      waits until someone bids.
+//
+// SPENDING. Every company sells to the next one down the chain, and ore is
+// where the chain starts, so credits pile up with the miners. Money only
+// works while it moves: a miner that keeps it leaves the refiners and
+// assemblers too poor to buy, and then nothing gets made. So a rich miner
+// (RICH) spends: it grows even when ore isn't short (the hull kit and the
+// new miner's bots pay the assemblers), replaces bots before they are worn
+// (WORN_RICH), and drops its markup.
 //
 // TRY THIS
 // - Play it in a deck: open the Deck page and pick "Specialists" under
@@ -42,6 +50,14 @@
 //   stalled will say so); too low and your company stays poor.
 // - Growth: lower GROW_AT. Does your company grow faster, or go broke
 //   buying hull kits?
+// - Spending: set RICH to 100000, so it never spends. Run the same seed
+//   again: Money by company (on the Economy page) shows where the credits
+//   go, and Why it stalled says what happens to the colony.
+// - Where it struggles: in a 180-day game the home asteroid's ferrite runs
+//   out after a month or two (the Ore left chart shows it), and these
+//   miners never leave home or dig tier-2 ores, so the colony stalls. Give
+//   them an engine and fuel, buy a survey of another body (me.buySurvey)
+//   and mine there. The Specialist card's prospector() shows one way.
 // - Ready for more? Write a refiner company that buys this card's ore.
 //   The Specialist card is the Starter's code made into a company like
 //   this one: its refiner(me) shows one way.
@@ -58,6 +74,8 @@ const BOTS = 2, WORN = 0.35;
 const OLD = 0.25;
 /** A miner with more credits than this, when ore is short, launches another with STAKE */
 const GROW_AT = 450, STAKE = 220;
+/** After its first two weeks, a miner with more than RICH credits is rich: it spends (see SPENDING above) */
+const RICH = 600, WORN_RICH = 0.6;
 
 let retired = false;                   // this drone has launched its successor
 
@@ -80,6 +98,7 @@ async function buyOne(me, good, max) {
 }
 
 async function miner(me) {
+  const rich = me.credits > RICH && me.day >= 14;
   // A retired drone keeps the rest of its ore on offer and rests
   if (retired) { await me.wait(48); return; }
 
@@ -94,14 +113,14 @@ async function miner(me) {
   // 2. Fit: a new mining bot in the hold goes in; buy one when short or worn
   if (me.has('mining bot') > 0) { await me.install('mining bot'); return; }
   const bots = me.modules.filter(m => m.type === 'mining bot');
-  if (bots.length < BOTS || bots.some(m => m.condition < WORN)) {
+  if (bots.length < BOTS || bots.some(m => m.condition < (rich ? WORN_RICH : WORN))) {
     if (await buyOne(me, 'mining bot', Math.min(120, me.credits))) return;
     if (bots.length === 0) { await me.wait(12, { buy: 'mining bot', max: Math.min(120, me.credits) }); return; }
   }
 
   // 3. Grow: with savings, when the colony is short of ore, launch another miner
   const short = offered(me, 'ferrite') < 40 || offered(me, 'ice') < 20;
-  if (short && me.credits > GROW_AT && me.hull >= OLD) {
+  if ((short || rich) && me.credits > GROW_AT && me.hull >= OLD) {
     if (me.has('hull kit') > 0) {
       const r = await me.launch('miner', STAKE);
       if (r.ok) { console.log(`launched a new miner with ${STAKE} credits`); return; }
@@ -111,7 +130,7 @@ async function miner(me) {
   // 4. Sell: keep what it mined on offer, at a price that finds the market
   for (const ore of ['ferrite', 'ice']) {
     if (me.has(ore) > 0 && !me.orders.some(o => o.side === 'sell' && o.good === ore)) {
-      await me.offer(ore, worth(me, ore) * (1 + MARKUP), 0, { floor: worth(me, ore) * FLOOR });
+      await me.offer(ore, worth(me, ore) * (1 + (rich ? 0 : MARKUP)), 0, { floor: worth(me, ore) * FLOOR });
       return;
     }
   }
