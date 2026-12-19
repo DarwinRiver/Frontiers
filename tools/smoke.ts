@@ -183,20 +183,29 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(/exactly as the saved run did/.test(replay), `a saved run (${saved.suggestedFilename()}) replays exactly: "${replay.match(/The replay[^.]*/)?.[0]}"`);
 
     // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
-    await go(p, 'workshop');
+    await go(p, 'deck');
     const before = await p.locator('#deck li').count();
     await p.selectOption('#add-card', { label: 'Starter' });
     const companies = await p.locator('#deck li').count();
-    check(before >= 1 && companies === before + 1, `a card is added to the deck (${before} → ${companies} companies)`);
+    await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#deck img.deck-front')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
+    check(before >= 1 && companies === before + 1, `a card is added to the deck, each shown as its card (${before} → ${companies} companies)`);
+    await p.fill('#deck-name', 'Smoke deck');
+    const [savedDeck] = await Promise.all([p.waitForEvent('download'), p.click('#save-deck')]);
+    await p.click('#deck li:last-child button[aria-label^="Remove"]');
+    await p.setInputFiles('#deck-input', (await savedDeck.path())!);
+    await p.waitForFunction(n => document.querySelectorAll('#deck li').length === n, companies, { timeout: 10000 });
+    check(savedDeck.suggestedFilename() === 'smoke-deck.deck.json' && (await p.textContent('#deck-title')) === 'Smoke deck',
+      `a deck is saved (${savedDeck.suggestedFilename()}) and opened again with all ${companies} companies`);
     await p.click('#start');
     await statusIs(p, /The run is over/);
     const standings = await p.locator('#standings tbody tr').count();
     const swatches = await p.locator('#drones tbody .swatch').count();
     check(standings === companies && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches >= companies,
       `a deck's run ranks every company (${standings} standings, ${swatches} drones marked by company)`);
-    await go(p, 'workshop');
-    await p.click('#deck li:last-child button');
+    await go(p, 'deck');
+    await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
+    await p.click('#deck-reset');
 
     // An endless loop stops the fleet, naming the drone (this needs shared memory)
     await go(p, 'workshop');

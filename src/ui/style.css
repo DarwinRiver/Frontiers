@@ -319,8 +319,20 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .tm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--kc); margin-right: .4em; }
 .tm-info { min-height: 2.9em; margin: 0 0 .6em; color: var(--muted); }
 .tm-info strong { color: var(--text); }
-.deck-list li { padding: .15em 0; }
-.deck-list li.error .name { color: #e66; }
-.deck-list input.day { width: 4.5em; }
-.deck-list label { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: .3em; }
-.deck .toolbar { flex-wrap: wrap; }
+/* The deck page (#62): one card per company */
+.deck-bar { flex-wrap: wrap; padding: 1em 0 .2em; }
+.deck-bar input[type=text] { width: 14em; }
+#deck-note.error { color: #e66; }
+.deck-grid { list-style: none; margin: .6em 0 1em; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1em; }
+.deck-card { display: flex; flex-direction: column; gap: .35em; padding: .6em; border: 1px solid var(--line); border-top: 4px solid var(--company); border-radius: 6px; background: var(--panel, rgba(255,255,255,.03)); }
+.deck-card.error { border-color: #e66; }
+.deck-front { width: 100%; aspect-ratio: 750 / 1050; object-fit: cover; border-radius: 4px; background: #000; }
+.deck-head { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
+.deck-head .name { font-weight: 600; }
+.deck-head small { color: var(--muted); }
+.deck-card label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: .4em; }
+.deck-card label select { flex: 1; }
+.deck-card input.day { width: 5em; }
+.deck-tools { display: flex; flex-wrap: wrap; gap: .3em; }
+.deck-tools button { padding: .15em .5em; font-size: 13px; }
+.deck-why { margin: 0; color: #e66; font-size: 13px; }
