@@ -6,7 +6,7 @@
 // it goes into, and clicking one opens its market.
 import { GOODS, ORES, RECIPES, type Good, type Recipe } from '../engine/data.ts';
 import type { Tick } from '../run/protocol.ts';
-import { el, num, tip, type TipLine } from './charts.ts';
+import { el, num } from './charts.ts';
 
 const KIND_NAME = { ore: 'Ore', refined: 'Refined', part: 'Part', equipment: 'Equipment' } as const;
 
@@ -105,8 +105,17 @@ function layLines(b: Built): void {
   }
 }
 
+/** What each item is made from and goes into, shown above the chart while it's hovered (no pop-up: it would hide the chart) */
+const details = new Map<string, string>();
+
 function highlight(g: string | null): void {
   if (!built) return;
+  const info = document.getElementById('tm-info');
+  if (info) {
+    info.replaceChildren();
+    if (g) { const b = document.createElement('strong'); b.textContent = g; info.append(b, ` ${details.get(g) ?? ''}`); }
+    else info.textContent = 'Hover an item to trace what it\'s made from and what it goes into; click it to open its market.';
+  }
   const up = g ? upstream(g) : new Set<string>();
   const down = new Set(g ? USED_IN.get(g) ?? [] : []);
   built.box.classList.toggle('tracing', !!g);
@@ -131,16 +140,10 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
     a.querySelector('.tm-n')!.textContent = num(Math.round(n));
     a.querySelector('.tm-made')!.textContent = t ? `${(ORES as readonly string[]).includes(g) ? 'mined' : 'made'} ${num(Math.round(made))}` : '';
     a.classList.toggle('none', !t || (n === 0 && made === 0));
-    const lines: TipLine[] = [g, `${KIND_NAME[GOODS[g as Good].kind]}: ${recipeLine(g)}`];
-    if (USED_IN.get(g)) lines.push(`Goes into: ${USED_IN.get(g)!.join(', ')}`);
-    if (t) lines.push(`${num(Math.round(n))} exist now (in holds${GOODS[g as Good].kind === 'equipment' ? ' or fitted' : ''}); ${(ORES as readonly string[]).includes(g) ? 'mined' : 'made'} ${num(Math.round(made))} in all`);
-    lines.push('Click to open its market');
-    if (!a.dataset.tip) { a.dataset.tip = '1'; tip(a, () => tipLines.get(a) ?? []); }
-    tipLines.set(a, lines);
+    details.set(g, `${KIND_NAME[GOODS[g as Good].kind]}. ${recipeLine(g)}.` + (USED_IN.get(g) ? ` Goes into ${USED_IN.get(g)!.join(', ')}.` : ''));
   }
   layLines(b);
 }
-const tipLines = new WeakMap<Element, TipLine[]>();
 
 /** Forgets the line layout, so the next draw lays the lines again (the page was shown or resized) */
 export function relayTechMap(): void { if (built) built.width = 0; }
