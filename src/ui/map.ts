@@ -62,7 +62,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
 
   box.replaceChildren();
   const svg = el('svg', { class: 'live-map', viewBox: `${x0} ${y0} ${side} ${side}`, role: 'img',
-    'aria-label': `The ${world.star} system: ${t?.totals.drones ?? 0} drones, ${t?.flying ?? 0} in flight` }, box);
+    'aria-label': `${world.system}, around the star ${world.star}: ${t?.totals.drones ?? 0} drones, ${t?.flying ?? 0} in flight` }, box);
   svg.addEventListener('click', () => onPick(null));
   // Orbits, then the star
   for (const b of world.bodies) if (b.parent === undefined && b.kind !== 'comet')

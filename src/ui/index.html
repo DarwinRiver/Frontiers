@@ -36,7 +36,7 @@
   <div class="run-bar" id="run-bar">
     <div class="run-row">
       <form id="setup" class="setup">
-            <label>Seed <input id="seed" value="1" size="8"></label>
+            <label class="system-box" title="The star system's name is its seed: the same name always makes the same system, and the same deck in it always plays the same game. Capitals, spaces and punctuation don't matter. Leave it empty for a new one.">Star system <input id="seed" type="text" spellcheck="false" autocomplete="off" placeholder="a new one" size="20"><button id="dice" type="button" class="dice" title="A new random star system" aria-label="A new random star system"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></label>
             <label title="Leave it blank to play with no limit, until you stop the game">Days <input id="days" type="number" min="1" max="3650" value="" placeholder="no limit" size="7"></label>
             <button id="start" type="submit">Run</button>
             <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
@@ -144,7 +144,7 @@
       </div>
       <h2 class="deck-results-head">Results of this deck</h2>
       <p class="note" id="deck-results-note"></p>
-      <table id="deck-results" class="records" hidden><thead><tr><th>When</th><th>Seed</th><th class="n">Days</th><th>Storms</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+      <table id="deck-results" class="records" hidden><thead><tr><th>When</th><th>Star system</th><th class="n">Days</th><th>Storms</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
       <p class="note">Each company trades in the same market, and no drone can tell whose drones it trades with. A deck file carries its cards' code: read it before you run it. Opening a saved run's file gives you the deck it was played with.</p>
     </div>
   </section>
@@ -175,7 +175,7 @@
             <div><h3>Milestones</h3><p class="note" id="milestones-note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
             <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
               <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
-              <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed and length, kept in this browser.</p>
+              <h3>Earlier runs</h3><p class="note" id="results-note">Runs in the same star system and of the same length, kept in this browser.</p>
               <table id="results" class="records"><thead><tr><th>When</th><th>Deck</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
             </div>
           </div>

@@ -131,7 +131,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `card images are imported into the deck together, and a duplicate company is refused: "${note1.slice(0, 120)}"`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
 
-    // A short run at full speed, from the deck page
+    // A short run at full speed, from the deck page, in a named system (the checks below expect system "1")
+    await p.fill('#seed', '1');
     await p.fill('#days', '20');
     await p.click('text=Max');
     await p.click('#start');
@@ -354,7 +355,16 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#save-edit');
     await p.waitForSelector('#page-deck:not([hidden])');
     check(await p.locator('#deck li:has-text("Loop")').count() === 1, 'a new card is saved into the deck');
+    // The star system: the dice names a new one; an empty box plays a new random one, kept in the box and the page's address
+    await p.fill('#seed', 'x');
+    await p.click('#dice');
+    const rolled = await p.inputValue('#seed');
+    await p.fill('#seed', '');
     await p.click('#start');
+    await p.waitForFunction(() => (document.querySelector('#seed') as HTMLInputElement).value !== '');
+    const system = await p.inputValue('#seed');
+    check(/^\w+ \w+ \w+$/.test(rolled) && /^\w+ \w+ \w+$/.test(system) && new URL(p.url()).searchParams.get('system') === system,
+      `the dice names a star system ("${rolled}"), and an empty box plays a new one, shared in the address ("${system}")`);
     await statusIs(p, /was stopped/);
     const status = (await p.textContent('#status')) ?? '';
     check(/drone \d+ took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);

@@ -13,7 +13,7 @@ const MAX_FLIGHTS = 300, MAX_ROWS = 300, MAX_EVENTS = 200, LOGS_KEPT = 40;
 export function worldView(sim: Sim, fleets: string[] = ['Fleet']): WorldView {
   const { world } = sim;
   return {
-    star: world.star, arrival: world.arrival, end: sim.end, fleets,
+    system: world.system, star: world.star, arrival: world.arrival, end: sim.end, fleets,
     bodies: world.bodies.map(b => ({ id: b.id, name: b.name, kind: b.kind, x: b.x, y: b.y, parent: b.parent,
       ores: b.deposits.map(d => d.ore) })),
   };

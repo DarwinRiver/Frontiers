@@ -6,12 +6,12 @@
 // fleet and storms on (the workshop's usual game), so levels compare fairly.
 //
 // The game writes the level into the code as a card field, with a
-// fingerprint of the rest of the code and the seed it was reached on:
+// fingerprint of the rest of the code and the star system (the seed) it was reached in:
 //
-//   // @level 6 #1a2b3c4d (25 working drones by day 31, seed 3)
+//   // @level 6 #1a2b3c4d (25 working drones by day 31, in Silent Cobalt Reach)
 //
 // Change the code and the fingerprint no longer matches, so the card shows
-// no level until the new code earns one. The seed lets anyone replay the run.
+// no level until the new code earns one. The system lets anyone replay the run.
 
 /** Only milestones reached in this many game days count toward a level */
 export const LEVEL_DAYS = 90;
@@ -62,7 +62,7 @@ export interface CardLevel {
   valid: boolean;
   /** What the level stands for, such as '25 working drones' */
   name: string;
-  /** The rest of the line: when and on which seed */
+  /** The rest of the line: when, and in which star system (the seed) */
   note: string;
 }
 
@@ -83,7 +83,7 @@ export function cardLevel(code: string): CardLevel | null {
 export function setLevel(code: string, level: number, day: number, seed: string): string {
   const rest = withoutLevel(code);
   const rung = LEVELS[level - 1];
-  const line = `// @level ${level} #${fingerprint(rest)} (${rung.name.charAt(0).toLowerCase() + rung.name.slice(1)} by day ${day}, seed ${seed})\n`;
+  const line = `// @level ${level} #${fingerprint(rest)} (${rung.name.charAt(0).toLowerCase() + rung.name.slice(1)} by day ${day}, in ${seed})\n`;
   // After the run of "// @field" lines at the top, if there is one
   const top = rest.match(/^(?:[ \t]*\/\/[^\n]*\n)*/)![0];
   const fields = top.split('\n').filter(l => /^[ \t]*\/\/[ \t]*@\w+/.test(l));

@@ -46,7 +46,7 @@ export interface BodyInfo {
   ores: string[];
 }
 
-export interface WorldView { star: string; arrival: number; bodies: BodyInfo[]; end: number; /** Each fleet's name, in fleet order */ fleets: string[] }
+export interface WorldView { /** The system's name: the seed */ system: string; star: string; arrival: number; bodies: BodyInfo[]; end: number; /** Each fleet's name, in fleet order */ fleets: string[] }
 
 export interface Flight { drone: number; role: string; fleet: number; from: number; to: number; progress: number }
 

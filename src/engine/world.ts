@@ -1,6 +1,7 @@
 // The system generator: a star, its planets and moons, asteroid clusters and
 // comets, each with deposits of ore. Bodies sit at fixed places (orbits
 // aren't simulated); travel depends on the distance between them.
+import { seedKey } from './seed.ts';
 import { Rng } from './rng.ts';
 import type { Ore } from './data.ts';
 
@@ -34,6 +35,8 @@ export interface Body {
 
 export interface World {
   seed: string;
+  /** The system's name, as the player wrote it (the seed); `seed` is the part of it that counts */
+  system: string;
   star: string;
   bodies: Body[];
   /** Where the first drones arrive: already surveyed */
@@ -72,8 +75,10 @@ function name(rng: Rng): string {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+/** The system a seed names: the seed is the system's name (#90), and only its letters and digits count */
 export function generateWorld(seed: string | number): World {
-  const rng = new Rng(seed).fork('world');
+  const key = seedKey(String(seed));
+  const rng = new Rng(key).fork('world');
   const star = name(rng);
   const bodies: Body[] = [];
   const place = (r: number) => { const a = rng.range(0, 2 * Math.PI); return { x: r * Math.cos(a), y: r * Math.sin(a) }; };
@@ -131,8 +136,8 @@ export function generateWorld(seed: string | number): World {
     const max = Math.round(rng.range(1500, 3000) / 100) * 100;
     arrival.deposits.push({ ore, abundance: rng.int(2, 3), reserve: max, max, refillPerDay: 2, updated: 0 });
   }
-  rareOres(new Rng(seed).fork('tier 3'), bodies, arrival.id);
-  return { seed: String(seed), star, bodies, arrival: arrival.id };
+  rareOres(new Rng(key).fork('tier 3'), bodies, arrival.id);
+  return { seed: key, system: String(seed).trim() || key, star, bodies, arrival: arrival.id };
 }
 
 /**
