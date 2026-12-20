@@ -37,6 +37,12 @@ const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
     .catch(async e => { throw new Error(`waited for the status to match ${re}, but it reads "${await p.textContent('#status')}"`, { cause: e }); });
 
 /** Goes to one of the site's pages, as its menu does */
+/** Adds a sample card through the + card at the end of the deck */
+async function addSample(p: Page, label: string): Promise<void> {
+  if (!(await p.isVisible('#add-card'))) await p.click('#deck-plus');
+  await p.selectOption('#add-card', { label });
+}
+
 async function go(p: Page, page: string): Promise<void> {
   await p.evaluate(pg => { location.hash = pg; }, page);
   await p.waitForSelector(`#page-${page}:not([hidden])`);
@@ -91,6 +97,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await download.saveAs(card);
     await p.selectOption('#sample', 'gap-runners');
     check(await p.textContent('#fleet-name') === 'Gap Runners Trading' && !(await p.textContent('#checks'))?.match(/error/i), 'a sample company loads with no errors');
+    const [download2] = await Promise.all([p.waitForEvent('download'), p.click('#save-card')]);
+    const card2 = join(dir, 'gap-runners-' + download2.suggestedFilename());
+    await download2.saveAs(card2);
     await p.selectOption('#sample', 'lesson1');
     check(await p.textContent('#fleet-name') === 'Lesson 1: One Drone', 'a sample loads');
     await p.setInputFiles('#file', card);
@@ -110,6 +119,17 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForSelector('#page-deck:not([hidden])');
     const saved1 = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[])[1].code);
     check(saved1.includes('// @version 2.1') && /Saved Deep Vein Mining/.test(await p.textContent('#deck-note') ?? ''), 'Save keeps the changes in the deck');
+    // The blank + card at the end of the deck imports several card images at once; a company already in the deck is refused
+    const n0 = await p.locator('#deck li').count();
+    const closed = !(await p.isVisible('#deck-import'));
+    await p.click('#deck-plus');
+    check(closed && await p.isVisible('#deck-import') && await p.isVisible('#deck-new') && !(await p.isVisible('#deck-plus')), 'the + card at the end of the deck opens the ways to add cards');
+    await p.setInputFiles('#deck-file', [card2, card]);
+    await p.waitForFunction(() => /Added|Couldn/.test(document.querySelector('#deck-note')?.textContent ?? ''), null, { timeout: 30000 });
+    const note1 = await p.textContent('#deck-note') ?? '';
+    check(await p.locator('#deck li').count() === n0 + 1 && /Added Gap Runners Trading/.test(note1) && /already has Deep Vein Mining/.test(note1),
+      `card images are imported into the deck together, and a duplicate company is refused: "${note1.slice(0, 120)}"`);
+    await p.click('#deck li:last-child button[aria-label^="Remove"]');
 
     // A short run at full speed, from the deck page
     await p.fill('#days', '20');
@@ -214,9 +234,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
     await go(p, 'deck');
     const before = await p.locator('#deck li').count();
-    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
+    await addSample(p, 'Gap Runners Trading');
     const companies = await p.locator('#deck li').count();
-    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
+    await addSample(p, 'Gap Runners Trading');
     check(await p.locator('#deck li').count() === companies && /already has Gap Runners Trading/.test(await p.textContent('#deck-note') ?? ''),
       'a card already in the deck is refused: every card is a different company');
     await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#deck img.deck-front')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
@@ -281,7 +301,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await setCode(p, (await code(p)) + '\n// changed in play\n');
     await p.click('#save-edit');
     await statusIs(p, /^Updated/, 30000);
-    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
+    await addSample(p, 'Gap Runners Trading');
     await p.click('#deck li:last-child button[aria-label^="Launch"]');
     await statusIs(p, /^Launched Gap Runners Trading/, 30000);
     check((await p.$$eval('#drone-company option', os => os.map(o => o.textContent ?? ''))).includes('Gap Runners Trading'), 'saving a card updates its company in play, and a card is launched while the game plays');
@@ -300,7 +320,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
 
     // A new card, written in the workshop and saved into the deck: an endless loop stops its company, naming the drone (this needs shared memory)
     await go(p, 'deck');
-    await p.selectOption('#add-card', { label: 'A new card…' });
+    await p.click('#deck-plus');
+    await p.click('#deck-new');
     await p.waitForSelector('#page-workshop:not([hidden])');
     await setCode(p, LOOP);
     await p.click('#save-edit');

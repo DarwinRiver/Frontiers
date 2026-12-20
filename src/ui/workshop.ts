@@ -188,11 +188,20 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     if (deck.some((e, j) => j !== i && nameOf(e.code) === n)) return `another card in the deck is also named ${n}: each company needs a name of its own (its "// @name" line).`;
     return undefined;
   };
+  // The blank card at the end of the deck: its + opens the ways to add cards
   const addSelect = $<HTMLSelectElement>('add-card');
-  addSelect.add(new Option('A new card…', '__new'));
   for (const [file, code] of Object.entries(samples)) if (file !== 'bootstrap') addSelect.add(new Option(Cards.describe(code).name, file));
-  addSelect.add(new Option('From a card or .js file…', '__file'));
   const deckFile = $<HTMLInputElement>('deck-file');
+  const addBox = $('deck-add'), addMenu = $('deck-add-menu'), plus = $<HTMLButtonElement>('deck-plus');
+  const openAdd = (open: boolean) => {
+    addMenu.hidden = !open; addBox.classList.toggle('open', open);
+    plus.setAttribute('aria-expanded', String(open));
+    if (open) $<HTMLButtonElement>('deck-import').focus(); else plus.focus();
+  };
+  plus.onclick = () => openAdd(true);
+  $('deck-add-close').onclick = () => openAdd(false);
+  $('deck-import').onclick = () => deckFile.click();
+  $('deck-new').onclick = () => { openAdd(false); edit(null); };
 
   const deckName = $<HTMLInputElement>('deck-name');
   deckName.value = localStorage.getItem(DECK_NAME) ?? '';
@@ -266,8 +275,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       }
       return li;
     }));
-    addSelect.disabled = deck.length >= MAX_DECK;
-    addSelect.options[0].text = deck.length >= MAX_DECK ? `at most ${MAX_DECK} cards` : 'a card…';
+    // A full deck has no blank card to add to
+    addBox.hidden = deck.length >= MAX_DECK;
     const note = $('deck-note');
     const counts = deck.length === 1 ? '1 company.' : `${deck.length} companies, all arriving together at the start.`;
     note.textContent = deckMessage ? `${deckMessage.text} ${counts}` : counts;
@@ -290,17 +299,25 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   addSelect.onchange = () => {
     const v = addSelect.value;
     addSelect.value = '';
-    if (v === '__file') deckFile.click();
-    else if (v === '__new') edit(null);
-    else if (v) addCard(samples[v], `Added the sample ${nameOf(samples[v])} to the deck.`);
+    if (v && !addCard(samples[v], `Added the sample ${nameOf(samples[v])} to the deck.`)) openAdd(false);
   };
+  /** Imports every chosen card image or .js file into the deck, in order, and says what came of each */
   deckFile.onchange = async () => {
-    const file = deckFile.files?.[0];
+    const files = [...(deckFile.files ?? [])];
     deckFile.value = '';
-    if (!file) return;
-    const code = await readCode(file);
-    if (code !== null) addCard(code, `Added ${file.name} to the deck. Read its code before you run it.`);
-    else tell(`${file.name} couldn't be added: ${notice?.text ?? 'it isn\'t a card'}`, 'error');
+    if (!files.length) return;
+    const added: string[] = [], refused: string[] = [];
+    for (const file of files) {
+      const code = await readCode(file);
+      if (code === null) { refused.push(`${file.name} (${(notice?.text ?? 'it isn\'t a card').replace(/^[^:]*: /, '')})`); continue; }
+      const why = addCard(code, '');
+      if (why) refused.push(`${file.name} (${why})`); else added.push(nameOf(code));
+    }
+    const parts: string[] = [];
+    if (added.length) parts.push(`Added ${added.join(', ')} to the deck. Read a card's code before you run it.`);
+    if (refused.length) parts.push(`Couldn't add ${refused.join('; ')}`);
+    tell(parts.join(' '), refused.length ? 'error' : 'ok');
+    if (added.length) openAdd(false);
   };
   /** Replaces the deck with a sample deck */
   function openSampleDeck(name: string): void {
