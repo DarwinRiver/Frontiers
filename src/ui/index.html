@@ -39,7 +39,7 @@
       <form id="setup" class="setup">
             <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
             <label>Seed <input id="seed" value="1" size="8"></label>
-            <label>Days <input id="days" type="number" min="1" max="3650" value="90" size="5"></label>
+            <label title="Leave it blank to play with no limit, until you stop the game">Days <input id="days" type="number" min="1" max="3650" value="" placeholder="no limit" size="7"></label>
             <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
             <button id="start" type="submit">Run</button>
             <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
@@ -48,12 +48,14 @@
           </form>
       <div class="run-controls" role="group" aria-label="Speed">
             <button id="pause" type="button" disabled>Pause</button>
+            <button id="stop" type="button" disabled title="End the game here: its score is final, and you can look back at it and save it">Stop</button>
             <span class="speeds" id="speeds"></span>
           </div>
     </div>
     <div class="progress"><div id="progress-bar"></div></div>
     <div class="lookback" id="lookback">
         <label for="day-slider">Look back</label>
+        <span class="review-note note" hidden>Pause or stop the game to look back.</span>
         <button id="day-prev" type="button" aria-label="The day before" disabled>‹</button>
         <input id="day-slider" type="range" min="0" max="0" step="1" value="0" disabled aria-describedby="day-label">
         <button id="day-next" type="button" aria-label="The day after" disabled>›</button>
@@ -75,9 +77,9 @@
     <div class="page-body narrow">
       <p class="lead">Six drones arrive at an asteroid with a little equipment and some credits. You write one JavaScript program for the whole fleet. Its drones mine, refine, make parts, build new drones and trade with each other, and nothing else reaches the colony from outside. How big an economy can your code grow before the clock runs out?</p>
       <ol class="steps">
-        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a fleet</h2><p>In the <a href="#workshop">workshop</a>, write a function for each kind of drone, or load a sample. Your program saves as a card image you can share.</p></li>
-        <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose. Storms damage modules; drones wear out and must build their replacements.</p></li>
-        <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>When it's over, look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
+        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>In the <a href="#workshop">workshop</a>, write a card: one company, whose drones all run your <code>company(me)</code>. Load a sample to start. A card saves as an image you can share.</p></li>
+        <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose, for as long as you like. Update a card's code or launch a new one while it plays. Storms damage modules; drones wear out and must build their replacements.</p></li>
+        <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>Pause or stop the game to look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
       </ol>
       <p>New to programming the game? Begin with <a href="#lessons">Lesson 1</a>, and keep the <a href="#guide">players' guide</a> open beside you.</p>
     </div>
@@ -96,6 +98,11 @@
               <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
               <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
               <span class="spacer"></span>
+              <span class="live-tools" id="live-tools" hidden>
+                <label>Update <select id="live-target" aria-label="Which companies in the game to update"></select></label>
+                <button type="button" id="update-live" title="Give the companies chosen this code now: their drones start it when they next act">Update in game</button>
+                <button type="button" id="launch-live" title="Launch this card into the game now, as a new company">Launch in game</button>
+              </span>
               <button type="button" id="save-card">Save as card</button>
               <button type="button" id="save-js">Save .js</button>
             </div>
@@ -160,7 +167,7 @@
     <section class="card score-card" id="score-card">
           <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
           <div class="score-cols">
-            <div><h3>Milestones</h3><p class="note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
+            <div><h3>Milestones</h3><p class="note" id="milestones-note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
             <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
               <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
               <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
@@ -234,7 +241,8 @@
             <th class="n">Best bid</th><th class="n">Best ask</th><th class="n">Wanted</th><th class="n">Offered</th>
           </tr></thead><tbody></tbody></table></div>
         </section>
-    <section class="card explorer-card" id="explorer-card">
+    <p class="review-note note" hidden>Pause or stop the game to look back: past days, the explorers and what went wrong open then.</p>
+    <section class="card explorer-card review-only" id="explorer-card">
           <div class="card-head">
             <h2>Market explorer</h2>
             <div class="toolbar">
@@ -276,7 +284,8 @@
           <p class="note" id="table-note"></p>
         </section>
     <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p></section>
-    <section class="card explorer-card" id="drone-explorer">
+    <p class="review-note note" hidden>Pause or stop the game to look back: past days, the explorers and what went wrong open then.</p>
+    <section class="card explorer-card review-only" id="drone-explorer">
           <div class="card-head"><h2 id="dx-title">Drone explorer</h2></div>
           <p class="note" id="dx-note">Click a drone in the table to follow it over the whole run.</p>
           <div class="ex-cols" id="dx-charts" hidden>
@@ -299,12 +308,13 @@
         <p class="page-subtitle">Where drones sat idle and what waited too long: the clues to a colony that stopped growing.</p></div>
     </header>
     <div class="page-body grid">
-    <section class="card findings-card" id="findings-card">
+    <p class="review-note note" hidden>Pause or stop the game to look back: past days, the explorers and what went wrong open then.</p>
+    <section class="card findings-card review-only" id="findings-card">
           <h2>What went wrong</h2>
           <p class="note" id="findings-note">Likely causes of a stall, found in the run's history once a few days have passed. Each points to where to look.</p>
           <ol class="findings" id="findings"></ol>
         </section>
-    <section class="card activity-card">
+    <section class="card activity-card review-only">
           <div class="card-head"><h2>What the drones did</h2>
             <div class="toolbar"><select id="act-fleet" aria-label="Which company" hidden></select><select id="act-role" aria-label="Which drones"></select></div></div>
           <p class="note" id="act-note">Drones at each activity, averaged over each day. Stuck: an action failed, or it waited with its hold full</p>
@@ -312,7 +322,7 @@
           <h3>Inactive drones</h3>
           <p class="note" id="idle-note">Drones idle or stuck all day, by how many days in a row. Click a day to look back at it and follow the drone inactive longest</p>
           <div class="ex-legend" id="lg-idle"></div><div class="ex-chart" id="ch-idle" aria-label="Drones inactive all day, by how many days in a row"></div></section>
-    <section class="card waits-card" id="waits-card">
+    <section class="card waits-card review-only" id="waits-card">
           <h2>How long things wait</h2>
           <p class="note">Every kind of wait at a glance. Time lost is how many waited times how long, so 10 units waiting 3 days is 30 unit-days; compare it within a row's kind. Ask about one to see it in detail below</p>
           <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th>Waiting now</th><th>Half within</th><th>1 in 10 over</th>

@@ -5,10 +5,11 @@ import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, initNav, reveal } from './nav.ts';
 import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
-import { hasCompany, type SampleDeck } from './workshop.ts';
+import { cardErrors, hasCompany, startOf, type Company, type SampleDeck } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
 import type { FleetDay } from '../run/stats.ts';
-import type { DroneDetail, FromSim, MarketRow, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
+import type { DroneDetail, FromSim, MarketRow, RunChange, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
+import { MAX_FLEETS } from '../engine/sim.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery, type WaitRow } from '../run/history.ts';
@@ -43,11 +44,27 @@ let inspecting: number | null = null;
 /** The past day being looked at, or null for now (#25) */
 let viewing: number | null = null;
 /** What this run is, for keeping its result */
-let setup: { seed: string; days: number; storms: boolean; fleet: string; code: string; fleets: number; deck: string; deckKey: string } | null = null;
+let setup: { seed: string; days: number | null; storms: boolean; fleet: string; code: string; fleets: number; deck: string; deckKey: string } | null = null;
+/** A game is playing (not over) */
+let running = false;
+/** Looking back is open while the game is paused or over (or before one starts) */
+const reviewOpen = (): boolean => !running || paused;
+/** For each company in the game, whether it plays the workshop's card (an update from the workshop can go to all of them) */
+let fromWorkshop: boolean[] = [];
+/** Cards launched mid-run, waiting to join: whether each is the workshop's card */
+let launching: boolean[] = [];
+/** Changes the player made in this game, kept to save and replay it */
+let changes: RunChange[] = [];
+/** An update sent to several companies at once: those still to answer, and how they went */
+let updating = { left: 0, done: [] as string[], failed: [] as string[] };
 let kept = false;
 
 /** A run's result, kept in this browser (no server) */
-interface Result { when: number; seed: string; days: number; storms: boolean; fleet: string; code: string; total: number; records: Record<string, number>;
+interface Result { when: number; seed: string; days: number; storms: boolean;
+  /** A game with no limit: days is how long it played until it was stopped */
+  open?: boolean;
+  /** The player changed code or launched cards while it played */
+  changed?: boolean; fleet: string; code: string; total: number; records: Record<string, number>;
   /** How many fleets played (1 if left out); with several, `fleet` names them all and `winner` the one that won */
   fleets?: number; winner?: string;
   /** The deck that played (#62): its name, a fingerprint of its cards, starts and days, and each company's line */
@@ -63,7 +80,8 @@ function fingerprint(text: string): string {
 
 // ---- Setup ------------------------------------------------------------------
 
-const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ }, __DECKS__);
+const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it is when Run is pressed */ }, __DECKS__,
+  { open: () => running && !replaying, launch: c => launchCompany(c) });
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => { if (page === 'deck') { workshop.showDeck(); showDeckResults(); } relayTechMap(); dirty = true; });
@@ -113,7 +131,98 @@ $('pause').onclick = () => {
   paused = !paused;
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   send({ type: 'pause', paused });
+  // Resuming closes looking back: back to the colony as it is now
+  if (!paused) { if (viewing !== null) view(null); else lookback(); }
+  if (!paused && running) status('Running.');
+  dirty = true;
 };
+$('stop').onclick = () => {
+  if (!running) return;
+  ($('stop') as HTMLButtonElement).disabled = true;
+  status('Stopping…');
+  send({ type: 'stop' });
+};
+
+// ---- Changing the game while it plays ----------------------------------------------
+
+/** A company's name in the game: its card and the drone it starts with; the same twice is numbered */
+function companyName(card: string, start: string): string {
+  const base = `${card} (${start})`, taken = new Set(world?.fleets ?? []);
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+/** Launches a card into the game now, as a new company */
+function launchCompany(c: Company): void {
+  if (!running || replaying || !world) return;
+  if ((world.fleets.length + launching.length) >= MAX_FLEETS) { status(`Couldn't launch ${c.name}: a game has at most ${MAX_FLEETS} companies.`); return; }
+  const bad = cardErrors(c.code)[0];
+  if (bad) { status(`Couldn't launch ${c.name}: ${bad}`); return; }
+  launching.push(c.code === workshop.code());
+  status(`Launching ${c.name}…`);
+  send({ type: 'add', name: companyName(c.name, c.start), start: c.start, source: c.code });
+}
+
+/** The workshop's tools for the game in play: which companies an update goes to */
+function liveTools(): void {
+  const open = running && !replaying && !!world;
+  $('live-tools').hidden = !open;
+  if (!open) return;
+  const target = $<HTMLSelectElement>('live-target');
+  const was = target.value;
+  const linked = fromWorkshop.filter(Boolean).length;
+  options(target, [
+    ...(linked ? [['linked', `every company playing this card (${linked})`] as [string, string]] : []),
+    ...world!.fleets.map((n, i) => [String(i), n] as [string, string]),
+  ], was);
+  if (![...target.options].some(o => o.value === was)) target.selectedIndex = 0;
+}
+
+$('update-live').onclick = () => {
+  if (!running || replaying) return;
+  const errors = workshop.errors();
+  if (errors.length) { status(`Couldn't update: ${errors[0]}`); return; }
+  const v = $<HTMLSelectElement>('live-target').value;
+  const targets = v === 'linked' ? fromWorkshop.flatMap((w, i) => (w ? [i] : [])) : v === '' ? [] : [Number(v)];
+  if (!targets.length) { status('Choose which company to update.'); return; }
+  updating = { left: targets.length, done: [], failed: [] };
+  for (const fleet of targets) send({ type: 'code', fleet, source: workshop.code() });
+  status(`Updating ${targets.length === 1 ? world!.fleets[targets[0]] : `${targets.length} companies`}…`);
+};
+$('launch-live').onclick = () => launchCompany({ name: workshop.name(), code: workshop.code(), start: startOf(workshop.code()), day: 0 });
+
+/** The simulation made (or couldn't make) a change the player asked for */
+function changed(m: Extract<FromSim, { type: 'changed' }>): void {
+  const c = m.change;
+  if (c.type === 'add') {
+    const ours = launching.shift() ?? false;
+    if (m.why !== undefined) { status(`Couldn't launch ${c.name}: ${m.why}.`); return; }
+    world!.fleets.push(c.name);
+    fromWorkshop.push(ours);
+    const companies = $<HTMLSelectElement>('drone-company');
+    companies.hidden = world!.fleets.length < 2;
+    options(companies, [['', 'Every company'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])], companies.value);
+    for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = world!.fleets.length < 2;
+    status(`Launched ${c.name}: it arrives now with its first drone.`);
+  } else {
+    const name = world?.fleets[c.fleet] ?? `company ${c.fleet + 1}`;
+    if (m.why === undefined) fromWorkshop[c.fleet] = c.source === workshop.code();   // it now plays the workshop's code, if that was sent
+    if (!replaying) {
+      (m.why === undefined ? updating.done : updating.failed).push(name);
+      if (--updating.left <= 0) {
+        const { done, failed } = updating;
+        status((done.length ? `Updated ${done.length === 1 ? done[0] : `${done.length} companies`}: their drones start the new code as they next act.` : '') +
+          (failed.length ? ` Couldn't update ${failed.join(', ')}: ${m.why ?? 'see the events'}. ${failed.length === 1 ? 'It carries' : 'They carry'} on with the old code.` : ''));
+      }
+    }
+    if (m.why !== undefined) return;
+  }
+  if (!replaying) changes.push(c);
+  liveTools();
+  dirty = true;
+}
 $<HTMLInputElement>('whole').onchange = e => { mapState.whole = (e.target as HTMLInputElement).checked; dirty = true; };
 let filterTimer = 0;
 $<HTMLInputElement>('filter').oninput = e => {
@@ -164,9 +273,9 @@ function openRun(text: string, name: string): void {
   replaying = r;
   // Show the run's settings in the header; the workshop's code is left as it is
   $<HTMLInputElement>('seed').value = r.seed;
-  $<HTMLInputElement>('days').value = String(r.days);
+  $<HTMLInputElement>('days').value = r.days === null ? '' : String(r.days);
   $<HTMLInputElement>('storms').checked = r.storms;
-  launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets });
+  launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets, changes: r.changes, stopRound: r.stopRound });
 }
 
 // ---- Looking back (#25) -------------------------------------------------------
@@ -174,6 +283,7 @@ function openRun(text: string, name: string): void {
 const slider = $<HTMLInputElement>('day-slider');
 /** Look at the end of a past day, or now (null) */
 function view(day: number | null): void {
+  if (day !== null && !reviewOpen()) { status('Pause or stop the game to look back at a past day.'); return; }
   const ended = last?.daysEnded ?? 0;
   viewing = day === null || day >= ended ? null : Math.max(0, day);
   slider.value = String(viewing ?? ended);
@@ -184,7 +294,7 @@ function lookback(): void {
   const ended = last?.daysEnded ?? 0;
   slider.max = String(ended);
   if (document.activeElement !== slider) slider.value = String(viewing ?? ended);
-  slider.disabled = ended === 0;
+  slider.disabled = ended === 0 || !reviewOpen();
   $<HTMLButtonElement>('day-prev').disabled = ended === 0 || viewing === 0;
   $<HTMLButtonElement>('day-next').disabled = viewing === null;
   $<HTMLButtonElement>('day-now').disabled = viewing === null;
@@ -242,7 +352,9 @@ let ended: { ended: string } | null = null;
 function start(): void {
   const errors = workshop.errors();
   if (errors.length) { status(`Fix the code first: ${errors[0]}`); go('workshop'); return; }
-  const days = Math.max(1, Math.min(3650, Number($<HTMLInputElement>('days').value) || 90));
+  // Blank: no limit, until the player stops the game
+  const given = $<HTMLInputElement>('days').value.trim();
+  const days = given === '' ? null : Math.max(1, Math.min(3650, Math.round(Number(given)) || 90));
   // The deck's companies (#62): the same card more than once is told apart by the drone it starts with
   const fleets = workshop.deck().map(c => ({ name: c.name, source: c.code, start: c.start, day: c.day }));
   // Each company is named by its card and the drone it starts with; the same twice is numbered
@@ -263,6 +375,10 @@ function start(): void {
 function launch(r: NonNullable<typeof recipe>): void {
   recipe = r;
   ended = null;
+  running = true;
+  fromWorkshop = replaying ? r.fleets.map(() => false) : workshop.linked().slice(0, r.fleets.length);
+  launching = []; changes = [];
+  ($('stop') as HTMLButtonElement).disabled = false;
   $<HTMLButtonElement>('save-run').disabled = true;
   if (currentPage() === 'workshop' || currentPage() === 'home') go('colony');
   worker?.terminate();
@@ -287,9 +403,12 @@ function launch(r: NonNullable<typeof recipe>): void {
   kept = replaying !== null;
   const several = fleets.length > 1;
   for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = !several;
-  send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms });
-  if (replaying) status(`Replaying a saved run: ${setup.fleet}, seed ${r.seed}, ${days} days…`);
+  send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms,
+    ...(r.changes ? { changes: r.changes } : {}), ...(r.stopRound !== undefined ? { stopRound: r.stopRound } : {}) });
+  if (replaying) status(`Replaying a saved run: ${setup.fleet}, seed ${r.seed}, ${days === null ? 'no limit' : `${days} days`}…`);
   showResults(null);
+  liveTools();
+  workshop.showDeck();
 }
 
 function status(text: string): void { $('status').textContent = text; }
@@ -302,7 +421,7 @@ function status(text: string): void { $('status').textContent = text; }
  */
 function earnLevel(score: Scorecard): string {
   // A deck of the workshop's card alone (in any number of companies)
-  if (!recipe || replaying || !recipe.storms || new Set(recipe.fleets.map(f => f.source)).size !== 1) return '';
+  if (!recipe || replaying || !recipe.storms || recipe.changes?.length || new Set(recipe.fleets.map(f => f.source)).size !== 1) return '';
   const ran = recipe.fleets[0].source, now = workshop.code();
   // Only for the code that ran, unchanged since
   if (withoutLevel(now) !== withoutLevel(ran)) return '';
@@ -325,6 +444,7 @@ function receive(m: FromSim): void {
     companies.hidden = world.fleets.length < 2;
     options(companies, [['', 'Every company'], ...world.fleets.map((n, i) => [String(i), n] as [string, string])], '');
     $('map-title').textContent = `The ${m.world.star} system`;
+    liveTools();
     dirty = true;
   } else if (m.type === 'tick') {
     rows.push(...m.rows);
@@ -336,14 +456,25 @@ function receive(m: FromSim): void {
     last = m;
     addEvents(m.events);
     dirty = true;
-  } else if (m.type === 'done') {
+  } else if (m.type === 'changed') changed(m);
+  else if (m.type === 'done') {
+    running = false;
     ($('pause') as HTMLButtonElement).disabled = true;
+    ($('stop') as HTMLButtonElement).disabled = true;
+    // What the player changed while it played, and where they stopped it, so a replay does the same
+    if (recipe && !replaying) {
+      if (changes.length) recipe.changes = changes;
+      if (m.ended === 'player') recipe.stopRound = m.rounds;
+    }
+    liveTools();
+    workshop.showDeck();
     const names = world?.fleets ?? [];
     const why = names.length > 1
-      ? (m.ended === 'stopped' ? 'Every company was stopped.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : 'The run is over.') +
+      ? (m.ended === 'player' ? `You stopped the game on ${dayName(Math.floor((last?.time ?? 0) / 1440))}.` : m.ended === 'stopped' ? 'Every company was stopped.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : 'The run is over.') +
         m.fleets.map((f, i) => f.why ? ` ${names[i]} was stopped: ${f.why}.` : '').join('')
+      : m.ended === 'player' ? `You stopped the game on ${dayName(Math.floor((last?.time ?? 0) / 1440))}.`
       : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The company was stopped: ${m.why}`;
-    if (m.ended === 'time' && last) keep(last.score);
+    if ((m.ended === 'time' || m.ended === 'player') && last) keep(last.score);
     const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };
     $<HTMLButtonElement>('save-run').disabled = false;
@@ -382,9 +513,11 @@ function render(): void {
   const t = last;
   const day = t ? t.time / 1440 : 0;
   if (t && !paused && $('status').textContent?.startsWith('Starting')) status('Running.');
-  if (t && paused) status('Paused.');
-  $('progress-bar').style.width = `${Math.min(100, day / (world.end / 1440) * 100)}%`;
-  $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(Math.min(Math.floor(day), Math.ceil(world.end / 1440) - 1))} of ${Math.round(world.end / 1440)}`;
+  if (t && paused && running && !/^(Updated|Launched|Couldn't)/.test($('status').textContent ?? '')) status('Paused. Look back now: the day slider, the explorers and "Why it stalled" are open until you resume.');
+  document.body.classList.toggle('live', !reviewOpen());
+  const len = setup?.days ?? null;
+  $('progress-bar').style.width = len ? `${Math.min(100, day / len * 100)}%` : '0';
+  $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(len ? Math.min(Math.floor(day), len - 1) : Math.floor(day))}${len ? ` of ${len}` : ''}`;
   tiles(t);
   drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) go('drones'); });
   if (!t) return;
@@ -407,8 +540,8 @@ function tiles(t: Tick | null): void {
   const today = past ?? t?.current;
   const when = past ? 'that day' : 'today';
   const items: [string, string][] = [
-    [t && world ? dayName(t.viewing ?? Math.min(Math.floor(t.time / 1440), Math.ceil(world.end / 1440) - 1)) : '–',
-      past ? `looking back (of ${Math.round(world!.end / 1440)})` : `of ${world ? Math.round(world.end / 1440) : '–'}`],
+    [t && world ? dayName(t.viewing ?? (setup?.days ? Math.min(Math.floor(t.time / 1440), setup.days - 1) : Math.floor(t.time / 1440))) : '–',
+      past ? `looking back${setup?.days ? ` (of ${setup.days})` : ''}` : setup?.days ? `of ${setup.days}` : 'no limit'],
     [num(t?.score.total ?? 0), (world?.fleets.length ?? 1) > 1 ? 'colony points' : 'points'],
     ...(t?.score.fleets && t.score.fleets.length > 1 ? [[world!.fleets[t.score.fleets.find(s => s.place === 1)!.fleet] ?? '–', 'leads'] as [string, string]] : []),
     [num(t?.totals.drones ?? 6), 'working drones'],
@@ -1132,6 +1265,9 @@ function inspector(d: DroneDetail | null): void {
 function scorecard(card: Scorecard): void {
   $('score-total').textContent = num(card.total);
   $('score-state').textContent = card.final ? 'final' : 'so far';
+  $('milestones-note').textContent = setup && setup.days === null
+    ? 'Full points if reached at the start, a quarter after a year (no limit: scored as if 365 days long)'
+    : 'Full points if reached at the start, a quarter at the end';
   $('milestones').replaceChildren(...card.milestones.map(m => {
     const li = document.createElement('li');
     const done = m.time !== undefined;
@@ -1185,8 +1321,10 @@ function scorecard(card: Scorecard): void {
 function keep(card: Scorecard): void {
   if (!setup || kept) return;
   kept = true;
-  const r: Result = { when: Date.now(), ...setup, total: card.total,
-    records: Object.fromEntries(card.records.map(x => [x.id, x.points])) };
+  const played = Math.max(1, Math.ceil((last?.time ?? 0) / 1440));
+  const r: Result = { when: Date.now(), ...setup, days: setup.days ?? played, total: card.total,
+    records: Object.fromEntries(card.records.map(x => [x.id, x.points])),
+    ...(setup.days === null ? { open: true } : {}), ...(changes.length ? { changed: true } : {}) };
   if (card.fleets && world) {
     r.winner = card.fleets.filter(s => s.place === 1).map(s => world!.fleets[s.fleet]).join(' and ');
     r.companies = card.fleets.map(s => ({ name: world!.fleets[s.fleet], points: s.points, place: s.place }));
@@ -1219,7 +1357,7 @@ function showDeckResults(): void {
   $('deck-results').querySelector('tbody')!.replaceChildren(...mine.slice(0, 12).map(r => {
     const tr = document.createElement('tr');
     const when = new Date(r.when).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    for (const [text, cls] of [[when, ''], [r.seed, ''], [num(r.days), 'n'], [r.storms ? 'on' : 'off', ''], [best(r), ''], [num(r.total), 'n']]) {
+    for (const [text, cls] of [[when, ''], [r.seed, ''], [num(r.days) + (r.open ? ' (no limit)' : ''), 'n'], [r.storms ? 'on' : 'off', ''], [best(r) + (r.changed ? ' (changed in play)' : ''), ''], [num(r.total), 'n']]) {
       const td = document.createElement('td');
       td.textContent = text; if (cls) td.className = cls;
       tr.appendChild(td);
@@ -1232,21 +1370,23 @@ function showDeckResults(): void {
 function showResults(now: Result | null): void {
   if (!setup) return;
   const s = setup;
-  const same = results().filter(r => r.seed === s.seed && r.days === s.days && r.storms === s.storms)
+  // A game with no limit is compared with other games with no limit, however long each played
+  const same = results().filter(r => r.seed === s.seed && r.storms === s.storms && (s.days === null ? r.open : !r.open && r.days === s.days))
     .sort((a, b) => b.total - a.total);
+  const length = s.days === null ? 'no limit' : `${s.days} days`;
   const rank = now ? same.findIndex(r => r.when === now.when) : -1;
   $('results-note').textContent = same.length
-    ? `Seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
+    ? `Seed ${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
       (now ? `; this run places ${same.filter(r => r.total > now.total).length + 1}` +
         (same.filter(r => r.total === now.total).length > 1 ? ' (tied).' : '.') : '.')
-    : `No earlier runs of seed ${s.seed}, ${s.days} days, storms ${s.storms ? 'on' : 'off'} in this browser.`;
+    : `No earlier runs of seed ${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'} in this browser.`;
   const shown = same.slice(0, 8);
   if (rank >= 8) shown.push(same[rank]);
   $('results').querySelector('tbody')!.replaceChildren(...shown.map(r => {
     const tr = document.createElement('tr');
     if (now && r.when === now.when) tr.className = 'this';
     const when = new Date(r.when).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    for (const [text, cls] of [[when, ''], [r.deck ?? `${r.fleet} (${r.code.slice(0, 4)})`, ''], [best(r), ''], [num(r.total), 'n']]) {
+    for (const [text, cls] of [[when, ''], [(r.deck ?? `${r.fleet} (${r.code.slice(0, 4)})`) + (r.open ? `, ${num(r.days)} days` : '') + (r.changed ? ' (changed in play)' : ''), ''], [best(r), ''], [num(r.total), 'n']]) {
       const td = document.createElement('td');
       td.textContent = text; if (cls) td.className = cls;
       tr.appendChild(td);

@@ -225,6 +225,40 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `a sample deck opens on the Deck page (${specialists.length} Specialist companies)`);
     await p.click('#deck-reset');
 
+    // A game with no limit: looking back opens only while paused or stopped; code can be updated
+    // and cards launched while it plays; Stop ends it, and its save replays the changes exactly
+    await go(p, 'workshop');
+    await p.fill('#days', '');
+    await p.click('#speeds button:has-text("10 days/s")');
+    await p.click('#start');
+    await p.waitForFunction(() => document.body.classList.contains('live'), null, { timeout: 30000 });
+    await go(p, 'diagnostics');
+    check(await p.isVisible('#page-diagnostics .review-note') && !(await p.isVisible('#findings-card')) && /no limit|Running: Day \d+$/.test(await p.textContent('#nav-run') ?? ''),
+      'with no limit, the game plays on and looking back is closed while it does');
+    // Once a day has ended, there is something to look back at
+    await p.waitForFunction(() => Number((document.querySelector('#day-slider') as HTMLInputElement).max) > 0, null, { timeout: 30000 });
+    await p.click('#pause');
+    await p.waitForFunction(() => !document.body.classList.contains('live'));
+    check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
+    await p.click('#pause');
+    await go(p, 'workshop');
+    await p.click('#update-live');
+    await statusIs(p, /^Updated/, 30000);
+    await p.selectOption('#sample', 'trader');
+    await p.click('#launch-live');
+    await statusIs(p, /^Launched Trader/, 30000);
+    check((await p.$$eval('#live-target option', os => os.map(o => o.textContent ?? ''))).some(t => t.startsWith('Trader')), 'code is updated and a card is launched while the game plays');
+    await p.click('#stop');
+    await statusIs(p, /You stopped the game/, 30000);
+    check(await p.textContent('#score-state') === 'final' && await p.isEnabled('#save-run'), 'Stop ends the game with a final score');
+    const [liveSave] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
+    const liveFile = join(dir, liveSave.suggestedFilename());
+    await liveSave.saveAs(liveFile);
+    await p.setInputFiles('#run-file', liveFile);
+    await statusIs(p, /replay ended/, 120000);
+    check(/exactly as the saved run did/.test(await p.textContent('#status') ?? ''), 'a saved game with changes made in play replays exactly');
+    await p.fill('#days', '20');
+
     // An endless loop stops the fleet, naming the drone (this needs shared memory)
     await go(p, 'workshop');
     await p.fill('.code-input', LOOP);

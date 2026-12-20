@@ -348,3 +348,11 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 #standings th.n, #standings td.n { width: auto; padding-left: 1em; }
 #standings td:first-child, #standings th:first-child { width: 2em; }
 .lessons-head { margin: 1.6em 0 .2em; font-size: 20px; }
+
+/* While the game plays, looking back is closed: pause or stop it to look back */
+body.live .review-only { display: none; }
+body.live .review-note[hidden] { display: block; }
+body.live .lookback .review-note[hidden] { display: inline; }
+body.live .lookback > :not(label):not(.review-note) { display: none; }
+.live-tools { display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.live-tools[hidden] { display: none; }

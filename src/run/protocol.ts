@@ -8,8 +8,24 @@ import type { DayRow } from './stats.ts';
 /** daysPerSecond: game days a real second, or 'max' for as fast as it goes */
 export type Speed = number | 'max';
 
+/**
+ * A change the player made mid-run (a company's code updated, or a card
+ * launched as a new company), with the round it was made before: a saved run
+ * keeps them, so a replay makes each at the same point
+ */
+export type RunChange =
+  | { round: number; type: 'code'; fleet: number; source: string }
+  | { round: number; type: 'add'; name: string; start: string; source: string };
+
 export type ToSim =
-  | { type: 'start'; seed: string; days: number; fleets: { name: string; source: string; start?: string; day?: number }[]; speed: Speed; storms: boolean }
+  /** days: null for no limit (until the player stops it); changes: a replay's recorded changes */
+  | { type: 'start'; seed: string; days: number | null; fleets: { name: string; source: string; start?: string; day?: number }[]; speed: Speed; storms: boolean; changes?: RunChange[]; /** A replay of a run the player stopped: the rounds it had played */ stopRound?: number }
+  /** The player stops the run */
+  | { type: 'stop' }
+  /** A company's code, updated mid-run */
+  | { type: 'code'; fleet: number; source: string }
+  /** A card launched mid-run, as a new company */
+  | { type: 'add'; name: string; start: string; source: string }
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }
@@ -117,12 +133,16 @@ export interface Tick {
   /** What went wrong: likely causes of a stall, from the days that have ended (#25) */
   findings: Finding[];
   paused: boolean;
+  /** Looking back is open (the game is paused or over): past days, the explorers, what went wrong and wait times are filled in only then */
+  review: boolean;
 }
 
 export type FromSim =
   | { type: 'world'; world: WorldView }
   | Tick
-  | { type: 'done'; ended: string; why?: string; decisions: number; ms: number; stopped: { drone: number; why: string }[];
+  | { type: 'done'; /** Rounds played */ rounds: number; ended: string; why?: string; decisions: number; ms: number; stopped: { drone: number; why: string }[];
       /** Each fleet: why its program was stopped, if it was */
       fleets: { why?: string }[] }
+  /** A change the player asked for: made (with the company it changed or added), or why not */
+  | { type: 'changed'; change: RunChange; fleet?: number; why?: string }
   | { type: 'error'; why: string };
