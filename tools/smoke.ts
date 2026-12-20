@@ -306,7 +306,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const firstName = firstCode.match(/@name (.*)/)![1].trim();
     const replacement = join(dir, 'replacement.js');
     writeFileSync(replacement, firstCode.replace(/@name .*/, '@name Second Sight'));
-    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#deck li:nth-child(1) button[aria-label^="Replace"]')]);
+    await p.click('#deck li:nth-child(1) button[aria-label^="Replace"]');
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#deck li:nth-child(1) .deck-replace button.primary')]);
     await chooser.setFiles(replacement);
     await statusIs(p, /^Updated Second Sight \(which took over/, 30000);
     const companiesNow = await p.$$eval('#drone-company option', os => os.map(o => o.textContent ?? ''));
@@ -354,6 +355,11 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForSelector('#page-deck:not([hidden])');
     await p.click('#start');
     check(/Fix the deck first: Loop/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');
+    // Replace with a sample card
+    await p.click('#deck li:has-text("Loop") button[aria-label^="Replace"]');
+    await p.selectOption('#deck li:has-text("Loop") .deck-replace select', { label: 'Pioneer Mining' });
+    check(await p.locator('#deck li:has-text("Loop")').count() === 0 && await p.locator('#deck li:has-text("Pioneer Mining")').count() === 1
+      && /Replaced Loop with Pioneer Mining/.test(await p.textContent('#deck-note') ?? ''), 'Replace can put a sample card in a card\'s place');
     check(await p.locator('#scenario, #storms').count() === 0, 'the menu has no scenario or storms options');
 
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

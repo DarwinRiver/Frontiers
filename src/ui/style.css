@@ -347,6 +347,8 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-tools { display: flex; flex-wrap: wrap; gap: .3em; }
 .deck-tools button { padding: .15em .5em; font-size: 13px; }
 .deck-why { margin: 0; color: #e66; font-size: 13px; }
+.deck-replace { display: flex; flex-direction: column; gap: .35em; padding: .5em; border: 1px dashed var(--line); border-radius: 6px; }
+.deck-replace button, .deck-replace select { font-size: 13px; }
 
 .table-scroll { overflow-x: auto; }
 #standings-box { margin-top: .8em; border-top: 1px solid var(--line); padding-top: .4em; }
