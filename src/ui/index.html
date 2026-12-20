@@ -120,16 +120,27 @@
     <div class="page-body">
       <div class="deck-bar toolbar">
         <label>Name <input type="text" id="deck-name" maxlength="60" placeholder="My deck"></label>
-        <label>Add <select id="add-card"><option value="">a card…</option></select></label>
         <label>Sample deck <select id="sample-deck"><option value="">Open a sample deck…</option></select></label>
-        <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" hidden>
         <span class="spacer"></span>
         <button type="button" id="open-deck">Open a deck…</button>
         <input type="file" id="deck-input" accept=".json,application/json" hidden>
         <button type="button" id="save-deck">Save deck</button>
       </div>
       <p class="note" id="deck-note" aria-live="polite"></p>
-      <ol id="deck" class="deck-grid"></ol>
+      <div class="deck-grid">
+        <ol id="deck"></ol>
+        <div class="deck-add" id="deck-add">
+          <button type="button" class="deck-plus" id="deck-plus" aria-expanded="false" aria-controls="deck-add-menu" title="Add cards to the deck"><span aria-hidden="true">+</span><span class="sr">Add cards to the deck</span></button>
+          <div class="deck-add-menu" id="deck-add-menu" hidden>
+            <button type="button" id="deck-import" class="primary">Import cards from your computer…</button>
+            <small>Pick one or more card images (or .js files). Each becomes a company in the deck.</small>
+            <button type="button" id="deck-new">Write a new card</button>
+            <select id="add-card" aria-label="Add a sample card"><option value="">Add a sample card…</option></select>
+            <button type="button" id="deck-add-close" class="link">Close</button>
+          </div>
+          <input type="file" id="deck-file" accept="image/*,.js,.txt,text/javascript" multiple hidden>
+        </div>
+      </div>
       <h2 class="deck-results-head">Results of this deck</h2>
       <p class="note" id="deck-results-note"></p>
       <table id="deck-results" class="records" hidden><thead><tr><th>When</th><th>Seed</th><th class="n">Days</th><th>Storms</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>

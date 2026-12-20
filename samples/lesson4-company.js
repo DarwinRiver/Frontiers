@@ -41,12 +41,12 @@
 //
 // TRY THIS
 // - Play it in a deck: on the Deck page pick "Specialists" under Sample
-//   deck, Remove Deep Vein Mining, then Add "Lesson 4: Ore Company". Press
-//   Run. The Companies table under the score shows how your company does
+//   deck, Remove Deep Vein Mining, then press the + card at the end of the
+//   deck and add the sample "Lesson 4: Ore Company". Press Run. The Companies table under the score shows how your company does
 //   against the others, and Trade by company (on the Economy page) shows
 //   who it sells to.
-// - Two of it: Add "A new card…", paste this code into it, give it a
-//   name of its own, and Save. Do two ore companies compete, or does the
+// - Two of it: press the + card, choose "Write a new card", paste this
+//   code into it, give it a name of its own, and Save. Do two ore companies compete, or does the
 //   colony need both?
 // - Prices: change MARKUP and FLOOR. Too high and ore sits unsold (Why it
 //   stalled will say so); too low and your company stays poor.
