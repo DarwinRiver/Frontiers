@@ -250,7 +250,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check((await p.$$eval('#live-target option', os => os.map(o => o.textContent ?? ''))).some(t => t.startsWith('Trader')), 'code is updated and a card is launched while the game plays');
     await p.click('#stop');
     await statusIs(p, /You stopped the game/, 30000);
-    check(await p.textContent('#score-state') === 'final' && await p.isEnabled('#save-run'), 'Stop ends the game with a final score');
+    // The scorecard is redrawn on the next frame
+    const final = await p.waitForFunction(() => document.querySelector('#score-state')?.textContent === 'final', null, { timeout: 10000 }).then(() => true, () => false);
+    check(final && await p.isEnabled('#save-run'), 'Stop ends the game with a final score');
     const [liveSave] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
     const liveFile = join(dir, liveSave.suggestedFilename());
     await liveSave.saveAs(liveFile);
