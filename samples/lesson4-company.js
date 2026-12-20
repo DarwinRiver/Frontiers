@@ -43,7 +43,7 @@
 // - Play it in a deck: on the Deck page pick "Specialists" under Sample
 //   deck, Remove Deep Vein Mining, then press the + card at the end of the
 //   deck and add the sample "Lesson 4: Ore Company". Press Run. The Companies table under the score shows how your company does
-//   against the others, and Trade by company (on the Economy page) shows
+//   against the others, and Trade by company (on the Trends page) shows
 //   who it sells to.
 // - Two of it: press the + card, choose "Write a new card", paste this
 //   code into it, give it a name of its own, and Save. Do two ore companies compete, or does the
@@ -53,7 +53,7 @@
 // - Growth: lower GROW_AT. Does your company grow faster, or go broke
 //   buying hull kits?
 // - Spending: set RICH to 100000, so it never spends. Run the same seed
-//   again: Money by company (on the Economy page) shows where the credits
+//   again: Money by company (on the Trends page) shows where the credits
 //   go, and Why it stalled says what happens to the colony.
 // - Where it struggles: in a 180-day game the home asteroid's ferrite runs
 //   out after a month or two (the Ore left chart shows it), and these
