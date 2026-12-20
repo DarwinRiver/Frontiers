@@ -1,11 +1,11 @@
 // The fleet worker (#5): runs the player's program, in its own Web Worker
 // (browser) or worker thread (Node), cut off from the page and the network.
 //
-// The program is a collection of functions. Every drone is launched with the
-// name of one of them, the part of its identity before any ':' ('miner' or
-// 'miner:silicate' runs async function miner(me)), and runs it for its whole
-// life: called again each time it returns. Everything else in the program is
-// shared functions and values the drones' functions call on. Actions are awaited: each records the drone's next action
+// The program is a card: one company. Every drone of the company runs its
+// async function company(me) for its whole life, called again each time it
+// returns; the program decides each drone's job itself (from its modules,
+// what it remembers, or the identity it was launched with, which is only
+// text). Everything else in the program is shared functions and values. Actions are awaited: each records the drone's next action
 // and returns a promise the next round settles with its result. Looking
 // around (me.cargo, me.market(), world.bodies, ...) reads the data the round
 // brought, with no call to the engine.
@@ -15,7 +15,7 @@
 // host can read it, to name a drone that loops forever.
 //
 // Mistakes are caught and explained: a missing await, waiting for something
-// that is not an action, an error (with its line), a missing function, a
+// that is not an action, an error (with its line), no company function, a
 // drone acting for another. That drone stops; the others carry on.
 //
 // Drones talk only through the market. Each drone runs its own copy of the
@@ -348,15 +348,10 @@ class Me {
   scrap(good: string, n?: number) { return this._act({ type: 'scrap', good, ...(n === undefined ? {} : { n }) } as Action); }
   /**
    * Launches a new drone from a hull kit in its hold (a big drone from frame 'hull kit II', a station from 'station frame'),
-   * giving it credits: it starts with empty slots and an empty tank. Its identity names the function it runs,
-   * with anything after a ':' for it to read ('miner:silicate' runs miner(me))
+   * giving it credits: it starts with empty slots and an empty tank. It runs company(me) like every drone
+   * of the company; its identity is text it can read, such as 'miner:silicate'
    */
   launch(identity: string, credits = 0, frame?: string) {
-    const name = functionOf(String(identity));
-    if (!programNames.includes(name)) {
-      this._acted++;
-      return Promise.resolve({ ok: false, why: `the program has no function called ${name || '(none)'} for it to run: add async function ${name || 'name'}(me) { ... }` } as Result);
-    }
     return this._act(opt({ type: 'launch', identity, credits, frame } as unknown as Action));
   }
   /** Fits a module from its hold: into a free slot, or in place of its most worn one of that type (scrapped) */
@@ -426,15 +421,14 @@ function opt<T extends object>(a: T): Action {
 type Program = (me: Me) => unknown;
 /** The program's top-level functions, by name */
 type Programs = Record<string, Program | undefined>;
-/** The function a drone runs: its identity up to the first ':' */
-export const functionOf = (identity: string) => identity.split(':')[0].trim();
+/** The function every drone of a company runs */
+export const ENTRY = 'company';
 /** Names the program may define at its top level: function declarations and const, let and var names */
 function declaredNames(source: string): string[] {
   const names = new Set<string>();
   for (const m of source.matchAll(/\b(?:function\s*\*?\s*|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)) names.add(m[1]);
   return [...names].filter(n => !RESERVED.has(n) && !OWN.includes(n));
 }
-let programNames: string[] = [];
 /** Makes a drone's own copy of the program, and returns its drone function */
 let factory: (...args: unknown[]) => Programs;
 let hidden: undefined[] = [];
@@ -472,14 +466,14 @@ function next(): void {
 }
 
 function start(d: Me): void {
-  const name = functionOf(d.identity);
+  const name = ENTRY;
   let fn: Program | undefined;
   try {
     // Its own copy of the program: its variables are its own
     fn = makeProgram(d)[name];
   }
   catch (e) { return stop(d, describe(e)); }
-  if (typeof fn !== 'function') return stop(d, `the program has no function called ${name} for it to run: add async function ${name}(me) { ... }`);
+  if (typeof fn !== 'function') return stop(d, `the program has no company function: add async function company(me) { ... }`);
   const own = fn;
   // Its function, called again each time it returns; if it took no action, it waits a minute first
   const run = async (): Promise<void> => {
@@ -561,11 +555,9 @@ function init(m: Extract<ToWorker, { type: 'init' }>): void {
     const declared = declaredNames(m.source).filter(n => !names.includes(n));
     factory = new Function(...OWN, ...names, `"use strict";${m.source}\n;return {${declared.map(n => `${JSON.stringify(n)}: typeof ${n} === 'function' ? ${n} : undefined`).join(', ')}};`) as typeof factory;
     lockdown();
-    // A first copy, to check the program loads, and which functions it has
+    // A first copy, to check the program loads and has the function its drones run
     const first = makeProgram(null);
-    programNames = declared.filter(n => typeof first[n] === 'function');
-    const missing = [...new Set((m.starting ?? []).map(functionOf))].filter(n => !programNames.includes(n));
-    if (missing.length) error = `the program has no function for the starting ${missing.length === 1 ? 'drone' : 'drones'}: add ${missing.map(n => `async function ${n}(me) { ... }`).join(', ')}`;
+    if (typeof first[ENTRY] !== 'function') error = 'the program has no company function, which every drone of the company runs: add async function company(me) { ... }';
   } catch (e) {
     error = `the program has an error: ${describe(e)}`;
   }

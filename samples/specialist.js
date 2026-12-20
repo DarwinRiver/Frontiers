@@ -3,8 +3,9 @@
 // @name Specialist
 // @description A company that does one job. Its drones are all of the kind it started as, and it launches another only when the colony lacks that kind. Play several, starting as different kinds, to make a colony.
 // @designer Frontiers
-// @version 1.2
+// @version 2.0
 // @colour teal
+// @start explorer, miner, refiner, manufacturer, assembler, transporter
 //
 // A card for decks (#62). It is the Starter's code with one change: a company
 // keeps to its own kind of drone. The Starter launches whichever kind the
@@ -848,4 +849,15 @@ async function explorer(me) {
     if (!await refuelFor(me, next.id)) { await me.wait(6); return; }
   }
   if ((await me.travel(next.id)).ok) await me.survey();
+}
+
+// ---- The company ---------------------------------------------------------------
+// Every drone of the company runs company(me). This card gives each drone its job
+// by the identity it was launched with, up to any ':' ('miner:silicate' is a
+// miner). A company's first drone is launched as the kind it starts as.
+const JOBS = { explorer, miner, refiner, manufacturer, assembler, transporter };
+async function company(me) {
+  const job = JOBS[me.identity.split(':')[0]];
+  if (!job) throw new Error(`no job for a drone launched as ${me.identity}`);
+  await job(me);
 }

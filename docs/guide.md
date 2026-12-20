@@ -6,7 +6,7 @@ New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and
 
 ## Your program
 
-Your program is a collection of functions: one `async` function for each kind of drone, and any shared functions those call on. Every drone is launched with the name of the function it runs, and runs it for its whole life. A company starts with one drone of one of six kinds, `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` or `transporter`, which runs the function of that name; the deck says which kind each company starts with (a card can suggest one with a `// @start miner` line). It has 1,000 credits, a full tank (50 fuel), an engine and three more modules:
+Your program is a card: one company. Every drone of the company runs your `async function company(me)` for its whole life, and the rest of the program is shared functions and values it calls on. What job each drone does is up to your code: it can go by its modules, by what it remembers, or by its identity, the text it was launched with. A company starts with one drone of one of six kinds, `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` or `transporter`, launched with its kind as its identity; the deck says which kind each company starts as (a card can suggest kinds with a `// @start miner` line, or `// @start miner, refiner` for two companies when it is played alone). It has 1,000 credits, a full tank (50 fuel), an engine and three more modules:
 
 | Drone | Modules besides its engine | Hold |
 |---|---|---|
@@ -33,11 +33,16 @@ async function miner(me) {
   else await sellAll(me, 'ice', 2);
 }
 
-async function explorer(me) { await me.wait(24); }
-// refiner, manufacturer, assembler and transporter the same way
+async function refiner(me) { /* ... */ }
+
+// Every drone of the company runs this, and picks its job by its identity
+const JOBS = { miner, refiner };
+async function company(me) {
+  await JOBS[me.identity.split(':')[0]](me);
+}
 ```
 
-- **The name picks the function.** A drone runs the function named by its identity, up to any `:`. Anything after the `:` is for the drone to read: a drone launched with `me.launch('miner:silicate', 200)` runs `miner(me)`, and can read `'silicate'` from `me.identity`. Launching a name your program has no function for is refused, and a missing function for a starting drone stops the run before it starts.
+- **Every drone runs `company(me)`.** A card without it can't play. A drone's identity is only text: a drone launched with `me.launch('miner:silicate', 200)` runs `company(me)` like the rest, and can read `'miner:silicate'` from `me.identity`. The sample cards hand each drone the function named by its identity up to any `:`, as above, but that is their choice: a card can decide a drone's job any way it likes.
 - **It is called again each time it returns.** So a drone's function usually decides one thing, does it and returns, and the next call decides again. (A `while (true)` loop inside it works too.) If it returns without taking an action, it waits a game minute before the next call.
 - `me` is the drone running the function. Each drone gets its own `me`.
 - **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
@@ -230,7 +235,7 @@ More modules of the right kind work faster, and a worn module works as well as i
 
 A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Each card in it is a **company**: it arrives at the arrival body on its day (day 0 is the start) with one drone of the kind the deck names, and 1,000 credits. Drones a company launches join it.
 
-- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from the workshop's card" makes a deck of one company for each kind of drone your card has a function for, all at the start: a whole colony from one card, as the Starter plays.
+- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from the workshop's card" makes a deck of one company for each kind your card names in its `// @start` line (a miner if it names none), all at the start: a whole colony from one card, as the Starter plays with all six.
 - **Each company runs its own program,** in its own worker, even when two play the same card. A company's program runs only its own drones.
 - **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own company. Orders, contracts, trades and prices never name a drone or a company.
 - **A mistake stops only its own company.** If one company's program loops forever, its drones wait out the run and the others play on.
@@ -268,7 +273,7 @@ The run screen keeps the whole run's history, so once a run is over (or while it
   An order cancelled and posted again within 2 hours, as when a drone changes its price, keeps waiting.
 
   Under the bars, two charts show the same question over the run. **Waiting at the end of each day** counts how many were still waiting when each day ended, stacked by how long they had waited so far (under 1 day to 2+ weeks); clicking a day looks back at it. **How long they took, by the day they started** draws, in hours, the median and the 1-in-10 wait of those that started each day and have ended. Recent days look quicker, because their long waits haven't ended yet.
-- **Market explorer:** follow one good at one place over the whole run: the average price paid each day with the best bid and ask at the end of each day, the units traded each day, and the units wanted and offered at the end of each day. Click a row of the market panel to explore it. Under the charts, **who traded it, by function** lists every trade of the good there by the function the seller and buyer run (miner to refiner, refiner to manufacturer, ...): units, trades, average price and the last day. Drones never learn who they trade with, but you can, so you can see which kinds of drone a market really serves. A line under the title says how often the good was offered but not sold, or wanted but not offered, and whether buyers and sellers waited at matching prices (orders fill only when a drone buys or sells).
+- **Market explorer:** follow one good at one place over the whole run: the average price paid each day with the best bid and ask at the end of each day, the units traded each day, and the units wanted and offered at the end of each day. Click a row of the market panel to explore it. Under the charts, **who traded it, by function** lists every trade of the good there by the job in the seller's and buyer's identities, up to any `:` (miner to refiner, refiner to manufacturer, ...): units, trades, average price and the last day. Drones never learn who they trade with, but you can, so you can see which kinds of drone a market really serves. A line under the title says how often the good was offered but not sold, or wanted but not offered, and whether buyers and sellers waited at matching prices (orders fill only when a drone buys or sells).
 - **Drone explorer:** follows the drone you clicked over the whole run: how it spent each day (travel, mine, make, trade, survey, stuck or idle; stuck means an action failed or it waited with its hold full), its credits with what it earned and spent each day, its hull and modules' condition, and how full its hold was. A line under the title sums up where its time and money went.
 - **Drone inspector:** what the drone had and held at the end of the day, every action it started that day (and why any failed), its trades that day, and its log. Trades show the other drone's number: the history shows who traded with whom, though drones themselves never learn it.
 

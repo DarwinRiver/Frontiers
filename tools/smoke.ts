@@ -13,14 +13,11 @@ import { join } from 'node:path';
 import { serve } from './serve.ts';
 
 const LOOP = `// @name Loop
-async function refiner(me) { for (;;) {} }
-async function rest(me) { await me.wait(1); }
-async function explorer(me) { await rest(me); }
-async function miner(me) { await rest(me); }
-async function manufacturer(me) { await rest(me); }
-async function assembler(me) { await rest(me); }
-async function transporter(me) { await rest(me); }
-async function transporter(me) { await rest(me); }
+// @start explorer, miner, refiner, manufacturer, assembler, transporter
+async function company(me) {
+  if (me.identity === 'refiner') for (;;) {}
+  await me.wait(1);
+}
 `;
 
 let failed = 0;
@@ -239,7 +236,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
 
     // A syntax error stops a run before it starts
     await go(p, 'workshop');
-    await p.fill('.code-input', 'async function miner(me) {');
+    await p.fill('.code-input', 'async function company(me) {');
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');
     check(/Fix the code first/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');

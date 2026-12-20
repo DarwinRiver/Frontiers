@@ -22,7 +22,8 @@ const source = `async function drone(me) {
       else await me.wait(1);
     }
   }
-}`;
+}
+async function company(me) { return drone(me); }`;
 const sim = new Sim({ seed: 'speed', scenario, days });
 const r = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit: 10000 });
 console.log(`${n} drones, ${days} game days: ${r.ended}${r.why ? ' (' + r.why + ')' : ''}, ${r.decisions} decisions in ${r.rounds} rounds, ` +

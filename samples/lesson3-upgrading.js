@@ -3,8 +3,9 @@
 // @name Lesson 3: Upgrading
 // @description Tutorial lesson 3. Modules wear out with use. A chain of four drones turns ferrite into metal, plates and circuits, and the assembler makes new mining bots from them; the miner fits a new bot whenever one wears down.
 // @designer Frontiers tutorial
-// @version 1.0
+// @version 2.0
 // @traits Miner, Refiner, Manufacturer, Assembler
+// @start miner, refiner, manufacturer, assembler
 //
 // WHAT THIS LESSON TEACHES
 // Wear, replacing parts, and a supply chain.
@@ -15,8 +16,8 @@
 // replaces one by buying a new one and fitting it with me.install(): the
 // new module goes in place of the one of that type that does least.
 //
-// Nobody starts with spare parts: they must be made. This fleet is a
-// chain, each drone selling to the next:
+// Nobody starts with spare parts: they must be made. This card plays as
+// four companies, a chain, each selling to the next:
 //   1. the miner mines ferrite and keeps it on offer,
 //   2. the refiner buys ferrite and makes metal (20 ferrite: 10 metal),
 //   3. the manufacturer buys metal and makes plates and circuits,
@@ -32,7 +33,7 @@
 // - Prices: set BOT_PRICE to 120. Can the miner still afford a new bot?
 //   Who ends up with the money? (The Where the money is chart.)
 // - Money: by day 40 the manufacturer has spent nearly all its credits on
-//   plates, and the miner holds most of the fleet's money, because only
+//   plates, and the miner holds most of the colony's money, because only
 //   one mining bot is bought every couple of weeks. Try stopping the
 //   manufacturer at 12 plates: what happens to the refiner and the miner
 //   then? An economy needs its money to go round.
@@ -112,6 +113,11 @@ async function assembler(me) {
   await me.wait(6);
 }
 
-// The other drones wait, 24 game hours at a time
-async function explorer(me) { await me.wait(24); }
-async function transporter(me) { await me.wait(24); }
+// Every drone of the company runs company(me). Each company playing this
+// card starts as a different kind (the deck says which), and its first drone
+// is launched with that kind as its identity: company(me) reads the identity
+// and does that job.
+const JOBS = { miner, refiner, manufacturer, assembler };
+async function company(me) {
+  await JOBS[me.identity](me);
+}

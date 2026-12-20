@@ -7,9 +7,14 @@ import { nodeWorker } from '../src/fleet/node.ts';
 
 const bootstrap = readFileSync(new URL('./programs/bootstrap.js', import.meta.url), 'utf8');
 
-// Older test programs define one drone(me) for every drone: each kind of drone's function calls it
+// Every drone runs company(me). Older test programs define one drone(me) for every drone, or a
+// function for each kind of drone: company(me) calls drone(me), or the function its identity names
 const ROLES = ['explorer', 'miner', 'refiner', 'manufacturer', 'assembler', 'transporter'];
-const asRoles = (src: string) => /async function drone\b/.test(src) ? src + ROLES.map(r => `\nasync function ${r}(me) { return drone(me); }`).join('') : src;
+const asRoles = (src: string) => /async function company\b|function company\b/.test(src) ? src
+  : /async function drone\b/.test(src) ? src + '\nasync function company(me) { return drone(me); }'
+  : ROLES.some(r => new RegExp(`function ${r}\\b`).test(src))
+    ? src + `\nconst JOBS_ = { ${ROLES.filter(r => new RegExp(`function ${r}\\b`).test(src)).join(', ')} };\nasync function company(me) { return JOBS_[me.identity.split(':')[0]](me); }`
+    : src;
 
 const run = async (source: string, { seed = 'fleet', days = 3, timeLimit = 2000 } = {}) => {
   const sim = new Sim({ seed, scenario: FIRST_LANDING, days });
@@ -72,25 +77,19 @@ const others = [];
   assert.ok(sim.events.some(e => e.kind === 'stopped' && e.drone === 0));
 });
 
-test('each drone runs the function its identity names, called again each time it returns (#5)', async () => {
+test('every drone runs company(me), called again each time it returns; its identity is only text (#5)', async () => {
   const source = `
-const seen = [];
-async function explorer(me) { await me.wait(24); }
-async function refiner(me) { await me.wait(24); }
-async function manufacturer(me) { await me.wait(24); }
-async function transporter(me) { await me.wait(24); }
-async function assembler(me) {
-  const bad = await me.launch('digger', 10);
-  me.log('unknown:', bad.ok, bad.why);
-  await me.launch('miner:ice', 100);
-  while (true) await me.wait(24);
-}
 // One step a call: it is called again, and its variables outside the function last
 let calls = 0;
-async function miner(me) {
+async function company(me) {
   calls++;
-  if (me.identity === 'miner:ice') { me.log('new miner, step', calls, me.identity.split(':')[1]); await me.wait(24); return; }
-  await me.mine('ice');
+  if (me.identity === 'assembler') {
+    await me.launch('digger:ice', 100);
+    while (true) await me.wait(24);
+  }
+  if (me.identity === 'digger:ice') { me.log('new drone, step', calls, me.identity.split(':')[1]); await me.wait(24); return; }
+  if (me.identity === 'miner') { await me.mine('ice'); return; }
+  await me.wait(24);
 }
 `;
   const sim = new Sim({ seed: 'fleet', scenario: FIRST_LANDING, days: 3 });
@@ -98,9 +97,8 @@ async function miner(me) {
   const report = await runFleet(sim, source, { newWorker: nodeWorker, timeLimit: 2000 });
   assert.equal(report.why, undefined);
   const lines = report.logs.map(l => l.text);
-  assert.ok(lines.some(t => /^unknown: false the program has no function called digger/.test(t)), lines.join(' | '));
-  assert.ok(sim.drones.some(d => d.identity === 'miner:ice'), 'a drone launched as miner:ice');
-  assert.ok(lines.some(t => t === 'new miner, step 1 ice'), 'it runs miner(me) and reads its identity');
+  assert.ok(sim.drones.some(d => d.identity === 'digger:ice'), 'a drone launched as digger:ice: any identity will do');
+  assert.ok(lines.some(t => t === 'new drone, step 1 ice'), 'it runs company(me) and reads its identity');
   assert.ok(sim.drones[1].has('ice') >= 2, 'the first miner mined again and again');
 });
 
@@ -115,11 +113,10 @@ test('an endless loop stops the fleet, naming the drone', async () => {
 });
 
 test('programs that do not load say why', async () => {
-  assert.match((await run('const x = 1;')).report.why!, /no function for the starting drones: add async function explorer\(me\)/);
-  assert.match((await run('async function miner(me) {}')).report.why!, /add async function explorer\(me\) \{ \.\.\. \}, async function refiner/);
+  assert.match((await run('const x = 1;')).report.why!, /the program has no company function, which every drone of the company runs: add async function company\(me\)/);
   assert.match((await run('async function drone(me) { if ( }')).report.why!, /the program has an error: SyntaxError/);
-  const sync = await run(ROLES.map(r => r === 'explorer' ? 'function explorer(me) { }' : `async function ${r}(me) { await me.wait(24); }`).join('\n'));
-  assert.match(whyOf(sync.report, 0), /explorer must be an async function/);
+  const sync = await run('function company(me) { }');
+  assert.match(whyOf(sync.report, 0), /company must be an async function/);
   assert.match((await run('while (true) {}', { timeLimit: 300 })).report.why!, /took longer than 300 ms to load/);
 });
 

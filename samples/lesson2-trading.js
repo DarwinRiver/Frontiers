@@ -3,8 +3,9 @@
 // @name Lesson 2: Trading
 // @description Tutorial lesson 2. The miner mines ice and sells it; the refiner buys the ice, turns it into water and then fuel, and sells the fuel. Credits change hands for every unit.
 // @designer Frontiers tutorial
-// @version 2.0
+// @version 3.0
 // @traits Miner, Refiner, Trader
+// @start miner, refiner
 //
 // WHAT THIS LESSON TEACHES
 // Functions of your own, buying and selling, and how money moves.
@@ -17,11 +18,11 @@
 // Making things takes recipes: a refinery turns 10 ice into 10 water, and
 // 10 water into 10 fuel (me.make('water'), me.make('fuel')).
 //
-// This fleet:
+// This card plays as two companies, one starting as a miner and one as a
+// refiner ("// @start miner, refiner"):
 //   1. the miner mines ice and keeps it on offer at ICE_PRICE,
 //   2. the refiner buys ice, refines it into water, then into fuel,
-//   3. the refiner keeps its fuel on offer at FUEL_PRICE,
-//   4. the other drones wait.
+//   3. the refiner keeps its fuel on offer at FUEL_PRICE.
 // The first fuel earns the "First fuel refined" milestone on the scorecard.
 //
 // TRY THIS (press Run after each change)
@@ -81,8 +82,11 @@ async function refiner(me) {
   }
 }
 
-// The other drones wait, 24 game hours at a time
-async function explorer(me) { await me.wait(24); }
-async function manufacturer(me) { await me.wait(24); }
-async function assembler(me) { await me.wait(24); }
-async function transporter(me) { await me.wait(24); }
+// Every drone of the company runs company(me). Each company playing this
+// card starts as a different kind (the deck says which), and its first drone
+// is launched with that kind as its identity: company(me) reads the identity
+// and does that job.
+const JOBS = { miner, refiner };
+async function company(me) {
+  await JOBS[me.identity](me);
+}
