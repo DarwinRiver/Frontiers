@@ -70,12 +70,12 @@
     <header class="hero" style="--scene: url('img/headers/colony.webp')">
       <div class="page-head-in">
         <h1 class="hero-title">Frontiers</h1>
-        <p class="hero-sub">Program a fleet of drones that turns an empty star system into a working economy.</p>
+        <p class="hero-sub">Program companies of drones that turn an empty star system into a working economy.</p>
         <p class="hero-actions"><a class="button primary" href="#workshop">Open the workshop</a> <a class="button" href="#lessons">Start with a lesson</a></p>
       </div>
     </header>
     <div class="page-body narrow">
-      <p class="lead">Six drones arrive at an asteroid with a little equipment and some credits. You write one JavaScript program for the whole fleet. Its drones mine, refine, make parts, build new drones and trade with each other, and nothing else reaches the colony from outside. How big an economy can your code grow before the clock runs out?</p>
+      <p class="lead">A handful of companies arrive at an asteroid, each with one drone, a little equipment and 1,000 credits. Every company is a card: a JavaScript program with a name of its own and a short description of how it behaves. Write, collect and change cards, combine them in a deck, and watch their drones mine, refine, make parts, build new drones and trade with each other. Nothing else reaches the colony from outside. How big and lasting an economy can your deck grow?</p>
       <ol class="steps">
         <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>In the <a href="#workshop">workshop</a>, write a card: one company, whose drones all run your <code>company(me)</code>. Load a sample to start. A card saves as an image you can share.</p></li>
         <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose, for as long as you like. Update a card's code or launch a new one while it plays. Storms damage modules; drones wear out and must build their replacements.</p></li>
@@ -87,7 +87,7 @@
 
   <section class="page" id="page-workshop" data-title="Workshop">
     <header class="page-header" style="--scene: url('img/headers/workshop.webp')">
-      <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your fleet</span></h1>
+      <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your company</span></h1>
         <p class="page-subtitle">Write a company card and save it. Then put it in your <a href="#deck">deck</a> and press Run above.</p></div>
     </header>
     <div class="page-body">
@@ -106,13 +106,13 @@
               <button type="button" id="save-card">Save as card</button>
               <button type="button" id="save-js">Save .js</button>
             </div>
-            <textarea id="code" aria-label="Your fleet's program"></textarea>
+            <textarea id="code" aria-label="Your company's program"></textarea>
             <ul id="checks" class="checks" aria-live="polite"></ul>
             <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
           </div>
           <figure class="workshop-card">
-            <canvas id="card" width="1500" height="1050" aria-label="Your fleet's card"></canvas>
-            <figcaption class="note" id="card-note">The card for your fleet: its front, and its code on the back.</figcaption>
+            <canvas id="card" width="1500" height="1050" aria-label="Your company's card"></canvas>
+            <figcaption class="note" id="card-note">The card for your company: its front, and its code on the back.</figcaption>
           </figure>
         </div>
     </div>
@@ -121,7 +121,7 @@
   <section class="page" id="page-deck" data-title="Deck" hidden>
     <header class="page-header" style="--scene: url('img/headers/deck.webp')">
       <div class="page-head-in"><h1 class="page-title">Deck: <span id="deck-title">your deck</span></h1>
-        <p class="page-subtitle">Every card in the deck is a company. It arrives on its day with one drone, running the card's function for that kind, and 1,000 credits.</p></div>
+        <p class="page-subtitle">Every card is a company with a name of its own. All of them arrive together at the start, each with one drone (the kind its card names) and 1,000 credits. Choose and change cards so that together they build an economy.</p></div>
     </header>
     <div class="page-body">
       <div class="deck-bar toolbar">
@@ -133,7 +133,7 @@
         <button type="button" id="open-deck">Open a deck…</button>
         <input type="file" id="deck-input" accept=".json,application/json" hidden>
         <button type="button" id="save-deck">Save deck</button>
-        <button type="button" id="deck-reset" title="One company for each kind of drone the workshop's card has a function for, all at the start">Start again from the workshop's card</button>
+        <button type="button" id="deck-reset" title="A deck of the workshop's card alone">Start again from the workshop's card</button>
       </div>
       <p class="note" id="deck-note" aria-live="polite"></p>
       <ol id="deck" class="deck-grid"></ol>
@@ -350,12 +350,15 @@
   <section class="page" id="page-lessons" data-title="Lessons">
     <header class="page-header" style="--scene: url('img/headers/learn.webp')">
       <div class="page-head-in"><h1 class="page-title">Lessons and samples</h1>
-        <p class="page-subtitle">Cards to load into the workshop: lessons that teach one idea each, and whole programs to read and beat. Then decks of companies to play.</p></div>
+        <p class="page-subtitle">Lessons that teach one idea each, decks of companies to play, and sample company cards to read, change and add to your own decks.</p></div>
     </header>
     <div class="page-body narrow"><ol class="lessons" id="lessons"></ol>
       <h2 class="lessons-head">Sample decks</h2>
       <p class="note">Decks of companies to open on the Deck page, play, and add your own cards to.</p>
-      <ol class="lessons" id="sample-decks"></ol></div>
+      <ol class="lessons" id="sample-decks"></ol>
+      <h2 class="lessons-head">Sample companies</h2>
+      <p class="note">Each card is one company. Open one in the workshop to read how it works, or add it to a deck on the Deck page.</p>
+      <ol class="lessons" id="sample-cards"></ol></div>
   </section>
 
   <section class="page" id="page-guide" data-title="Players' guide">

@@ -86,32 +86,41 @@ const workshop = initWorkshop(PROGRAMS, () => { /* the run uses the code as it i
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => { if (page === 'deck') { workshop.showDeck(); showDeckResults(); } relayTechMap(); dirty = true; });
 window.addEventListener('resize', () => { relayTechMap(); dirty = true; });
-$('lessons').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => file !== 'bootstrap').map(([file, code]) => {
+/** A lessons-page entry: a title, what it is, and a button */
+function lessonItem(title: string, text: string, label: string, act: () => void): HTMLLIElement {
+  const li = document.createElement('li');
+  li.innerHTML = '<h2></h2><p></p>';
+  li.querySelector('h2')!.textContent = title;
+  li.querySelector('p')!.textContent = text;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'primary'; b.textContent = label;
+  b.onclick = act;
+  li.appendChild(b);
+  return li;
+}
+const openCard = (file: string) => {
+  const sel = $<HTMLSelectElement>('sample');
+  sel.value = file; sel.dispatchEvent(new Event('change'));
+  go('workshop');
+};
+const openDeck = (name: string) => { workshop.openSampleDeck(name); go('deck'); };
+// The lessons in order: a lesson of one company is a card, one of several a deck
+const lessonNumber = (name: string) => Number(name.match(/^Lesson (\d+)/)?.[1] ?? 0);
+const lessons = [
+  ...Object.entries(PROGRAMS).filter(([file]) => /^lesson\d+$/.test(file)).map(([file, code]) => {
+    const info = describe(code);
+    return { n: lessonNumber(info.name), li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open in the workshop', () => openCard(file)) };
+  }),
+  ...__DECKS__.filter(d => d.lesson).map(d => ({ n: d.lesson!,
+    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name)) })),
+].sort((a, b) => a.n - b.n);
+$('lessons').replaceChildren(...lessons.map(l => l.li));
+$('sample-decks').replaceChildren(...__DECKS__.filter(d => !d.lesson).map(d =>
+  lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name))));
+// Every other sample card: a company to add to a deck, or to read and change
+$('sample-cards').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => !/^lesson/.test(file) && file !== 'bootstrap').map(([file, code]) => {
   const info = describe(code);
-  const li = document.createElement('li');
-  li.innerHTML = '<h2></h2><p></p>';
-  li.querySelector('h2')!.textContent = info.name;
-  li.querySelector('p')!.textContent = info.fields.description ?? info.tagline;
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'primary'; b.textContent = 'Open in the workshop';
-  b.onclick = () => {
-    const sel = $<HTMLSelectElement>('sample');
-    sel.value = file; sel.dispatchEvent(new Event('change'));
-    go('workshop');
-  };
-  li.appendChild(b);
-  return li;
-}));
-$('sample-decks').replaceChildren(...__DECKS__.map(d => {
-  const li = document.createElement('li');
-  li.innerHTML = '<h2></h2><p></p>';
-  li.querySelector('h2')!.textContent = d.name;
-  li.querySelector('p')!.textContent = `${d.description} ${d.cards.length} companies.`;
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'primary'; b.textContent = 'Open on the Deck page';
-  b.onclick = () => { workshop.openSampleDeck(d.name); go('deck'); };
-  li.appendChild(b);
-  return li;
+  return lessonItem(info.name, info.fields.description ?? info.tagline, 'Open in the workshop', () => openCard(file));
 }));
 
 const speeds = $('speeds');
@@ -146,8 +155,9 @@ $('stop').onclick = () => {
 // ---- Changing the game while it plays ----------------------------------------------
 
 /** A company's name in the game: its card and the drone it starts with; the same twice is numbered */
-function companyName(card: string, start: string): string {
-  const base = `${card} (${start})`, taken = new Set(world?.fleets ?? []);
+/** A company launched mid-game is named by its card; the same card launched again is numbered */
+function companyName(card: string): string {
+  const base = card, taken = new Set(world?.fleets ?? []);
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base} ${n}`)) n++;
@@ -162,7 +172,7 @@ function launchCompany(c: Company): void {
   if (bad) { status(`Couldn't launch ${c.name}: ${bad}`); return; }
   launching.push(c.code === workshop.code());
   status(`Launching ${c.name}…`);
-  send({ type: 'add', name: companyName(c.name, c.start), start: c.start, source: c.code });
+  send({ type: 'add', name: companyName(c.name), start: c.start, source: c.code });
 }
 
 /** The workshop's tools for the game in play: which companies an update goes to */
@@ -355,15 +365,10 @@ function start(): void {
   // Blank: no limit, until the player stops the game
   const given = $<HTMLInputElement>('days').value.trim();
   const days = given === '' ? null : Math.max(1, Math.min(3650, Math.round(Number(given)) || 90));
-  // The deck's companies (#62): the same card more than once is told apart by the drone it starts with
-  const fleets = workshop.deck().map(c => ({ name: c.name, source: c.code, start: c.start, day: c.day }));
-  // Each company is named by its card and the drone it starts with; the same twice is numbered
-  const seen = new Map<string, number>();
-  for (const f of fleets) {
-    const base = `${f.name} (${f.start})`, n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    f.name = n > 1 ? `${base} ${n}` : base;
-  }
+  // The deck's companies (#62): each card is one company, named by its card, and all arrive at the start
+  const deckErrors = workshop.deckErrors();
+  if (deckErrors.length) { status(`Fix the deck first: ${deckErrors[0]}`); go('deck'); return; }
+  const fleets = workshop.deck().map(c => ({ name: c.name, source: c.code, start: c.start, day: 0 }));
   const bad = fleets.find(f => !hasCompany(f.source));
   if (bad) { status(`Fix the deck first: ${bad.name} has no company function (async function company(me) { ... }).`); go('deck'); return; }
   replaying = null;
@@ -420,9 +425,10 @@ function status(text: string): void { $('status').textContent = text; }
  * code already holds. Says what happened, for the status line.
  */
 function earnLevel(score: Scorecard): string {
-  // A deck of the workshop's card alone (in any number of companies)
-  if (!recipe || replaying || !recipe.storms || recipe.changes?.length || new Set(recipe.fleets.map(f => f.source)).size !== 1) return '';
-  const ran = recipe.fleets[0].source, now = workshop.code();
+  // A deck with the workshop's card in it, storms on and nothing changed in play: the card earns the level its colony reached (#75)
+  const mine = recipe?.fleets.findIndex((_, i) => fromWorkshop[i]) ?? -1;
+  if (!recipe || replaying || !recipe.storms || recipe.changes?.length || mine < 0) return '';
+  const ran = recipe.fleets[mine].source, now = workshop.code();
   // Only for the code that ran, unchanged since
   if (withoutLevel(now) !== withoutLevel(ran)) return '';
   const reached = new Map<string, number>();
@@ -455,6 +461,11 @@ function receive(m: FromSim): void {
     }
     last = m;
     addEvents(m.events);
+    // A company's program was stopped while the game plays: say so now, as the game may wait for a fix
+    if (running && !replaying) for (const e of m.events) {
+      const stop = e.kind === 'stopped' && e.drone === -1 && e.text.match(/^company (\d+) stopped: (.*)$/s);
+      if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card and press Update in the workshop to start it again, or press Stop.`);
+    }
     dirty = true;
   } else if (m.type === 'changed') changed(m);
   else if (m.type === 'done') {

@@ -1,0 +1,6 @@
+{
+  "name": "Lesson 2: Trading",
+  "lesson": 2,
+  "description": "Tutorial lesson 2: two companies that trade. The miner mines ice and sells it; the refinery buys the ice, turns it into water and then fuel, and sells the fuel.",
+  "cards": ["lesson2-miner", "lesson2-refinery"]
+}

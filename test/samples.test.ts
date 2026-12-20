@@ -8,6 +8,7 @@ import { runFleets } from '../src/fleet/host.ts';
 import { nodeWorker } from '../src/fleet/node.ts';
 import { Scorer } from '../src/run/score.ts';
 import { RunStats } from '../src/run/stats.ts';
+import { loadSamples } from '../tools/samples.ts';
 
 /** Plays a card as the workshop does alone: one company for each kind its "// @start" line names */
 async function play(file: string, days: number, seed = '1', watch?: (sim: Sim) => void) {
@@ -91,36 +92,54 @@ test('the trader card grows, and its transporters buy away from home and sell el
   assert.ok(sim0.trips >= 6 && sim0.boughtAway >= 2 && sim0.sold >= 2, `transporters trade: ${JSON.stringify(sim0)}`);
 });
 
-// ---- Sample decks (#62) ---------------------------------------------------------------
-async function playDeck(deck: string, days: number, seed = '1', swap?: { start: string; file: string }) {
+// ---- Sample cards and decks (#62, #75) ---------------------------------------------------
+const SAMPLES = loadSamples();
 
-  const d = JSON.parse(readFileSync(new URL(`../samples/decks/${deck}.json`, import.meta.url), 'utf8')) as { cards: { sample: string; start: string; day: number }[] };
-  const FILES: Record<string, string> = { specialist: 'specialist.js', lesson4: 'lesson4-company.js', trader: 'trader.js', starter: 'starter.js' };
-  const cards = d.cards.map(c => ({ ...c, file: swap && c.start === swap.start && c.sample === 'specialist' ? swap.file : FILES[c.sample] }));
-  const sim = new Sim({ seed, scenario: FIRST_LANDING, days, companies: cards.map(c => ({ start: c.start, day: c.day })) });
+test('every sample card is one company: a name of its own, a description and one kind it starts with', () => {
+  const names = new Set<string>();
+  for (const [id, code] of Object.entries(SAMPLES.programs)) {
+    if (id === 'bootstrap') continue;
+    const name = code.match(/^\/\/ @name (.+)$/m)?.[1], start = code.match(/^\/\/ @start (.+)$/m)?.[1];
+    assert.ok(name && !names.has(name), `${id}: a name of its own (${name})`);
+    names.add(name);
+    assert.ok(/^\/\/ @description .{40,}/m.test(code), `${id}: a description`);
+    assert.ok(start && FIRST_LANDING.fleet.some(d => d.identity === start), `${id}: starts with one kind (${start})`);
+  }
+  for (const d of SAMPLES.decks) {
+    const inDeck = d.cards.map(c => c.code.match(/^\/\/ @name (.+)$/m)![1]);
+    assert.equal(new Set(inDeck).size, inDeck.length, `${d.name}: every card a different company`);
+    assert.ok(d.cards.every(c => c.day === 0), `${d.name}: all at the start`);
+  }
+});
+
+/** Plays a sample deck, its companies all at the start; `swap` replaces the card that starts with a kind */
+async function playDeck(deck: string, days: number, seed = '1', swap?: { start: string; file: string }) {
+  const d = SAMPLES.decks.find(x => x.name === deck)!;
+  const cards = d.cards.map(c => ({ start: c.start, code: swap && c.start === swap.start ? readFileSync(new URL(`../samples/${swap.file}`, import.meta.url), 'utf8') : c.code }));
+  const sim = new Sim({ seed, scenario: FIRST_LANDING, days, companies: cards.map(c => ({ start: c.start })) });
   const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
-  await runFleets(sim, cards.map(c => readFileSync(new URL(`../samples/${c.file}`, import.meta.url), 'utf8')),
+  await runFleets(sim, cards.map(c => c.code),
     { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); scorer.update(); } });
   stats.update(); scorer.update();
   return { sim, stats, card: scorer.card() };
 }
 
 test('the Specialists deck grows a colony, each company keeping to its own kind', async () => {
-  const { sim, stats } = await playDeck('specialists', 60);
+  const { sim, stats } = await playDeck('Specialists', 60);
   assert.ok(sim.drones.filter(d => d.hull > 0).length >= 12, 'a dozen working drones or more');
   assert.ok(stats.rows.slice(-10).some(r => r.trades > 0), 'still trading at the end');
   for (const d of sim.drones) assert.equal(d.identity.split(':')[0], sim.companies[d.fleet].start, `drone ${d.id} (${d.identity}) is its company's kind`);
 });
 
 test('lesson 4: the ore company grows inside the Specialists deck', async () => {
-  const { sim, card } = await playDeck('specialists', 60, '1', { start: 'miner', file: 'lesson4-company.js' });
+  const { sim, card } = await playDeck('Specialists', 60, '1', { start: 'miner', file: 'lesson4-company.js' });
   const ore = sim.companies.findIndex(c => c.start === 'miner');
   assert.ok(card.fleets![ore].records.find(r => r.id === 'population')!.value >= 3, 'three or more working miners');
   assert.ok(card.fleets![ore].records.find(r => r.id === 'trade')!.value > 0, 'and trading');
 });
 
 test('Specialists spend: on seed 7 the deck still trades on day 120 (a deck that never spent stalled from day 31)', async () => {
-  const { stats } = await playDeck('specialists', 120, '7');
+  const { stats } = await playDeck('Specialists', 120, '7');
   const last = stats.rows.slice(-7).reduce((a, r) => a + r.trades, 0) / 7;
   assert.ok(last >= 3, `${last.toFixed(1)} trades a day over the last week`);
 });

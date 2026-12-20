@@ -129,7 +129,7 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
     report.fleets[f] = { why: c.why, time: sim.time };
     if (report.why === undefined) report.why = c.why;
     c.worker.terminate();
-    if (sim.fleets > 1) sim.note('stopped', -1, `company ${f + 1} stopped: ${c.why}`);
+    sim.note('stopped', -1, `company ${f + 1} stopped: ${c.why}`);
   };
   const live = () => conns.some(c => c.why === undefined);
   const world = worldInfo(sim);

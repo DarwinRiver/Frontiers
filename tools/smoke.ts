@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { serve } from './serve.ts';
 
 const LOOP = `// @name Loop
-// @start explorer, miner, refiner, manufacturer, assembler, transporter
+// @start refiner
 async function company(me) {
   if (me.identity === 'refiner') for (;;) {}
   await me.wait(1);
@@ -28,7 +28,8 @@ function check(ok: unknown, what: string): void {
 
 const code = (p: Page) => p.evaluate(() => document.querySelector<HTMLTextAreaElement>('.code-input')!.value);
 const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
-  p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout });
+  p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout })
+    .catch(async e => { throw new Error(`waited for the status to match ${re}, but it reads "${await p.textContent('#status')}"`, { cause: e }); });
 
 /** Goes to one of the site's pages, as its menu does */
 async function go(p: Page, page: string): Promise<void> {
@@ -60,19 +61,25 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.isVisible('#page-economy') && !(await p.isVisible('#page-home')) && /^Economy/.test(await p.title()), 'a menu opens another page');
     check(await p.locator('#page-guide h2').count() > 5, 'the players\' guide is on its own page');
     await go(p, 'lessons');
-    check(await p.locator('#lessons li').count() >= 5, 'the lessons page lists the samples');
+    check(await p.locator('#lessons li').count() === 4 && await p.locator('#sample-decks li').count() >= 3 && await p.locator('#sample-cards li').count() >= 12,
+      'the lessons page lists the lessons, sample decks and sample companies');
     await go(p, 'workshop');
     await p.waitForSelector('.code-input');
     check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
-    check(await p.textContent('#fleet-name') === 'Starter', 'the workshop opens with the Starter sample');
+    check(await p.textContent('#fleet-name') === 'Deep Vein Mining', 'the workshop opens with a sample company');
+    await go(p, 'deck');
+    const first = await p.locator('#deck li').allTextContents();
+    check(first.length === 6 && await p.locator('#deck select, #deck input').count() === 0 && first.every(t => !/◀|▶|Copy/.test(t)),
+      `the first deck is six named companies, with no start or day controls (${first.length})`);
+    await go(p, 'workshop');
 
     // A card saves and loads back
     const original = await code(p);
     const [download] = await Promise.all([p.waitForEvent('download'), p.click('#save-card')]);
     const card = join(dir, download.suggestedFilename());
     await download.saveAs(card);
-    await p.selectOption('#sample', 'trader');
-    check(await p.textContent('#fleet-name') === 'Trader' && !(await p.textContent('#checks'))?.match(/error/i), 'the Trader sample loads with no errors');
+    await p.selectOption('#sample', 'gap-runners');
+    check(await p.textContent('#fleet-name') === 'Gap Runners Trading' && !(await p.textContent('#checks'))?.match(/error/i), 'a sample company loads with no errors');
     await p.selectOption('#sample', 'bootstrap');
     check(await p.textContent('#fleet-name') === 'Bootstrap', 'a sample loads');
     await p.setInputFiles('#file', card);
@@ -85,7 +92,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#start');
     await statusIs(p, /The run is over/);
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
-    // A game of the workshop's fleet alone, storms on: its card earns a level, written into its code
+    // A deck with the workshop's card in it, storms on: its card earns the colony's level, written into its code
     check(/The card reached level \d+/.test((await p.textContent('#status')) ?? '') && /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(await code(p)),
       `the run earns the card a level (${(await code(p)).match(/@level.*/)?.[0] ?? 'none'})`);
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
@@ -182,8 +189,11 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
     await go(p, 'deck');
     const before = await p.locator('#deck li').count();
-    await p.selectOption('#add-card', { label: 'Starter' });
+    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
     const companies = await p.locator('#deck li').count();
+    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
+    check(await p.locator('#deck li').count() === companies && /already has Gap Runners Trading/.test(await p.textContent('#deck-note') ?? ''),
+      'a card already in the deck is refused: every card is a different company');
     await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#deck img.deck-front')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
     check(before >= 1 && companies === before + 1, `a card is added to the deck, each shown as its card (${before} → ${companies} companies)`);
     await p.fill('#deck-name', 'Smoke deck');
@@ -221,8 +231,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#sample-decks li:has(h2:text-is("Specialists")) button');
     await p.waitForSelector('#page-deck:not([hidden])');
     const specialists = await p.locator('#deck li').allTextContents();
-    check(specialists.length === 6 && specialists.every(t => t.includes('Specialist')) && (await p.textContent('#deck-title')) === 'Specialists',
-      `a sample deck opens on the Deck page (${specialists.length} Specialist companies)`);
+    check(specialists.length === 6 && new Set(specialists).size === 6 && specialists.some(t => t.includes('Keel Yard Assembly')) && (await p.textContent('#deck-title')) === 'Specialists',
+      `a sample deck opens on the Deck page (${specialists.length} companies, each named)`);
     await p.click('#deck-reset');
 
     // A game with no limit: looking back opens only while paused or stopped; code can be updated
@@ -244,10 +254,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'workshop');
     await p.click('#update-live');
     await statusIs(p, /^Updated/, 30000);
-    await p.selectOption('#sample', 'trader');
+    await p.selectOption('#sample', 'gap-runners');
     await p.click('#launch-live');
-    await statusIs(p, /^Launched Trader/, 30000);
-    check((await p.$$eval('#live-target option', os => os.map(o => o.textContent ?? ''))).some(t => t.startsWith('Trader')), 'code is updated and a card is launched while the game plays');
+    await statusIs(p, /^Launched Gap Runners Trading/, 30000);
+    check((await p.$$eval('#live-target option', os => os.map(o => o.textContent ?? ''))).some(t => t.startsWith('Gap Runners Trading')), 'code is updated and a card is launched while the game plays');
     await p.click('#stop');
     await statusIs(p, /You stopped the game/, 30000);
     // The scorecard is redrawn on the next frame
@@ -269,6 +279,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await statusIs(p, /was stopped/);
     const status = (await p.textContent('#status')) ?? '';
     check(/drone \d+ took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
+    // Its only company stopped, the game waits for a fix: the player stops it
+    await p.click('#stop');
+    await statusIs(p, /You stopped the game/, 30000);
 
     // A syntax error stops a run before it starts
     await go(p, 'workshop');
