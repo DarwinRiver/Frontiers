@@ -45,9 +45,9 @@ test("a card's level: the milestone ladder reached in the first 90 days, tied to
   const code = '// @name Swarm\n// @version 2\n\n// Notes\nasync function miner(me) {}\n';
   const levelled = setLevel(code, 6, 31, '3');
   assert.equal(levelled, '// @name Swarm\n// @version 2\n// @level 6 #' + levelled.match(/#([0-9a-f]{8})/)![1] +
-    ' (25 working drones by day 31, seed 3)\n\n// Notes\nasync function miner(me) {}\n');
+    ' (25 working drones by day 31, in 3)\n\n// Notes\nasync function miner(me) {}\n');
   assert.equal(withoutLevel(levelled), code);
-  assert.deepEqual(cardLevel(levelled), { level: 6, valid: true, name: LEVELS[5].name, note: '25 working drones by day 31, seed 3' });
+  assert.deepEqual(cardLevel(levelled), { level: 6, valid: true, name: LEVELS[5].name, note: '25 working drones by day 31, in 3' });
   assert.equal(Cards.fieldWarnings(levelled).length, 0, '@level is a known field');
   assert.equal(Cards.fieldWarnings('// @name Digger\n// @start miner\nasync function company(me) {}').length, 0, '@start is a known field');
   // Raising it replaces the line; changing the code makes it invalid
@@ -56,7 +56,7 @@ test("a card's level: the milestone ladder reached in the first 90 days, tied to
   assert.equal(cardLevel(higher)!.level, 7);
   assert.equal(cardLevel(higher.replace('async function miner(me) {}', 'async function miner(me) { await me.wait(1); }'))!.valid, false);
   // No fields at the top: the line goes first
-  assert.match(setLevel('async function miner(me) {}', 1, 1, 'x'), /^\/\/ @level 1 #[0-9a-f]{8} \(first fuel by day 1, seed x\)\nasync/);
+  assert.match(setLevel('async function miner(me) {}', 1, 1, 'x'), /^\/\/ @level 1 #[0-9a-f]{8} \(first fuel by day 1, in x\)\nasync/);
   assert.equal(cardLevel('// @level 3\nasync function miner(me) {}'), null, 'a level without a fingerprint is ignored');
   // The Starter with a level still fits on a card
   const starter = readFileSync(new URL('../samples/starter.js', import.meta.url), 'utf8');

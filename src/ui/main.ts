@@ -10,6 +10,7 @@ import type { GameEvent } from '../engine/sim.ts';
 import { weighted, type FleetDay } from '../run/stats.ts';
 import type { CompanyReport, DroneDetail, DroneRow, FromSim, MarketRow, RunChange, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import { MAX_FLEETS } from '../engine/sim.ts';
+import { randomSystemName, seedKey } from '../engine/seed.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery, type WaitRow } from '../run/history.ts';
@@ -297,6 +298,7 @@ function openRun(text: string, name: string): void {
   replaying = r;
   // Show the run's settings in the header; the workshop's code is left as it is
   $<HTMLInputElement>('seed').value = r.seed;
+  shareSystem(r.seed);
   $<HTMLInputElement>('days').value = r.days === null ? '' : String(r.days);
   launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets, changes: r.changes, stopRound: r.stopRound });
 }
@@ -383,8 +385,28 @@ function start(): void {
   const bad = fleets.find(f => !hasCompany(f.source));
   if (bad) { status(`Fix the deck first: ${bad.name} has no company function (async function company(me) { ... }).`); go('deck'); return; }
   replaying = null;
+  // The star system: the name typed, or a new random one (#90); it stays in the box, so Run again plays it again
+  const box = $<HTMLInputElement>('seed');
+  const system = box.value.trim() || randomSystemName();
+  box.value = system;
+  shareSystem(system);
   // One scenario, storms always on (a saved run replays with its own settings)
-  launch({ scenario: 'first-landing', seed: $<HTMLInputElement>('seed').value || '1', days, storms: true, fleets });
+  launch({ scenario: 'first-landing', seed: system, days, storms: true, fleets });
+}
+
+/** Puts the star system in the page's address, so a link to the page shares it */
+function shareSystem(system: string): void {
+  const url = new URL(location.href);
+  url.searchParams.delete('seed');
+  url.searchParams.set('system', system);
+  history.replaceState(history.state, '', url);
+}
+// A link can name the system (older links: ?seed=); the dice picks a new one
+{
+  const params = new URLSearchParams(location.search);
+  const named = params.get('system') ?? params.get('seed');
+  if (named) $<HTMLInputElement>('seed').value = named;
+  $('dice').onclick = () => { $<HTMLInputElement>('seed').value = randomSystemName(); };
 }
 
 /** Plays a run: one from the workshop, or a saved one again */
@@ -423,7 +445,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = !several;
   send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms,
     ...(r.changes ? { changes: r.changes } : {}), ...(r.stopRound !== undefined ? { stopRound: r.stopRound } : {}) });
-  if (replaying) status(`Replaying a saved run: ${setup.fleet}, seed ${r.seed}, ${days === null ? 'no limit' : `${days} days`}…`);
+  if (replaying) status(`Replaying a saved run: ${setup.fleet}, in ${r.seed}, ${days === null ? 'no limit' : `${days} days`}…`);
   showResults(null);
   workshop.showDeck();
 }
@@ -467,7 +489,7 @@ function receive(m: FromSim): void {
     const companies = $<HTMLSelectElement>('drone-company');
     companies.hidden = world.fleets.length < 2;
     options(companies, [['', 'Every company'], ...world.fleets.map((n, i) => [String(i), n] as [string, string])], '');
-    $('map-title').textContent = `The ${m.world.star} system`;
+    $('map-title').textContent = `${m.world.system}: the star ${m.world.star}`;
     workshop.showDeck();
     dirty = true;
   } else if (m.type === 'tick') {
@@ -1523,15 +1545,15 @@ function showResults(now: Result | null): void {
   if (!setup) return;
   const s = setup;
   // A game with no limit is compared with other games with no limit, however long each played
-  const same = results().filter(r => r.seed === s.seed && r.storms === s.storms && (s.days === null ? r.open : !r.open && r.days === s.days))
+  const same = results().filter(r => seedKey(r.seed) === seedKey(s.seed) && r.storms === s.storms && (s.days === null ? r.open : !r.open && r.days === s.days))
     .sort((a, b) => b.total - a.total);
   const length = s.days === null ? 'no limit' : `${s.days} days`;
   const rank = now ? same.findIndex(r => r.when === now.when) : -1;
   $('results-note').textContent = same.length
-    ? `Seed ${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
+    ? `${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'}: ${same.length} ${same.length === 1 ? 'run' : 'runs'} kept in this browser` +
       (now ? `; this run places ${same.filter(r => r.total > now.total).length + 1}` +
         (same.filter(r => r.total === now.total).length > 1 ? ' (tied).' : '.') : '.')
-    : `No earlier runs of seed ${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'} in this browser.`;
+    : `No earlier runs in ${s.seed}, ${length}, storms ${s.storms ? 'on' : 'off'} in this browser.`;
   const shown = same.slice(0, 8);
   if (rank >= 8) shown.push(same[rank]);
   $('results').querySelector('tbody')!.replaceChildren(...shown.map(r => {

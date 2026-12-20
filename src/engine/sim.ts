@@ -183,7 +183,7 @@ export class Sim {
     this.end = Number.isFinite(days) ? days * MINUTES_A_DAY : Infinity;
     this.window = window;
     this.shocks = shocks;
-    this.stormRng = new Rng(`${seed}:storms`);
+    this.stormRng = new Rng(`${this.world.seed}:storms`);
     if (shocks) this.nextStorm = Math.round(shocks.everyDays * MINUTES_A_DAY);
     const arrival = this.world.bodies[this.world.arrival];
     // The arrival body has been surveyed; every starting drone knows it, but
