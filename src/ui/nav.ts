@@ -4,8 +4,8 @@
 
 export const PAGES = ['home', 'workshop', 'deck', 'colony', 'economy', 'production', 'market', 'drones', 'diagnostics', 'lessons', 'guide', 'about'] as const;
 export type Page = typeof PAGES[number];
-/** Pages about a run: the run bar shows on these and on the workshop */
-const RUN_PAGES = new Set<Page>(['workshop', 'deck', 'colony', 'economy', 'production', 'market', 'drones', 'diagnostics']);
+/** Pages about a run: the run bar shows on these (not on the workshop, which is left by saving or cancelling) */
+const RUN_PAGES = new Set<Page>(['deck', 'colony', 'economy', 'production', 'market', 'drones', 'diagnostics']);
 
 let current: Page = 'home';
 let onShow: (page: Page) => void = () => {};
@@ -41,6 +41,13 @@ export function go(page: Page, el?: Element, block: ScrollLogicalPosition = 'sta
     window.scrollTo(0, 0);
   }
   if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block }));
+}
+
+/** Shows another page in place of the one asked for, without a step in the history */
+export function redirect(page: Page): void {
+  history.replaceState(null, '', `#${page}`);
+  show(page);
+  window.scrollTo(0, 0);
 }
 
 /** Shows an element, going to the page it's on first */

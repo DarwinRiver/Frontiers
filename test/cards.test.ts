@@ -49,6 +49,7 @@ test("a card's level: the milestone ladder reached in the first 90 days, tied to
   assert.equal(withoutLevel(levelled), code);
   assert.deepEqual(cardLevel(levelled), { level: 6, valid: true, name: LEVELS[5].name, note: '25 working drones by day 31, seed 3' });
   assert.equal(Cards.fieldWarnings(levelled).length, 0, '@level is a known field');
+  assert.equal(Cards.fieldWarnings('// @name Digger\n// @start miner\nasync function company(me) {}').length, 0, '@start is a known field');
   // Raising it replaces the line; changing the code makes it invalid
   const higher = setLevel(levelled, 7, 40, '3');
   assert.equal(higher.match(/@level/g)!.length, 1);

@@ -25,7 +25,7 @@
 //   3. the refiner keeps its fuel on offer at FUEL_PRICE.
 // The first fuel earns the "First fuel refined" milestone on the scorecard.
 //
-// TRY THIS (press Run after each change)
+// TRY THIS (Edit a card on the Deck page, change it, Save, and press Run)
 // - Look: the Where the money is chart shows credits moving from the
 //   refiner to the miner. Click each in the Drones table to see their logs.
 // - Prices: raise ICE_PRICE to 8. The refiner can now afford much less ice:

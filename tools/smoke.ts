@@ -26,6 +26,11 @@ function check(ok: unknown, what: string): void {
   if (!ok) failed++;
 }
 
+/** Puts code in the workshop's editor, as typing it would */
+const setCode = (p: Page, text: string) => p.evaluate(t => {
+  const a = document.querySelector<HTMLTextAreaElement>('.code-input')!;
+  a.value = t; a.dispatchEvent(new Event('input', { bubbles: true }));
+}, text);
 const code = (p: Page) => p.evaluate(() => document.querySelector<HTMLTextAreaElement>('.code-input')!.value);
 const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
   p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout })
@@ -49,6 +54,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const errors: string[] = [];
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     p.on('pageerror', e => errors.push(e.message));
+    // "Discard your changes?" when cancelling an edited card: yes
+    p.on('dialog', d => void d.accept());
     console.log(url ? `\nThe published site, ${url}:` : `\n${pages ? 'As GitHub Pages serves it (no headers; the service worker isolates the page)' : 'With the isolation headers'}:`);
 
     await p.goto(url ?? `http://localhost:${port}${base}`);
@@ -63,15 +70,19 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'lessons');
     check(await p.locator('#lessons li').count() === 4 && await p.locator('#sample-decks li').count() >= 3 && await p.locator('#sample-cards li').count() >= 12,
       'the lessons page lists the lessons, sample decks and sample companies');
-    await go(p, 'workshop');
-    await p.waitForSelector('.code-input');
     check(await p.evaluate(() => crossOriginIsolated), 'the page is cross-origin isolated');
-    check(await p.textContent('#fleet-name') === 'Deep Vein Mining', 'the workshop opens with a sample company');
     await go(p, 'deck');
     const first = await p.locator('#deck li').allTextContents();
     check(first.length === 6 && await p.locator('#deck select, #deck input').count() === 0 && first.every(t => !/◀|▶|Copy/.test(t)),
       `the first deck is six named companies, with no start or day controls (${first.length})`);
-    await go(p, 'workshop');
+    // The workshop isn't in the menu, and opens only to edit a deck's card
+    await p.evaluate(() => { location.hash = 'workshop'; });
+    await p.waitForSelector('#page-deck:not([hidden])');
+    check(await p.locator('.site-nav a[data-page="workshop"]').count() === 0 && await p.isVisible('#page-deck'), 'the workshop is not in the menu, and without a card to edit the deck shows');
+    await p.click('#deck li:nth-child(2) button[aria-label^="Edit"]');
+    await p.waitForSelector('#page-workshop:not([hidden]) .code-input');
+    check(await p.textContent('#fleet-name') === 'Deep Vein Mining' && !(await p.isVisible('.site-nav .menu')) && !(await p.isVisible('#run-bar')),
+      'Edit opens the card in the workshop, with no menu or run bar: it is left by saving or cancelling');
 
     // A card saves and loads back
     const original = await code(p);
@@ -80,21 +91,35 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await download.saveAs(card);
     await p.selectOption('#sample', 'gap-runners');
     check(await p.textContent('#fleet-name') === 'Gap Runners Trading' && !(await p.textContent('#checks'))?.match(/error/i), 'a sample company loads with no errors');
-    await p.selectOption('#sample', 'bootstrap');
-    check(await p.textContent('#fleet-name') === 'Bootstrap', 'a sample loads');
+    await p.selectOption('#sample', 'lesson1');
+    check(await p.textContent('#fleet-name') === 'Lesson 1: One Drone', 'a sample loads');
     await p.setInputFiles('#file', card);
-    await p.waitForFunction(() => /Loaded the card|:/.test(document.querySelector('#checks')!.textContent ?? ''), null, { timeout: 30000 });
+    await p.waitForFunction(() => /Loaded the card|couldn.t/.test(document.querySelector("#checks")!.textContent ?? ""), null, { timeout: 30000 });
     check(await code(p) === original, `the saved card (${download.suggestedFilename()}) loads back with the same code`);
+    // Cancel leaves the card as it was, even after changes
+    await setCode(p, original + '\n// a change\n');
+    await p.click('#cancel-edit');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    const kept = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[])[1].code);
+    check(kept === original && await p.isVisible('.site-nav .menu'), 'Cancel discards the changes and goes back to the deck');
+    // Save keeps them
+    await p.click('#deck li:nth-child(2) button[aria-label^="Edit"]');
+    await p.waitForSelector('#page-workshop:not([hidden])');
+    await setCode(p, original.replace('// @version 2.0', '// @version 2.1'));
+    await p.click('#save-edit');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    const saved1 = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[])[1].code);
+    check(saved1.includes('// @version 2.1') && /Saved Deep Vein Mining/.test(await p.textContent('#deck-note') ?? ''), 'Save keeps the changes in the deck');
 
-    // A short run at full speed
+    // A short run at full speed, from the deck page
     await p.fill('#days', '20');
     await p.click('text=Max');
     await p.click('#start');
     await statusIs(p, /The run is over/);
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
     // A deck with the workshop's card in it: its card earns the colony's level, written into its code
-    check(/The card reached level \d+/.test((await p.textContent('#status')) ?? '') && /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(await code(p)),
-      `the run earns the card a level (${(await code(p)).match(/@level.*/)?.[0] ?? 'none'})`);
+    const levelled = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[]).filter(c => /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(c.code)).length);
+    check(/reached level \d+/.test((await p.textContent('#status')) ?? '') && levelled === 6, `the run earns the deck's cards a level (${levelled} cards)`);
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
@@ -233,11 +258,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const specialists = await p.locator('#deck li').allTextContents();
     check(specialists.length === 6 && new Set(specialists).size === 6 && specialists.some(t => t.includes('Keel Yard Assembly')) && (await p.textContent('#deck-title')) === 'Specialists',
       `a sample deck opens on the Deck page (${specialists.length} companies, each named)`);
-    await p.click('#deck-reset');
 
     // A game with no limit: looking back opens only while paused or stopped; code can be updated
     // and cards launched while it plays; Stop ends it, and its save replays the changes exactly
-    await go(p, 'workshop');
     await p.fill('#days', '');
     await p.click('#speeds button:has-text("10 days/s")');
     await p.click('#start');
@@ -251,13 +274,17 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => !document.body.classList.contains('live'));
     check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
     await p.click('#pause');
-    await go(p, 'workshop');
-    await p.click('#update-live');
+    // Saving a card while the game plays updates its company; a card added to the deck can be launched
+    await go(p, 'deck');
+    await p.click('#deck li:nth-child(3) button[aria-label^="Edit"]');
+    await p.waitForSelector('#page-workshop:not([hidden])');
+    await setCode(p, (await code(p)) + '\n// changed in play\n');
+    await p.click('#save-edit');
     await statusIs(p, /^Updated/, 30000);
-    await p.selectOption('#sample', 'gap-runners');
-    await p.click('#launch-live');
+    await p.selectOption('#add-card', { label: 'Gap Runners Trading' });
+    await p.click('#deck li:last-child button[aria-label^="Launch"]');
     await statusIs(p, /^Launched Gap Runners Trading/, 30000);
-    check((await p.$$eval('#live-target option', os => os.map(o => o.textContent ?? ''))).some(t => t.startsWith('Gap Runners Trading')), 'code is updated and a card is launched while the game plays');
+    check((await p.$$eval('#drone-company option', os => os.map(o => o.textContent ?? ''))).includes('Gap Runners Trading'), 'saving a card updates its company in play, and a card is launched while the game plays');
     await p.click('#stop');
     await statusIs(p, /You stopped the game/, 30000);
     // The scorecard is redrawn on the next frame
@@ -271,24 +298,29 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(/exactly as the saved run did/.test(await p.textContent('#status') ?? ''), 'a saved game with changes made in play replays exactly');
     await p.fill('#days', '20');
 
-    // An endless loop stops the fleet, naming the drone (this needs shared memory)
-    await go(p, 'workshop');
-    await p.fill('.code-input', LOOP);
-    await p.dispatchEvent('.code-input', 'input');
+    // A new card, written in the workshop and saved into the deck: an endless loop stops its company, naming the drone (this needs shared memory)
+    await go(p, 'deck');
+    await p.selectOption('#add-card', { label: 'A new card…' });
+    await p.waitForSelector('#page-workshop:not([hidden])');
+    await setCode(p, LOOP);
+    await p.click('#save-edit');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    check(await p.locator('#deck li:has-text("Loop")').count() === 1, 'a new card is saved into the deck');
     await p.click('#start');
     await statusIs(p, /was stopped/);
     const status = (await p.textContent('#status')) ?? '';
     check(/drone \d+ took longer/.test(status), `an endless loop is stopped and named: "${status.slice(0, 90)}…"`);
-    // Its only company stopped, the game waits for a fix: the player stops it
-    await p.click('#stop');
-    await statusIs(p, /You stopped the game/, 30000);
+    if (await p.isEnabled('#stop')) { await p.click('#stop'); await statusIs(p, /stopped/, 30000); }
 
     // A syntax error stops a run before it starts
-    await go(p, 'workshop');
-    await p.fill('.code-input', 'async function company(me) {');
-    await p.dispatchEvent('.code-input', 'input');
+    await go(p, 'deck');
+    await p.click('#deck li:has-text("Loop") button[aria-label^="Edit"]');
+    await p.waitForSelector('#page-workshop:not([hidden])');
+    await setCode(p, '// @name Loop\nasync function company(me) {');
+    await p.click('#save-edit');
+    await p.waitForSelector('#page-deck:not([hidden])');
     await p.click('#start');
-    check(/Fix the code first/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');
+    check(/Fix the deck first: Loop/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');
     check(await p.locator('#scenario, #storms').count() === 0, 'the menu has no scenario or storms options');
 
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

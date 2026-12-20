@@ -13,7 +13,6 @@
   <nav class="site-nav" aria-label="Site">
     <a class="brand" href="#home">Frontiers</a>
     <ul class="menu">
-      <li><a href="#workshop" data-page="workshop">Workshop</a></li>
       <li><a href="#deck" data-page="deck">Deck</a></li>
       <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Colony</button>
         <div class="drop-menu">
@@ -69,13 +68,13 @@
       <div class="page-head-in">
         <h1 class="hero-title">Frontiers</h1>
         <p class="hero-sub">Program companies of drones that turn an empty star system into a working economy.</p>
-        <p class="hero-actions"><a class="button primary" href="#workshop">Open the workshop</a> <a class="button" href="#lessons">Start with a lesson</a></p>
+        <p class="hero-actions"><a class="button primary" href="#deck">Open your deck</a> <a class="button" href="#lessons">Start with a lesson</a></p>
       </div>
     </header>
     <div class="page-body narrow">
       <p class="lead">A handful of companies arrive at an asteroid, each with one drone, a little equipment and 1,000 credits. Every company is a card: a JavaScript program with a name of its own and a short description of how it behaves. Write, collect and change cards, combine them in a deck, and watch their drones mine, refine, make parts, build new drones and trade with each other. Nothing else reaches the colony from outside. How big and lasting an economy can your deck grow?</p>
       <ol class="steps">
-        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>In the <a href="#workshop">workshop</a>, write a card: one company, whose drones all run your <code>company(me)</code>. Load a sample to start. A card saves as an image you can share.</p></li>
+        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>On the <a href="#deck">Deck</a> page, add a new card or edit one: it opens in the workshop. A card is one company, whose drones all run your <code>company(me)</code>. Save it back to the deck, or download it as an image you can share.</p></li>
         <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose, for as long as you like. Update a card's code or launch a new one while it plays. Storms damage modules; drones wear out and must build their replacements.</p></li>
         <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>Pause or stop the game to look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
       </ol>
@@ -86,7 +85,7 @@
   <section class="page" id="page-workshop" data-title="Workshop">
     <header class="page-header" style="--scene: url('img/headers/workshop.webp')">
       <div class="page-head-in"><h1 class="page-title">Workshop: <span id="fleet-name">your company</span></h1>
-        <p class="page-subtitle">Write a company card and save it. Then put it in your <a href="#deck">deck</a> and press Run above.</p></div>
+        <p class="page-subtitle">Change the card, then press Save to keep it in your deck, or Cancel to leave it as it was.</p></div>
     </header>
     <div class="page-body">
     <div class="workshop-body" id="drop">
@@ -94,19 +93,16 @@
             <div class="toolbar">
               <button type="button" id="open">Open a card or .js file…</button>
               <input type="file" id="file" accept="image/*,.js,.txt,text/javascript" hidden>
-              <label>Sample <select id="sample"><option value="">Load a sample…</option></select></label>
+              <label>Sample <select id="sample"><option value="">Start from a sample…</option></select></label>
               <span class="spacer"></span>
-              <span class="live-tools" id="live-tools" hidden>
-                <label>Update <select id="live-target" aria-label="Which companies in the game to update"></select></label>
-                <button type="button" id="update-live" title="Give the companies chosen this code now: their drones start it when they next act">Update in game</button>
-                <button type="button" id="launch-live" title="Launch this card into the game now, as a new company">Launch in game</button>
-              </span>
-              <button type="button" id="save-card">Save as card</button>
-              <button type="button" id="save-js">Save .js</button>
+              <button type="button" id="save-card" title="Download the card as an image, to keep or share">Download card</button>
+              <button type="button" id="save-js" title="Download the program as a .js file">Download .js</button>
+              <button type="button" id="cancel-edit" title="Leave the workshop; the card stays as it was">Cancel</button>
+              <button type="button" id="save-edit" class="primary" title="Keep your changes in the deck and leave the workshop (while a game plays, its companies take the new code)">Save</button>
             </div>
             <textarea id="code" aria-label="Your company's program"></textarea>
             <ul id="checks" class="checks" aria-live="polite"></ul>
-            <p class="note">Your code is kept in this browser as you type. Drop or paste a card image or a .js file anywhere here to load it.</p>
+            <p class="note">Your changes are kept in this browser as you type, until you save or cancel. Drop or paste a card image or a .js file anywhere here to load it in place of this card.</p>
           </div>
           <figure class="workshop-card">
             <canvas id="card" width="1500" height="1050" aria-label="Your company's card"></canvas>
@@ -119,7 +115,7 @@
   <section class="page" id="page-deck" data-title="Deck" hidden>
     <header class="page-header" style="--scene: url('img/headers/deck.webp')">
       <div class="page-head-in"><h1 class="page-title">Deck: <span id="deck-title">your deck</span></h1>
-        <p class="page-subtitle">Every card is a company with a name of its own. All of them arrive together at the start, each with one drone (the kind its card names) and 1,000 credits. Choose and change cards so that together they build an economy.</p></div>
+        <p class="page-subtitle">Every card is a company with a name of its own. All of them arrive together at the start, each with one drone (the kind its card names) and 1,000 credits. Add, edit and combine cards so that together they build an economy.</p></div>
     </header>
     <div class="page-body">
       <div class="deck-bar toolbar">
@@ -131,7 +127,6 @@
         <button type="button" id="open-deck">Open a deck…</button>
         <input type="file" id="deck-input" accept=".json,application/json" hidden>
         <button type="button" id="save-deck">Save deck</button>
-        <button type="button" id="deck-reset" title="A deck of the workshop's card alone">Start again from the workshop's card</button>
       </div>
       <p class="note" id="deck-note" aria-live="polite"></p>
       <ol id="deck" class="deck-grid"></ol>

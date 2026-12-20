@@ -354,5 +354,5 @@ body.live .review-only { display: none; }
 body.live .review-note[hidden] { display: block; }
 body.live .lookback .review-note[hidden] { display: inline; }
 body.live .lookback > :not(label):not(.review-note) { display: none; }
-.live-tools { display: inline-flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
-.live-tools[hidden] { display: none; }
+/* The workshop is left by saving or cancelling: no menu while a card is open */
+body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidden; }
