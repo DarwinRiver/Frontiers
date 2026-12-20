@@ -280,7 +280,7 @@ export class Sim {
     if (first > this.end) return [];
     let until = Math.min(first + this.window - 1, this.end);
     this.market.settleDue(until);
-    // Self-adjusting orders move on the hour: a round ends there, and they move after its actions
+    // Standing orders move and are matched on the hour: a round ends there, and that happens after its actions
     const hour = (Math.floor(this.time / 60) + 1) * 60;
     const adjust = hour <= until && this.market.adjusting();
     if (adjust) until = hour;

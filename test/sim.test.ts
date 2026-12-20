@@ -457,6 +457,27 @@ test('self-adjusting orders move toward each other a step a day and trade when t
   assert.deepEqual(sim.market.bid(refiner, 'ferrite', 2, 10, 1), { why: 'cap must be a number, at least the price' });
 });
 
+test('standing orders that cross trade on the hour, at the price of the one there first', () => {
+  const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
+  const miner = byIdentity(sim, 'miner'), refiner = byIdentity(sim, 'refiner');
+  // The miner offers ferrite before it has any, so nothing trades when the refiner bids
+  const plans = new Map<Drone, Action[]>([
+    [miner, [{ type: 'offer', good: 'ferrite', price: 1, keep: 0 }]],
+    [refiner, [{ type: 'wait', minutes: 10 }, { type: 'bid', good: 'ferrite', price: 1.5, want: 30 }]],
+  ]);
+  const idle = (d: Drone): Action => plans.get(d)?.shift() ?? { type: 'wait', minutes: 60 };
+  step(sim, idle);
+  step(sim, idle);
+  assert.equal(refiner.has('ferrite'), 0, 'the offer had nothing to sell');
+  // The miner comes by ferrite while asleep: the orders now cross, and neither drone is awake to trade
+  miner.add('ferrite', 50);
+  const before = miner.cents, hour = Math.floor(sim.time / 60);
+  while (Math.floor(sim.time / 60) <= hour + 1 && refiner.has('ferrite') === 0) step(sim, idle);
+  assert.equal(refiner.has('ferrite'), 30, 'matched on the hour');
+  assert.equal(miner.has('ferrite'), 20);
+  assert.equal(miner.cents - before, 30 * 100, 'at the offer\'s price: it was there first');
+});
+
 test('posting the same self-adjusting offer again keeps the price it moved to (#53)', () => {
   const sim = new Sim({ seed: 3, scenario: FIRST_LANDING, shocks: null });
   const miner = byIdentity(sim, 'miner');

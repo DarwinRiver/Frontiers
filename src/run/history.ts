@@ -436,8 +436,9 @@ export class History {
     const byDay = Array.from({ length: ended }, (_, day) => ({ day, bands: AGE_BANDS.map(() => 0) }));
     const started = new Map<number, [number, number][]>();
     for (const w of list) {
-      const first = Math.floor(w.start / 1440), last = w.end === null ? ended - 1 : Math.ceil(w.end / 1440) - 1;
-      for (let day = first; day <= Math.min(last, ended - 1); day++) {
+      // Open at a day's end if it started by then: one starting just as a day ends counts for that day
+      const first = Math.floor(w.start / 1440), from = Math.max(0, Math.ceil(w.start / 1440) - 1), last = w.end === null ? ended - 1 : Math.ceil(w.end / 1440) - 1;
+      for (let day = from; day <= Math.min(last, ended - 1); day++) {
         const t = (day + 1) * 1440;
         if (w.end !== null && w.end <= t) continue;          // ended before the day did
         byDay[day].bands[AGE_BANDS.findIndex(([, hi]) => t - w.start < hi)] += n(w);

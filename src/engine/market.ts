@@ -614,16 +614,21 @@ export class Market {
   }
 
   /**
-   * Self-adjusting orders (#53), each game hour: an order moves its price
-   * RULES.adjustStep each game day, toward the other side after a day it
-   * didn't trade (an offer down to its floor, a bid up to its cap) and away
-   * after a day it did. Then, if it meets the best order on the other side
-   * where it is, it trades at that order's price, as if its drone had bought
-   * or sold.
+   * Each game hour, the standing orders. First the self-adjusting ones (#53)
+   * move: RULES.adjustStep each game day, toward the other side after a day
+   * one didn't trade (an offer down to its floor, a bid up to its cap) and
+   * away after a day it did. Then orders that cross are matched: an order
+   * that meets the best order on the other side where its drone is trades at
+   * that order's price, as if its drone had bought or sold. The newest order
+   * goes first, so an order that was there first trades at its own price.
+   * Without this, an offer and a bid could cross for good: an offer posted
+   * before its drone had anything to sell, or a bid posted before its drone
+   * could pay, meets the other side later, when neither drone is buying or
+   * selling.
    */
-  /** Whether any self-adjusting order is open */
+  /** Whether any standing order is open, to be matched on the hour */
   adjusting(): boolean {
-    for (const o of this.orders.values()) if (o.limit !== undefined) return true;
+    for (const o of this.orders.values()) if (o.good !== 'survey') return true;
     return false;
   }
 
@@ -631,10 +636,9 @@ export class Market {
     const hour = Math.floor(time / 60);
     if (hour === this.adjustedHour) return;
     this.adjustedHour = hour;
-    for (const o of [...this.orders.values()]) {
-      if (o.limit === undefined || o.good === 'survey' || !this.orders.has(o.id)) continue;
-      const d = this.host.drones[o.drone];
-      if (d.place === null) continue;
+    for (const o of this.orders.values()) {
+      if (o.limit === undefined || o.good === 'survey') continue;
+      if (this.host.drones[o.drone].place === null) continue;
       const sell = o.side === 'sell';
       while (time - o.moved! >= MINUTES_A_DAY) {
         const traded = o.filled !== undefined && o.filled > o.moved!;
@@ -644,10 +648,18 @@ export class Market {
         o.cents = sell ? Math.max(o.limit, o.cents) : Math.min(o.limit, Math.max(0, o.cents));
         o.moved! += MINUTES_A_DAY;
       }
-      if (this.available(o) <= 0) continue;
-      const other = this.book(d.place, sell ? 'buy' : 'sell', o.good, d.id)[0];
+    }
+    const newest = [...this.orders.values()].filter(o => o.good !== 'survey')
+      .sort((a, b) => b.posted - a.posted || b.id - a.id);
+    for (const o of newest) {
+      if (!this.orders.has(o.id)) continue;
+      const d = this.host.drones[o.drone];
+      if (d.place === null || this.available(o) <= 0) continue;
+      const sell = o.side === 'sell';
+      const good = o.good as Good;
+      const other = this.book(d.place, sell ? 'buy' : 'sell', good, d.id)[0];
       if (!other || (sell ? other.cents < o.cents : other.cents > o.cents)) continue;
-      const r = sell ? this.sell(d, o.good, this.available(o), credits(o.cents)) : this.buy(d, o.good, this.available(o), credits(o.cents));
+      const r = sell ? this.sell(d, good, this.available(o), credits(o.cents)) : this.buy(d, good, this.available(o), credits(o.cents));
       if ('ok' in r) o.filled = this.host.time;
     }
   }

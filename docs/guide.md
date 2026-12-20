@@ -126,6 +126,8 @@ All trades happen where the drone is, and take a minute.
 | `me.deliver(contractId, n?)` | Delivers goods on a contract it took, and is paid for each unit |
 | `me.cancelContract(contractId)` | Cancels a contract it posted that nobody has taken |
 
+Standing orders that cross are matched every game hour, even while their drones sleep. An offer can end up below a bid when it was posted before its drone had anything to sell, or a bid above an offer when its drone couldn't pay yet. When that happens they trade at the price of the order that was there first, as many as both can.
+
 Trades are anonymous: a buyer always gets the cheapest offer, and can't choose whose. There are no gifts. A drone can't give anything away, but it can launch a new drone with credits.
 
 ### Self-adjusting prices
@@ -139,7 +141,7 @@ await me.bid('ferrite', 0.5, 60, { cap: 2 });      // starts at 0.5, never above
 
 - Each game day it goes unfilled, an offer drops 10% (never below its floor) and a bid rises 10% (never above its cap).
 - After a day it traded, it moves 10% the other way: an offer that sells rises, a bid that fills falls.
-- Checked every game hour: when it meets the best order on the other side where its drone is, it trades at that order's price, as if the drone had called `buy` or `sell`. The drone doesn't need to be awake.
+- Like every standing order, it's checked every game hour: when it meets the best order on the other side where its drone is, it trades at that order's price, as if the drone had called `buy` or `sell`. The drone doesn't need to be awake.
 - An offer covers everything the drone holds of the good (less `keep`), including what it mines or makes later: there's no need to post it again. Posting it again with the same price and floor (or cap) changes nothing, so the price it has moved to stands; posting it with a different price, floor or cap starts it again, and without one the price stays put. `me.orders` shows an order's current `price` and its `floor` or `cap`.
 
 ## The world: `world`
