@@ -260,13 +260,27 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       tools.className = 'deck-tools';
       tools.append(
         button('Edit', `Edit ${nameOf(code)} in the workshop`, () => edit(e.id)),
-        button('Replace', `Replace ${nameOf(code)} with a card from your computer`, () => { replacing = e.id; replaceFile.click(); }, editingId === e.id),
+        button('Replace', `Replace ${nameOf(code)} with another card`, () => { choosing = choosing === e.id ? null : e.id; showDeck(); }, editingId === e.id),
         button('Remove', `Remove ${nameOf(code)} from the deck`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1 || editingId === e.id),
       );
       // While a game plays, any card can join it now as a new company
       if (live?.open()) tools.append(button('Launch now', `Launch ${nameOf(code)} into the game now`,
         () => live.launch({ name: nameOf(code), code, start: startOf(code), day: 0 }, e.id), !!problems(code).errors[0]));
       li.append(img, head, tools);
+      // Replace's choices: a card from the player's computer, or a sample
+      if (choosing === e.id) {
+        const box = document.createElement('div');
+        box.className = 'deck-replace';
+        const fromFile = button('From your computer…', `Replace ${nameOf(code)} with a card image or .js file from your computer`, () => { replacing = e.id; replaceFile.click(); });
+        fromFile.className = 'primary';
+        const pick = document.createElement('select');
+        pick.setAttribute('aria-label', `Replace ${nameOf(code)} with a sample card`);
+        pick.add(new Option('With a sample card…', ''));
+        for (const [file, c] of Object.entries(samples)) if (file !== 'bootstrap' && c !== code) pick.add(new Option(Cards.describe(c).name, file));
+        pick.onchange = () => { if (pick.value) replaceWith(e.id, samples[pick.value], `the sample ${nameOf(samples[pick.value])}`); };
+        box.append(fromFile, pick, button('Cancel', 'Keep the card', () => { choosing = null; showDeck(); }));
+        li.append(box);
+      }
       const bad = deckProblem(i);
       if (bad) {
         li.classList.add('error');
@@ -327,6 +341,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
    */
   const replaceFile = $<HTMLInputElement>('replace-file');
   let replacing: number | null = null;
+  /** The card whose Replace choices are open */
+  let choosing: number | null = null;
   replaceFile.onchange = async () => {
     const file = replaceFile.files?.[0], id = replacing;
     replaceFile.value = ''; replacing = null;
@@ -334,16 +350,23 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     if (!file || !e) return;
     const code = await readCode(file);
     if (code === null) { tell(`${file.name} couldn't replace ${nameOf(e.code)}: ${(notice?.text ?? 'it isn\'t a card').replace(/^[^:]*: /, '')}`, 'error'); return; }
+    replaceWith(e.id, code, file.name);
+  };
+  /** Puts a card (its code, from `from`) in place of the deck's card `id`, and in play hands that card's company to it */
+  function replaceWith(id: number, code: string, from: string): void {
+    const e = byId(id);
+    if (!e) return;
     const old = nameOf(e.code), n = nameOf(code);
-    if (deck.some(x => x !== e && nameOf(x.code) === n)) { tell(`${file.name} couldn't replace ${old}: the deck already has another card named ${n}.`, 'error'); return; }
-    if (code === e.code) { tell(`${file.name} is the same card as ${old}: nothing to replace.`); return; }
+    if (deck.some(x => x !== e && nameOf(x.code) === n)) { tell(`${from} couldn't replace ${old}: the deck already has another card named ${n}.`, 'error'); return; }
+    if (code === e.code) { tell(`${from} is the same card as ${old}: nothing to replace.`); return; }
+    choosing = null;
     e.code = code;
     if (live?.open()) {
       live.update(e.id, code, n);
       tell(n === old ? `Replaced ${old} with a new version of it: in the game, its drones start the new code as they next act.`
         : `Replaced ${old} with ${n}: in the game, ${n} takes over ${old}'s drones, credits and goods, and its drones start the new code as they next act.`);
     } else tell(`Replaced ${old} with ${n} in the deck.`);
-  };
+  }
 
   /** Replaces the deck with a sample deck */
   function openSampleDeck(name: string): void {
