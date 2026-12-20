@@ -426,54 +426,340 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     return y;
 }
 
-// The fleet's art: its drones arriving at a new star. It is drawn from the
-// fleet's name and designer (not its whole code), so it stays the same when the
-// code is edited, and every fleet's system looks different.
-function drawFleetArt(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number, hue: number) {
-    const rnd = (n: number) => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed ^ (seed >>> 13)) >>> 0; return (seed % 10000) / 10000 * n; };
+// ------------------------------------------------------------------------
+// The company's logo, on the front of its card. It is generated from the
+// company's name and designer (not its whole code), so it stays the same when
+// the code is edited, and two companies almost never share one. A logo is a
+// badge (a circle, hexagon, shield, ...) holding one abstract motif (a ringed
+// planet, moons, a crescent, a star, a sun, asteroids, a comet, a spacecraft,
+// orbits or a galaxy), with accents, over a patterned field, all in one of
+// several colour schemes built around the card's colour.
+// ------------------------------------------------------------------------
+type Rnd = (n: number) => number;
+interface Palette { bg1: string, bg2: string, field: string, base: string, main: string, second: string, accent: string, light: string, dark: string }
+
+const SCHEMES: [number, number][] = [
+    [30, -30],      // analogous
+    [180, 30],      // complementary
+    [120, 240],     // triadic
+    [150, 210],     // split complementary
+    [0, 0],         // one hue
+    [45, 200],      // with gold
+];
+function logoPalette(hue: number, rnd: Rnd): Palette {
+    const [d1, d2] = SCHEMES[Math.floor(rnd(SCHEMES.length))];
+    const h0 = hue, h1 = (hue + d1 + 360) % 360, h2 = (hue + d2 + 360) % 360;
+    const vivid = rnd(1) < 0.6, s = vivid ? 1 : 0.6;
+    const one = d1 === 0 && d2 === 0;
+    const gold = d1 === 45;
+    return {
+        bg1: hsl(h0, 35 * s, 10), bg2: hsl(h1, 40 * s, 4), field: hsl(h0, 50 * s, 60),
+        base: hsl(h0, 40 * s, 15),
+        main: hsl(h0, 75 * s, 58),
+        second: one ? hsl(h0, 55 * s, 36) : hsl(h1, 68 * s, 52),
+        accent: gold ? hsl(45, 90, 62) : one ? hsl(h0, 90, 78) : hsl(h2, 85 * s, 66),
+        light: hsl(h0, 60, 90), dark: hsl(h0, 45, 8),
+    };
+}
+
+/** Draws onto a layer of its own, so that shapes can be cut out of it, then lays the layer on the card */
+function layer(ctx: CanvasRenderingContext2D, paint: (l: CanvasRenderingContext2D) => void) {
+    const c = document.createElement('canvas');
+    c.width = ctx.canvas.width; c.height = ctx.canvas.height;
+    const l = c.getContext('2d') as CanvasRenderingContext2D;
+    l.setTransform(ctx.getTransform());
+    paint(l);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, 0, 0); ctx.restore();
+}
+
+function polygonPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, n: number, turn: number) {
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) { const a = turn + k * 2 * Math.PI / n; ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+    ctx.closePath();
+}
+function starPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, inner: number, points: number, turn: number) {
+    ctx.beginPath();
+    for (let k = 0; k < points * 2; k++) {
+        const a = turn + k * Math.PI / points, rr = k % 2 ? r * inner : r;
+        ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+    }
+    ctx.closePath();
+}
+
+// The badge's outline, as a path, for filling, stroking and clipping
+const BADGES = ['circle', 'hexagon', 'shield', 'rounded', 'diamond', 'octagon', 'none'] as const;
+type Badge = typeof BADGES[number];
+function badgePath(ctx: CanvasRenderingContext2D, badge: Badge, cx: number, cy: number, r: number) {
+    switch (badge) {
+        case 'circle': case 'none': ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); break;
+        case 'hexagon': polygonPath(ctx, cx, cy, r * 1.08, 6, Math.PI / 6); break;
+        case 'octagon': polygonPath(ctx, cx, cy, r * 1.04, 8, Math.PI / 8); break;
+        case 'diamond': polygonPath(ctx, cx, cy, r * 1.22, 4, -Math.PI / 2); break;
+        case 'rounded': ctx.beginPath(); ctx.roundRect(cx - r * 0.92, cy - r * 0.92, r * 1.84, r * 1.84, r * 0.32); break;
+        case 'shield':
+            ctx.beginPath();
+            ctx.moveTo(cx - r * 0.92, cy - r * 0.9);
+            ctx.lineTo(cx + r * 0.92, cy - r * 0.9);
+            ctx.lineTo(cx + r * 0.92, cy - r * 0.1);
+            ctx.quadraticCurveTo(cx + r * 0.9, cy + r * 0.75, cx, cy + r * 1.12);
+            ctx.quadraticCurveTo(cx - r * 0.9, cy + r * 0.75, cx - r * 0.92, cy - r * 0.1);
+            ctx.closePath();
+            break;
+    }
+}
+
+// The field behind the badge: a pattern, faint
+function drawField(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cx: number, cy: number, p: Palette, rnd: Rnd) {
     const bg = ctx.createLinearGradient(x, y, x + w, y + h);
-    bg.addColorStop(0, hsl(hue, 35, 10)); bg.addColorStop(1, hsl((hue + 40) % 360, 40, 4));
+    bg.addColorStop(0, p.bg1); bg.addColorStop(1, p.bg2);
     ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
-    for (let k = 0; k < 140; k++) {                       // background stars
-        ctx.globalAlpha = 0.25 + rnd(0.6);
+    const kind = Math.floor(rnd(5));
+    ctx.save();
+    ctx.strokeStyle = p.field; ctx.fillStyle = p.field;
+    if (kind === 0) {                                          // rays
+        ctx.globalAlpha = 0.07;
+        const n = 12 + 4 * Math.floor(rnd(4)), turn = rnd(1);
+        for (let k = 0; k < n; k += 2) {
+            const a0 = (k + turn) * 2 * Math.PI / n, a1 = (k + 1 + turn) * 2 * Math.PI / n;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, w, a0, a1); ctx.closePath(); ctx.fill();
+        }
+    } else if (kind === 1) {                                   // rings
+        ctx.globalAlpha = 0.12; ctx.lineWidth = 2;
+        for (let r = 200; r < w; r += 26 + rnd(14)) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); }
+    } else if (kind === 2) {                                   // stripes
+        ctx.globalAlpha = 0.06; ctx.lineWidth = 14;
+        const step = 34 + rnd(16), slope = rnd(1) < 0.5 ? 1 : -1;
+        for (let k = -h; k < w + h; k += step) { ctx.beginPath(); ctx.moveTo(x + k, y); ctx.lineTo(x + k + slope * h, y + h); ctx.stroke(); }
+    } else if (kind === 3) {                                   // a grid of dots
+        ctx.globalAlpha = 0.16;
+        const step = 22 + rnd(10);
+        for (let gx = x + step / 2; gx < x + w; gx += step) for (let gy = y + step / 2; gy < y + h; gy += step) ctx.fillRect(gx - 1.5, gy - 1.5, 3, 3);
+    }
+    ctx.restore();
+    for (let k = 0; k < 90; k++) {                             // stars, always
+        ctx.globalAlpha = 0.2 + rnd(0.6);
         ctx.fillStyle = '#fff'; ctx.fillRect(x + rnd(w), y + rnd(h), 1 + rnd(1.5), 1 + rnd(1.5));
     }
     ctx.globalAlpha = 1;
-    // The star, off to one side, and its orbits
-    const sx = x + w * (0.22 + rnd(0.18)), sy = y + h * (0.3 + rnd(0.4));
-    const starHue = [48, 30, 205, 12][Math.floor(rnd(4))];
-    const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, 130);
-    glow.addColorStop(0, hsl(starHue, 100, 85)); glow.addColorStop(0.25, hsl(starHue, 90, 60)); glow.addColorStop(1, 'transparent');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, 130, 0, 7); ctx.fill();
-    ctx.fillStyle = hsl(starHue, 100, 90); ctx.beginPath(); ctx.arc(sx, sy, 26, 0, 7); ctx.fill();
-    const tilt = 0.35 + rnd(0.2), planets: [number, number, number][] = [];
-    for (let k = 0; k < 4; k++) {
-        const r = 95 + k * (75 + rnd(30));
-        ctx.strokeStyle = hsl(hue, 30, 30); ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(sx, sy, r, r * tilt, 0, 0, 7); ctx.stroke();
-        const a = rnd(Math.PI * 2), size = 7 + rnd(16);
-        planets.push([sx + r * Math.cos(a), sy + r * tilt * Math.sin(a), size]);
-    }
-    for (const [px, py, size] of planets) {
-        const g = ctx.createRadialGradient(px - size / 3, py - size / 3, 1, px, py, size);
-        g.addColorStop(0, hsl((hue + 140 + rnd(120)) % 360, 35, 70)); g.addColorStop(1, hsl((hue + 140) % 360, 30, 20));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, size, 0, 7); ctx.fill();
-    }
-    // The fleet: drones streaming in from the right edge towards one planet
-    const [tx, ty] = planets[Math.floor(rnd(planets.length))];
-    const drones = 9 + Math.floor(rnd(9));
-    for (let k = 0; k < drones; k++) {
-        const t = k / drones, spread = 40 + t * 120;
-        const dx = tx + (x + w - tx) * t + rnd(spread) - spread / 2 + 20, dy = ty + (y + h * 0.15 - ty) * t + rnd(spread) - spread / 2 + 30;
-        const angle = Math.atan2(ty - dy, tx - dx), size = 7 + rnd(5);
-        ctx.save(); ctx.translate(dx, dy); ctx.rotate(angle);
-        const trail = ctx.createLinearGradient(-size * 6, 0, 0, 0);
-        trail.addColorStop(0, 'transparent'); trail.addColorStop(1, hsl(hue, 90, 65));
-        ctx.fillStyle = trail; ctx.fillRect(-size * 6, -1.5, size * 6, 3);
-        ctx.beginPath(); ctx.moveTo(size * 1.4, 0); ctx.lineTo(-size, size * 0.8); ctx.lineTo(-size * 0.5, 0); ctx.lineTo(-size, -size * 0.8); ctx.closePath();
-        ctx.fillStyle = hsl(hue, 70, 70); ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
+}
+
+// A flat sphere: a disc with a shadowed side
+function sphere(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, colour: string, shade: string, light: number) {
+    ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.clip();
+    ctx.globalAlpha = 0.35; ctx.fillStyle = shade;
+    ctx.beginPath(); ctx.arc(cx + r * 0.45 * Math.cos(light + Math.PI), cy + r * 0.45 * Math.sin(light + Math.PI), r * 1.05, 0, 2 * Math.PI);
+    ctx.arc(cx, cy, r * 2, 0, 2 * Math.PI, true); ctx.fill();
+    ctx.restore();
+}
+
+// The motifs. Each draws at (cx, cy) within about r of it.
+const MOTIFS: ((ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, p: Palette, rnd: Rnd) => void)[] = [
+    function ringedPlanet(ctx, cx, cy, r, p, rnd) {
+        const pr = r * (0.42 + rnd(0.1)), tilt = 0.22 + rnd(0.16), turn = -0.45 + rnd(0.9);
+        const ring = () => { ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.95, r * 0.95 * tilt, turn, 0, 2 * Math.PI); };
+        ctx.lineWidth = r * 0.07; ctx.strokeStyle = p.accent;
+        ring(); ctx.stroke();                                              // the back of the ring
+        sphere(ctx, cx, cy, pr, p.main, p.dark, -2.3);
+        if (rnd(1) < 0.6) {                                                // bands
+            ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, pr, 0, 2 * Math.PI); ctx.clip();
+            ctx.globalAlpha = 0.45; ctx.fillStyle = p.second;
+            for (const f of [-0.35, 0.1, 0.45]) ctx.fillRect(cx - pr, cy + f * pr, 2 * pr, pr * (0.1 + rnd(0.12)));
+            ctx.restore();
+        }
+        ctx.save();                                                        // the front of the ring, over the planet
+        ctx.translate(cx, cy); ctx.rotate(turn);
+        ctx.beginPath(); ctx.rect(-2 * r, 0, 4 * r, 2 * r); ctx.clip();
+        ctx.rotate(-turn); ctx.translate(-cx, -cy);
+        ring(); ctx.stroke();
         ctx.restore();
+    },
+    function moons(ctx, cx, cy, r, p, rnd) {
+        const pr = r * (0.38 + rnd(0.1));
+        ctx.lineWidth = 3; ctx.strokeStyle = p.second;
+        const n = 1 + Math.floor(rnd(3));
+        for (let k = 0; k < n; k++) {
+            const or = pr + r * (0.2 + k * 0.2), a = rnd(2 * Math.PI);
+            ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(cx, cy, or, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+            sphere(ctx, cx + or * Math.cos(a), cy + or * Math.sin(a), r * (0.07 + rnd(0.06)), p.accent, p.dark, -2.3);
+        }
+        sphere(ctx, cx, cy, pr, p.main, p.dark, -2.3);
+    },
+    function crescent(ctx, cx, cy, r, p, rnd) {
+        const cr = r * 0.62, a = rnd(2 * Math.PI), cut = cr * (0.35 + rnd(0.25));
+        layer(ctx, l => {
+            l.fillStyle = p.main; l.beginPath(); l.arc(cx, cy, cr, 0, 2 * Math.PI); l.fill();
+            l.globalCompositeOperation = 'destination-out';
+            l.beginPath(); l.arc(cx + cut * Math.cos(a), cy + cut * Math.sin(a), cr * 0.9, 0, 2 * Math.PI); l.fill();
+        });
+        const sr = r * (0.12 + rnd(0.08));                                 // a star in the crescent's arms
+        ctx.fillStyle = p.accent; starPath(ctx, cx + cut * 0.9 * Math.cos(a), cy + cut * 0.9 * Math.sin(a), sr, 0.4, 4 + Math.floor(rnd(2)), rnd(1)); ctx.fill();
+    },
+    function star(ctx, cx, cy, r, p, rnd) {
+        const points = [4, 5, 6, 8][Math.floor(rnd(4))], inner = 0.38 + rnd(0.18), turn = -Math.PI / 2 + (rnd(1) < 0.5 ? 0 : Math.PI / points);
+        ctx.fillStyle = p.second; starPath(ctx, cx, cy, r * 0.8, inner, points, turn + Math.PI / points); ctx.fill();
+        ctx.fillStyle = p.main; starPath(ctx, cx, cy, r * 0.8, inner, points, turn); ctx.fill();
+        // facets: every other half of each point darker
+        ctx.save(); ctx.globalAlpha = 0.25; ctx.fillStyle = p.dark;
+        for (let k = 0; k < points; k++) {
+            const a = turn + k * 2 * Math.PI / points;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 0.8 * Math.cos(a), cy + r * 0.8 * Math.sin(a));
+            ctx.lineTo(cx + r * 0.8 * inner * Math.cos(a + Math.PI / points), cy + r * 0.8 * inner * Math.sin(a + Math.PI / points)); ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = p.light; ctx.beginPath(); ctx.arc(cx, cy, r * 0.09, 0, 2 * Math.PI); ctx.fill();
+    },
+    function sun(ctx, cx, cy, r, p, rnd) {
+        const n = 8 + 2 * Math.floor(rnd(6)), cr = r * (0.36 + rnd(0.08)), long = rnd(1) < 0.5;
+        ctx.fillStyle = p.accent;
+        for (let k = 0; k < n; k++) {
+            const a = k * 2 * Math.PI / n, len = long && k % 2 ? r * 0.68 : r * 0.88, half = Math.PI / n * 0.55;
+            ctx.beginPath(); ctx.moveTo(cx + cr * 1.12 * Math.cos(a - half), cy + cr * 1.12 * Math.sin(a - half));
+            ctx.lineTo(cx + len * Math.cos(a), cy + len * Math.sin(a));
+            ctx.lineTo(cx + cr * 1.12 * Math.cos(a + half), cy + cr * 1.12 * Math.sin(a + half)); ctx.fill();
+        }
+        ctx.fillStyle = p.main; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 2 * Math.PI); ctx.fill();
+        ctx.lineWidth = r * 0.04; ctx.strokeStyle = p.light; ctx.globalAlpha = 0.6;
+        ctx.beginPath(); ctx.arc(cx, cy, cr * 0.7, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+    },
+    function asteroids(ctx, cx, cy, r, p, rnd) {
+        const rocks: [number, number, number, string][] = [[cx - r * 0.08, cy + r * 0.05, r * 0.48, p.main]];
+        const n = 2 + Math.floor(rnd(3));
+        for (let k = 0; k < n; k++) {
+            const a = rnd(2 * Math.PI), d = r * (0.55 + rnd(0.2));
+            rocks.push([cx + d * Math.cos(a), cy + d * Math.sin(a), r * (0.1 + rnd(0.14)), k % 2 ? p.second : p.accent]);
+        }
+        for (const [rx, ry, rr, colour] of rocks) {
+            const sides = 7 + Math.floor(rnd(4)), pts: [number, number][] = [];
+            for (let k = 0; k < sides; k++) { const a = k * 2 * Math.PI / sides + rnd(0.3), d = rr * (0.75 + rnd(0.3)); pts.push([rx + d * Math.cos(a), ry + d * Math.sin(a)]); }
+            ctx.fillStyle = colour; ctx.beginPath(); for (const [px, py] of pts) ctx.lineTo(px, py); ctx.closePath(); ctx.fill();
+            // a lit facet, a shadowed facet and a crater
+            ctx.globalAlpha = 0.3; ctx.fillStyle = p.light;
+            ctx.beginPath(); ctx.moveTo(rx, ry); for (let k = Math.floor(sides * 0.5); k <= Math.floor(sides * 0.75); k++) ctx.lineTo(...pts[k]); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = p.dark;
+            ctx.beginPath(); ctx.moveTo(rx, ry); for (let k = 0; k <= Math.floor(sides * 0.3); k++) ctx.lineTo(...pts[k]); ctx.closePath(); ctx.fill();
+            ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(rx - rr * 0.2, ry + rr * 0.15, rr * 0.18, 0, 2 * Math.PI); ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+    },
+    function comet(ctx, cx, cy, r, p, rnd) {
+        const a = Math.PI * (0.75 + rnd(0.5)) + (rnd(1) < 0.5 ? 0 : Math.PI / 2);   // the way the tail points
+        const hx = cx - r * 0.35 * Math.cos(a), hy = cy - r * 0.35 * Math.sin(a), hr = r * 0.2;
+        const colours = [p.second, p.accent, p.main];
+        for (let k = 0; k < 3; k++) {
+            const spread = (k - 1) * 0.28, len = r * (1.15 - Math.abs(k - 1) * 0.3), w = hr * (k === 1 ? 1 : 0.55);
+            const ex = hx + len * Math.cos(a + spread), ey = hy + len * Math.sin(a + spread);
+            ctx.fillStyle = colours[k];
+            ctx.beginPath();
+            ctx.moveTo(hx + w * Math.cos(a + spread + Math.PI / 2), hy + w * Math.sin(a + spread + Math.PI / 2));
+            ctx.quadraticCurveTo(hx + len * 0.5 * Math.cos(a + spread * 1.4), hy + len * 0.5 * Math.sin(a + spread * 1.4), ex, ey);
+            ctx.lineTo(hx + w * Math.cos(a + spread - Math.PI / 2), hy + w * Math.sin(a + spread - Math.PI / 2));
+            ctx.fill();
+        }
+        ctx.fillStyle = p.light; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 2 * Math.PI); ctx.fill();
+        ctx.lineWidth = r * 0.04; ctx.strokeStyle = p.main; ctx.stroke();
+    },
+    function spacecraft(ctx, cx, cy, r, p, rnd) {
+        const turn = -Math.PI / 2 + (rnd(1) - 0.5) * 1.4, kind = Math.floor(rnd(2));
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(turn + Math.PI / 2);    // drawn nose up
+        const s = r * 0.85;
+        ctx.fillStyle = p.accent;                                          // exhaust
+        ctx.beginPath(); ctx.moveTo(-s * 0.12, s * 0.5); ctx.lineTo(0, s * (0.85 + rnd(0.15))); ctx.lineTo(s * 0.12, s * 0.5); ctx.fill();
+        if (kind === 0) {                                                  // a rocket
+            ctx.fillStyle = p.second;
+            for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(side * s * 0.16, s * 0.05); ctx.lineTo(side * s * 0.42, s * 0.5); ctx.lineTo(side * s * 0.16, s * 0.42); ctx.fill(); }
+            ctx.fillStyle = p.main;
+            ctx.beginPath(); ctx.moveTo(0, -s * 0.8);
+            ctx.bezierCurveTo(s * 0.3, -s * 0.5, s * 0.22, s * 0.2, s * 0.17, s * 0.5);
+            ctx.lineTo(-s * 0.17, s * 0.5);
+            ctx.bezierCurveTo(-s * 0.22, s * 0.2, -s * 0.3, -s * 0.5, 0, -s * 0.8); ctx.fill();
+            ctx.fillStyle = p.dark; ctx.globalAlpha = 0.25; ctx.fillRect(0, -s * 0.7, s * 0.25, s * 1.2); ctx.globalAlpha = 1;
+            ctx.fillStyle = p.light; ctx.beginPath(); ctx.arc(0, -s * 0.18, s * 0.09, 0, 2 * Math.PI); ctx.fill();
+            ctx.lineWidth = s * 0.03; ctx.strokeStyle = p.second; ctx.stroke();
+        } else {                                                           // a delta-winged ship
+            ctx.fillStyle = p.second;
+            ctx.beginPath(); ctx.moveTo(0, -s * 0.35); ctx.lineTo(s * 0.62, s * 0.5); ctx.lineTo(0, s * 0.3); ctx.lineTo(-s * 0.62, s * 0.5); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = p.main;
+            ctx.beginPath(); ctx.moveTo(0, -s * 0.85); ctx.lineTo(s * 0.18, s * 0.45); ctx.lineTo(0, s * 0.35); ctx.lineTo(-s * 0.18, s * 0.45); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = p.dark; ctx.globalAlpha = 0.3;
+            ctx.beginPath(); ctx.moveTo(0, -s * 0.85); ctx.lineTo(s * 0.18, s * 0.45); ctx.lineTo(0, s * 0.35); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+            ctx.fillStyle = p.light; ctx.beginPath(); ctx.ellipse(0, -s * 0.3, s * 0.06, s * 0.14, 0, 0, 2 * Math.PI); ctx.fill();
+        }
+        ctx.restore();
+    },
+    function orbits(ctx, cx, cy, r, p, rnd) {
+        const n = 2 + Math.floor(rnd(2)), turn = rnd(Math.PI);
+        ctx.lineWidth = r * 0.055;
+        for (let k = 0; k < n; k++) {
+            const a = turn + k * Math.PI / n;
+            ctx.strokeStyle = k % 2 ? p.second : p.main;
+            ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.88, r * 0.3, a, 0, 2 * Math.PI); ctx.stroke();
+            const t = rnd(2 * Math.PI), ex = r * 0.88 * Math.cos(t), ey = r * 0.3 * Math.sin(t);
+            ctx.fillStyle = p.accent; ctx.beginPath();
+            ctx.arc(cx + ex * Math.cos(a) - ey * Math.sin(a), cy + ex * Math.sin(a) + ey * Math.cos(a), r * 0.07, 0, 2 * Math.PI); ctx.fill();
+        }
+        sphere(ctx, cx, cy, r * 0.2, p.accent, p.dark, -2.3);
+    },
+    function galaxy(ctx, cx, cy, r, p, rnd) {
+        const arms = 2 + Math.floor(rnd(3)), turn = rnd(2 * Math.PI), wind = 1.3 + rnd(0.8), flat = 0.55 + rnd(0.3);
+        const at = (a: number, d: number): [number, number] => [cx + d * Math.cos(a), cy + d * flat * Math.sin(a)];
+        ctx.lineCap = 'round';
+        for (let k = 0; k < arms; k++) {
+            ctx.strokeStyle = k % 2 ? p.second : p.main;
+            let [px, py] = at(turn + k * 2 * Math.PI / arms, r * 0.1);
+            for (let t = 0.04; t <= 1; t += 0.04) {                        // a tapering arm
+                const [nx, ny] = at(turn + k * 2 * Math.PI / arms + t * wind * Math.PI, r * (0.1 + t * 0.85));
+                ctx.lineWidth = r * 0.16 * (1 - t) + 2;
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
+                [px, py] = [nx, ny];
+            }
+        }
+        ctx.lineCap = 'butt';
+        for (let k = 0; k < 14; k++) {                                     // its stars
+            const [sx, sy] = at(rnd(2 * Math.PI), r * (0.2 + rnd(0.7)));
+            ctx.fillStyle = k % 2 ? p.light : p.accent; ctx.beginPath(); ctx.arc(sx, sy, 1.5 + rnd(2.5), 0, 2 * Math.PI); ctx.fill();
+        }
+        ctx.fillStyle = p.accent; ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.2, r * 0.2 * flat, 0, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = p.light; ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.11, r * 0.11 * flat, 0, 0, 2 * Math.PI); ctx.fill();
+    },
+];
+
+function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number, hue: number) {
+    const rnd: Rnd = n => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed ^ (seed >>> 13)) >>> 0; return (seed % 10000) / 10000 * n; };
+    const p = logoPalette(hue, rnd);
+    const cx = x + w / 2, cy = y + h / 2 + 4, r = h * 0.38;
+    drawField(ctx, x, y, w, h, cx, cy, p, rnd);
+    const badge = BADGES[Math.floor(rnd(BADGES.length))];
+    const motif = MOTIFS[Math.floor(rnd(MOTIFS.length))];
+    const contained = badge !== 'none' && rnd(1) < 0.55;         // the motif kept inside the badge, or breaking out of it
+
+    // An orbit around the badge, with a moon on it
+    if (rnd(1) < 0.45) {
+        ctx.save(); ctx.globalAlpha = 0.55; ctx.strokeStyle = p.second; ctx.lineWidth = 2; ctx.setLineDash(rnd(1) < 0.5 ? [] : [6, 8]);
+        const tilt = 0.25 + rnd(0.2), turn = -0.3 + rnd(0.6);
+        ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.75, r * 1.75 * tilt, turn, 0, 2 * Math.PI); ctx.stroke();
+        ctx.restore();
+        const t = rnd(2 * Math.PI), ex = r * 1.75 * Math.cos(t), ey = r * 1.75 * tilt * Math.sin(t);
+        sphere(ctx, cx + ex * Math.cos(turn) - ey * Math.sin(turn), cy + ex * Math.sin(turn) + ey * Math.cos(turn), r * 0.1, p.accent, p.dark, -2.3);
+    }
+    if (badge !== 'none') {
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 24;
+        badgePath(ctx, badge, cx, cy, r); ctx.fillStyle = p.base; ctx.fill();
+        ctx.restore();
+        // a second, inner rim on some badges
+        if (rnd(1) < 0.5) { ctx.save(); ctx.globalAlpha = 0.5; ctx.lineWidth = 2; ctx.strokeStyle = p.accent; badgePath(ctx, badge, cx, cy, r * 0.88); ctx.stroke(); ctx.restore(); }
+    }
+    ctx.save();
+    if (contained) { badgePath(ctx, badge, cx, cy, r); ctx.clip(); }
+    motif(ctx, cx, cy, contained ? r * 0.82 : r * 0.95, p, rnd);
+    ctx.restore();
+    if (badge !== 'none') { ctx.lineWidth = r * 0.06; ctx.strokeStyle = rnd(1) < 0.5 ? p.main : p.accent; badgePath(ctx, badge, cx, cy, r); ctx.stroke(); }
+    // A few sparkles
+    const sparkles = Math.floor(rnd(4));
+    for (let k = 0; k < sparkles; k++) {
+        const a = rnd(2 * Math.PI), d = r * (1.3 + rnd(0.6));
+        ctx.fillStyle = k % 2 ? p.light : p.accent;
+        starPath(ctx, cx + d * Math.cos(a) * 1.4, cy + d * Math.sin(a) * 0.75, r * (0.05 + rnd(0.05)), 0.3, 4, 0); ctx.fill();
     }
 }
 
@@ -487,7 +773,7 @@ export async function draw(canvas: HTMLCanvasElement, code: string) {
     canvas.width = WIDTH; canvas.height = HEIGHT;
     const info = describe(code);
     const seed = hashString(code), hue = hueOf(code);
-    const artSeed = hashString(info.name + '|' + (info.fields.designer || ''));   // the portrait survives edits
+    const artSeed = hashString(info.name + '|' + (info.fields.designer || ''));   // the logo survives edits
     const cardID = crc32(new TextEncoder().encode(code)).toString(16).toUpperCase().padStart(8, '0');
 
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -545,9 +831,9 @@ function drawFront(ctx: CanvasRenderingContext2D, info: FleetInfo, packed: Packe
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
     fitText(ctx, info.name, 48, 80, nameSpace, size => `bold ${size}px Arial`, 40, 24);
 
-    // Art window
+    // Art window: the company's logo
     ctx.save(); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, 380, 14); ctx.clip();
-    drawFleetArt(ctx, 30, 114, SIDE - 60, 380, seed, hue);
+    drawLogo(ctx, 30, 114, SIDE - 60, 380, seed, hue);
     ctx.restore();
     ctx.lineWidth = 3; ctx.strokeStyle = hsl(hue, 50, 40); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, 380, 14); ctx.stroke();
 
