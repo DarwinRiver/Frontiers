@@ -518,11 +518,11 @@ function round(m: Round): void {
   hearNews(m.market);
   wakes = m.wakes;
   actions = new Array(wakes.length).fill(null);
-  logs = [];
-  errors = [];
   index = 0;
   running = null;
-  finish = () => post({ type: 'actions', actions, logs, errors });
+  // A drone that fails or logs after the round's answer has gone (it started an action without awaiting it,
+  // then went on) is reported with the next round: the round starts new lists as it answers, and keeps them
+  finish = () => { const l = logs, e = errors; logs = []; errors = []; post({ type: 'actions', actions, logs: l, errors: e }); };
   next();
   laterSoon(watch);
 }

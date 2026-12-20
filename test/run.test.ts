@@ -293,6 +293,18 @@ test('a saved run file is read back, and bad ones are refused with a reason (#25
   }
 });
 
+test('what went wrong: a colony that never had an assembler is not told it lacks one (#94)', async () => {
+  // Lesson 1: a lone miner, which never meant to make modules
+  const sim = new Sim({ seed: '2', scenario: FIRST_LANDING, days: 3, shocks: null, companies: [{ start: 'miner', day: 0 }] });
+  const stats = new RunStats(sim), history = new History(sim);
+  const { runFleets } = await import('../src/fleet/host.ts');
+  await runFleets(sim, ['async function company(me) { await me.mine("ice"); }'],
+    { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); history.update(); } });
+  stats.update(); history.update();
+  const ids = findings(sim, history, stats.rows).map(f => f.id);
+  assert.ok(!ids.includes('no-assembler') && !ids.includes('last-assembler'), ids.join(', '));
+});
+
 test('what went wrong: no working assembler left, and drones with nothing to work with', async () => {
   const sim = new Sim({ seed: '2', scenario: FIRST_LANDING, days: 5, shocks: null });
   const stats = new RunStats(sim), history = new History(sim);

@@ -59,10 +59,10 @@
 //   out after a month or two (the Ore left chart shows it), and these
 //   miners never leave home or dig tier-2 ores, so the colony stalls. Give
 //   them an engine and fuel, buy a survey of another body (me.buySurvey)
-//   and mine there. The Specialist card's prospector() shows one way.
+//   and mine there. Deep Vein Mining's prospector() shows one way.
 // - Ready for more? Write a refiner company that buys this card's ore.
-//   The Specialist card is the Starter's code made into a company like
-//   this one: its refiner(me) shows one way.
+//   Crucible Refining (a Specialists card) is one: its refiner(me)
+//   shows one way.
 
 /** What ore is worth before any has traded, in credits a unit */
 const START = { ferrite: 1, ice: 1 };

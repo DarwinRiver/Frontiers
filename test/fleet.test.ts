@@ -77,6 +77,20 @@ const others = [];
   assert.ok(sim.events.some(e => e.kind === 'stopped' && e.drone === 0));
 });
 
+test('a missing await is reported for every drone, even the last of a round to act (#94)', async () => {
+  // Each drone starts an action, then another without awaiting the first: the mistake comes after the
+  // round has answered for the last drone, and must still be reported (it used to go unreported)
+  const { report } = await run(`
+async function company(me) {
+  me.mine('ice');
+  me.log('started mining');
+  me.mine('ice');
+}`, { days: 1 });
+  assert.equal(report.stopped.length, 6, JSON.stringify(report.stopped));
+  for (const s of report.stopped) assert.match(s.why, /is an await missing\? \(line 5\)/);
+  assert.equal(report.logs.filter(l => l.text === 'started mining').length, 6, 'their logs are kept too');
+});
+
 test('every drone runs company(me), called again each time it returns; its identity is only text (#5)', async () => {
   const source = `
 // One step a call: it is called again, and its variables outside the function last

@@ -15,7 +15,7 @@ import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery, type WaitRow } from '../run/history.ts';
 import { GOODS } from '../engine/data.ts';
-import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, num, short, stacked, type Mark, type Series } from './charts.ts';
+import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, maxOf, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
@@ -116,13 +116,21 @@ const addCard = (file: string) => { workshop.addSample(file); go('deck'); };
 const openDeck = (name: string) => { workshop.openSampleDeck(name); go('deck'); };
 // The lessons in order: a lesson of one company is a card, one of several a deck
 const lessonNumber = (name: string) => Number(name.match(/^Lesson (\d+)/)?.[1] ?? 0);
+/** The first lessons end on their own: a lone miner, or a miner and a refinery, have nothing more to show after a few days */
+const LESSON_DAYS: Record<number, number> = { 1: 5, 2: 10 };
+/** Opens a lesson, with its length in the Days box (later lessons play on with no limit) */
+const openLesson = (n: number, open: () => void) => () => {
+  open();
+  $<HTMLInputElement>('days').value = LESSON_DAYS[n] ? String(LESSON_DAYS[n]) : '';
+};
 const lessons = [
   ...Object.entries(PROGRAMS).filter(([file]) => /^lesson\d+$/.test(file)).map(([file, code]) => {
     const info = describe(code);
-    return { n: lessonNumber(info.name), li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Deck page', () => openCard(file)) };
+    const n = lessonNumber(info.name);
+    return { n, li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Deck page', openLesson(n, () => openCard(file))) };
   }),
   ...__DECKS__.filter(d => d.lesson).map(d => ({ n: d.lesson!,
-    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name)) })),
+    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', openLesson(d.lesson!, () => openDeck(d.name))) })),
 ].sort((a, b) => a.n - b.n);
 $('lessons').replaceChildren(...lessons.map(l => l.li));
 $('sample-decks').replaceChildren(...__DECKS__.filter(d => !d.lesson).map(d =>
@@ -503,7 +511,7 @@ function receive(m: FromSim): void {
     workshop.showDeck();
     dirty = true;
   } else if (m.type === 'tick') {
-    rows.push(...m.rows);
+    for (const r of m.rows) rows.push(r);
     // A storm while watching the run live: a pulse of light from the star
     if (m.viewing === null) {
       if (m.totals.storms > stormsSeen) stormPulse();
@@ -514,7 +522,7 @@ function receive(m: FromSim): void {
     // A company's program was stopped while the game plays: say so now, as the game may wait for a fix
     if (running && !replaying) for (const e of m.events) {
       const stop = e.kind === 'stopped' && e.drone === -1 && e.text.match(/^company (\d+) stopped: (.*)$/s);
-      if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card and press Update in the workshop to start it again, or press Stop.`);
+      if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card (Edit on the Deck page) and press Save to start it again, or press Stop.`);
     }
     dirty = true;
   } else if (m.type === 'changed') changed(m);
@@ -1127,13 +1135,17 @@ function waitOverview(rowsIn: WaitRow[]): void {
     td(r.p90 === null ? '–' : span(r.p90), 'num');
     // How many waited at each day's end: a small line, the latest day dotted
     const cell = td('');
-    const w = 120, h = 26, hi = Math.max(1, ...r.trend);
+    const w = 120, h = 26, hi = Math.max(1, maxOf(r.trend));
     const svg = el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: 'img',
       'aria-label': r.trend.length ? `Waiting at each day's end: up to ${num(hi)}, ${num(r.trend[r.trend.length - 1])} on the last day` : 'No days ended yet' });
     if (r.trend.length) {
       const x = (i: number) => r.trend.length === 1 ? w / 2 : 3 + i * (w - 6) / (r.trend.length - 1);
       const y = (v: number) => h - 3 - v / hi * (h - 6);
-      el('polyline', { points: r.trend.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: COLOURS[0], 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+      // A long game's days thinned to about one point a pixel, keeping each stretch's highest
+      const step = Math.max(1, Math.ceil(r.trend.length / w));
+      const pts: string[] = [];
+      for (let i = 0; i < r.trend.length; i += step) pts.push(`${x(Math.min(i + step - 1, r.trend.length - 1))},${y(maxOf(r.trend.slice(i, i + step)))}`);
+      el('polyline', { points: pts.join(' '), fill: 'none', stroke: COLOURS[0], 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
       el('circle', { cx: x(r.trend.length - 1), cy: y(r.trend[r.trend.length - 1]), r: 3, fill: COLOURS[0] }, svg);
       tip(svg, () => [`${name}: waiting at each day's end`, `Most: ${num(hi)}`, `${dayName(r.trend.length - 1)}: ${num(r.trend[r.trend.length - 1])}`]);
     }
@@ -1239,7 +1251,7 @@ function waitsCard(t: Tick): void {
   // And how long waits took, by the day they started (in hours)
   const speed = [{ name: 'median', colour: COLOURS[0] }, { name: '1 in 10 took longer than', colour: COLOURS[1] }];
   legend($('lg-waits-start'), speed.map(s => ({ ...s, kind: 'line' as const })));
-  const last = Math.max(a.byDay.length - 1, ...a.byStart.map(x => x.day), 0);
+  const last = Math.max(a.byDay.length - 1, maxOf(a.byStart.map(x => x.day)), 0);
   // Every day, with a gap where no wait that started then has ended
   const byDay = new Map(a.byStart.map(x => [x.day, x]));
   const pts = (f: (x: WaitAnswer['byStart'][0]) => number) => Array.from({ length: last + 1 }, (_, day) => {

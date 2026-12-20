@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "acorn": "^8.19.2",
     "esbuild": "^0.28.2",
     "marked": "^16.4.2",
     "playwright": "1.63.0",

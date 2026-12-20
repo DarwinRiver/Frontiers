@@ -150,9 +150,16 @@ function markLayer(f: Frame, marks: Mark[]) {
   const shown = marks.filter(m => m.day >= f.first && m.day <= f.last);
   if (!shown.length) return null;
   const g = el('g', { class: 'ex-marks' }, f.svg);
+  // One line for marks of a kind closer than a few pixels; a kind with many marks is drawn fainter and unlabelled
+  const count = new Map<string, number>();
+  for (const m of shown) count.set(m.label, (count.get(m.label) ?? 0) + 1);
+  const many = (m: Mark) => (count.get(m.label) ?? 0) > 8;
+  const drawn = new Set<string>();
   for (const m of shown) {
-    const px = f.x(m.day);
-    el('line', { x1: px, x2: px, y1: f.T, y2: f.bottom, stroke: m.colour, 'stroke-width': 1, 'stroke-dasharray': '4 3', 'stroke-opacity': 0.85 }, g);
+    const px = f.x(m.day), key = m.label + ':' + Math.round(px / 6);
+    if (drawn.has(key)) continue;
+    drawn.add(key);
+    el('line', { x1: px, x2: px, y1: f.T, y2: f.bottom, stroke: m.colour, 'stroke-width': 1, 'stroke-dasharray': '4 3', 'stroke-opacity': many(m) ? 0.35 : 0.85 }, g);
   }
   const lo = f.L, hi = f.W - f.R;
   function front() {
@@ -160,6 +167,7 @@ function markLayer(f: Frame, marks: Mark[]) {
     const rows: [number, number][][] = [[], []];
     const fg = el('g', {}, f.svg);
     for (const m of shown) {
+      if (many(m)) continue;
       const px = f.x(m.day);
       const t = el('text', { class: 'ex-mark', y: 0 }, fg);
       t.style.fill = m.colour;
@@ -177,8 +185,17 @@ function markLayer(f: Frame, marks: Mark[]) {
     }
   }
   const near = Math.max(0, Math.round(6 / Math.max(1, f.slot)));
-  const lines = (day: number): TipLine[] => shown.filter(m => Math.abs(m.day - day) <= near)
-    .map(m => ({ colour: m.colour, text: `${m.label}${m.day !== day ? ` (${dayName(m.day)})` : ''}: ${m.text}` }));
+  const lines = (day: number): TipLine[] => {
+    const close = shown.filter(m => Math.abs(m.day - day) <= near);
+    // Several of a kind near the pointer: one line that counts them
+    const out: TipLine[] = [];
+    for (const label of new Set(close.map(m => m.label))) {
+      const of = close.filter(m => m.label === label);
+      if (of.length > 2) out.push({ colour: of[0].colour, text: `${of.length} × ${label} between ${dayName(of[0].day)} and ${dayName(of[of.length - 1].day)}` });
+      else for (const m of of) out.push({ colour: m.colour, text: `${m.label}${m.day !== day ? ` (${dayName(m.day)})` : ''}: ${m.text}` });
+    }
+    return out;
+  };
   return { front, lines };
 }
 
@@ -249,27 +266,49 @@ export interface StackedOptions extends Partial<FrameOptions> {
   onPick?: (day: number) => void;
 }
 
+/** The largest and smallest of many numbers (spreading them into Math.max overflows the stack on long games) */
+export const maxOf = (xs: Iterable<number>): number => { let m = -Infinity; for (const x of xs) if (x > m) m = x; return m; };
+export const minOf = (xs: Iterable<number>): number => { let m = Infinity; for (const x of xs) if (x < m) m = x; return m; };
+
+/** At most this many bars or points along a day chart: a long game's days are drawn in groups of several, averaged */
+const MOST = 400;
+/** Days a group: 1 until a chart has more than MOST days */
+const groupOf = (days: number) => Math.max(1, Math.ceil(days / MOST));
+/** A group's name: "Day 5", or "Days 5–8 (a day on average)" */
+const groupName = (from: number, to: number) => from === to ? dayName(from) : `Days ${from + 1}–${to + 1} (a day on average)`;
+
 /** Stacked bars a day: days [{day, values: [..by series]}] */
 export function stacked(box: HTMLElement, days: { day: number; values: number[] }[], series: Series[], opts: StackedOptions): void {
   if (!days.length || !days.some(d => d.values.some(v => v > 0))) return empty(box, opts.empty ?? 'Nothing yet.');
   const fmt = opts.fmt ?? num;
+  // A long game's days in groups, each the average of its days
+  const k = groupOf(days.length);
+  const groups: { day: number; to: number; values: number[]; partial: boolean }[] = [];
+  for (let i = 0; i < days.length; i += k) {
+    const part = days.slice(i, i + k);
+    groups.push({ day: part[0].day, to: part[part.length - 1].day, partial: part.some(d => d.day === opts.partial),
+      values: series.map((_, j) => part.reduce((s, d) => s + (d.values[j] ?? 0), 0) / part.length) });
+  }
   const f = frame(box, days[0].day, days[days.length - 1].day,
-    { ...opts, hi: Math.max(...days.map(d => d.values.reduce((a, b) => a + b, 0))) });
-  const w = Math.max(1, Math.min(24, f.slot - 2));
-  for (const d of days) {
+    { ...opts, hi: maxOf(groups.map(d => d.values.reduce((a, b) => a + b, 0))) });
+  // Grouped bars touch: at a pixel or two each, a gap would stripe the chart
+  const w = k > 1 ? Math.max(1, f.slot * k + 0.5) : Math.max(1, Math.min(24, f.slot - 2));
+  for (const d of groups) {
     let acc = 0;
+    const x = k > 1 ? (f.x(d.day) + f.x(d.to)) / 2 : f.x(d.day);
     d.values.forEach((v, i) => {
       if (v <= 0) return;
       const y0 = f.y(acc), y1 = f.y(acc + v);
       // a gap between segments where there is room
-      (d.day === opts.partial ? partialBar : bar)(f.svg, f.x(d.day), w, y0 - (acc > 0 && y0 - y1 > 3 ? 1 : 0), y1, series[i].colour);
+      (d.partial && k === 1 ? partialBar : bar)(f.svg, x, w, y0 - (acc > 0 && y0 - y1 > 3 ? 1 : 0), y1, series[i].colour);
       acc += v;
     });
   }
-  const byDay = new Map(days.map(d => [d.day, d]));
+  const byDay = new Map<number, typeof groups[number]>();
+  for (const g of groups) for (let d = g.day; d <= g.to; d++) byDay.set(d, g);
   dayHover(box, f, day => {
     const d = byDay.get(day);
-    const lines: TipLine[] = [dayName(day) + (day === opts.partial ? SO_FAR : '')];
+    const lines: TipLine[] = [d ? groupName(d.day, d.to) + (d.partial && k === 1 ? SO_FAR : '') : dayName(day)];
     series.forEach((s, i) => { if (d?.values[i]) lines.push({ colour: s.colour, text: `${s.name}: ${fmt(d.values[i])}` }); });
     if (d && series.length > 1) lines.push('Total: ' + fmt(d.values.reduce((a, b) => a + b, 0)) + (opts.unitWord ? ' ' + opts.unitWord : ''));
     if (opts.more) lines.push(...opts.more(day));
@@ -289,30 +328,44 @@ export interface LinesOptions extends Partial<FrameOptions> { first: number; las
 
 /** Lines a day; a gap where a series has no figure */
 export function lines(box: HTMLElement, series: LineSeries[], opts: LinesOptions): void {
-  const all = series.flatMap(s => s.points.map(p => p.v)).filter((v): v is number => v !== null);
+  // A long game's days in groups, each the average of the days that have a figure
+  const k = groupOf(Math.max(0, ...series.map(s => s.points.length)));
+  const grouped = k === 1 ? series : series.map(s => {
+    const points: { day: number; to: number; v: number | null }[] = [];
+    for (let i = 0; i < s.points.length; i += k) {
+      const part = s.points.slice(i, i + k), vs = part.map(p => p.v).filter((v): v is number => v !== null);
+      points.push({ day: part[0].day, to: part[part.length - 1].day, v: vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null });
+    }
+    return { ...s, points };
+  });
+  const all = grouped.flatMap(s => s.points.map(p => p.v)).filter((v): v is number => v !== null);
   if (!all.length) return empty(box, opts.empty ?? 'Nothing yet.');
   const fmt = opts.fmt ?? num;
-  let lo = Math.min(...all), hi = Math.max(...all);
+  let lo = minOf(all), hi = maxOf(all);
   if (lo >= 0) lo = 0;
   if (hi === lo) hi = lo + 1;
   const f = frame(box, opts.first, opts.last, { ...opts, lo, hi });
-  for (const s of series) {
+  const mid = (p: { day: number; to?: number }) => p.to !== undefined ? (f.x(p.day) + f.x(p.to)) / 2 : f.x(p.day);
+  for (const s of grouped) {
     let path = '', prev = false;
     for (const p of s.points) {
       if (p.v === null) { prev = false; continue; }
-      path += (prev ? 'L' : 'M') + f.x(p.day) + ',' + f.y(p.v); prev = true;
+      path += (prev ? 'L' : 'M') + mid(p) + ',' + f.y(p.v); prev = true;
     }
     el('path', { d: path, fill: 'none', stroke: s.colour, 'stroke-width': 2, 'stroke-linejoin': 'round' }, f.svg);
     // A lone point (a day's figure with none either side) wouldn't show as a line: a dot
     s.points.forEach((p, i) => {
       if (p.v === null || s.points[i - 1]?.v != null || s.points[i + 1]?.v != null) return;
-      el('circle', { cx: f.x(p.day), cy: f.y(p.v), r: 4, fill: s.colour, stroke: 'var(--panel)', 'stroke-width': 2 }, f.svg);
+      el('circle', { cx: mid(p), cy: f.y(p.v), r: 4, fill: s.colour, stroke: 'var(--panel)', 'stroke-width': 2 }, f.svg);
     });
   }
   dayHover(box, f, day => {
-    const out: TipLine[] = [dayName(day)];
-    for (const s of series) {
-      const p = s.points.find(q => q.day === day);
+    const at = (s: typeof grouped[number]) => (s.points as { day: number; to?: number; v: number | null }[])
+      .find(q => q.to !== undefined ? day >= q.day && day <= q.to : q.day === day);
+    const p0 = grouped.map(at).find(p => p) as { day: number; to?: number } | undefined;
+    const out: TipLine[] = [p0?.to !== undefined ? groupName(p0.day, p0.to) : dayName(day)];
+    for (const s of grouped) {
+      const p = at(s);
       out.push({ colour: s.colour, text: `${s.name}: ${p && p.v !== null ? fmt(p.v) : 'no figure'}` });
     }
     return out;

@@ -6,6 +6,7 @@
 // browser as they change.
 import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';
+import { parse } from 'acorn';
 import { FLEET_COLOURS } from './charts.ts';
 import { FIRST_LANDING } from '../engine/scenario.ts';
 import { MAX_FLEETS } from '../engine/sim.ts';
@@ -76,13 +77,19 @@ export interface LiveGame {
 export const cardErrors = (code: string): string[] => problems(code).errors;
 
 /** Finds mistakes that stop the code running at all, without running it */
-function problems(code: string): { errors: string[]; warnings: string[] } {
+function problems(code: string): { errors: string[]; warnings: string[]; line?: number } {
   const errors: string[] = [], warnings: string[] = [];
+  let line: number | undefined;
   try {
     // Only parsed, never called: a syntax error shows here, before a run
     new Function(code);
   } catch (e) {
-    errors.push(`The code can't run: ${e instanceof Error ? e.message : String(e)}.`);
+    const what = e instanceof Error ? e.message : String(e);
+    // The browser's message says what is wrong but not where: the parser finds the line
+    const at = syntaxAt(code);
+    line = at?.line;
+    errors.push(at ? `Line ${at.line}, column ${at.column}: ${what}. The code can't run until this is fixed.`
+      : `The code can't run: ${what}.`);
   }
   // Every drone of the company runs company(me)
   if (!hasCompany(code)) {
@@ -100,7 +107,16 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   const fields = Cards.describe(code).fields;
   if (!fields.name) warnings.push('Give your company a name of its own with a "// @name" line at the very top, so its card and results show it.');
   if (!fields.description) warnings.push('Say how your company behaves in a short "// @description" line, so players choosing cards for a deck know what it does.');
-  return { errors, warnings };
+  return { errors, warnings, line };
+}
+
+/** Where a syntax error is (lines and columns counted from 1), or null if the parser finds none */
+export function syntaxAt(code: string): { line: number; column: number } | null {
+  try { parse(code, { ecmaVersion: 'latest', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); return null; }
+  catch (e) {
+    const loc = (e as { loc?: { line: number; column: number } }).loc;
+    return loc ? { line: loc.line, column: loc.column + 1 } : null;
+  }
 }
 
 /** A new card's code: a company that starts with a miner and does nothing yet */
@@ -124,7 +140,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   place.insertBefore(Editor.attach(textarea), after);
   const canvas = $<HTMLCanvasElement>('card');
   const checks = $('checks');
-  let current = { errors: [] as string[], warnings: [] as string[] };
+  let current: { errors: string[]; warnings: string[]; line?: number } = { errors: [], warnings: [] };
   let notice: { text: string; kind: 'ok' | 'error' } | null = null;
   let drawTimer = 0, drawing = Promise.resolve();
 
@@ -140,6 +156,14 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     checks.replaceChildren(...items.map(([text, kind]) => {
       const li = document.createElement('li');
       li.className = kind; li.textContent = text;
+      // A syntax error's line: a button that selects it in the editor
+      const line = current.line;
+      if (line !== undefined && text.startsWith(`Line ${line},`)) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'go-line'; b.textContent = `Go to line ${line}`;
+        b.onclick = () => Editor.goToLine(textarea, line);
+        li.append(' ', b);
+      }
       return li;
     }));
   }
@@ -481,8 +505,10 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       // While a game plays, the companies playing this card take the new code
       if (was !== code && live?.open()) { live.update(e.id, code, n); message += ' Its companies in the game start the new code as their drones next act.'; }
     }
+    const bad = problems(code).errors[0];
+    if (bad) message += ` It can't run yet: ${bad}`;
     close();
-    tell(message);
+    tell(message, bad ? 'error' : undefined);
     go('deck');
   };
 
