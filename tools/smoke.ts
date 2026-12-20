@@ -144,6 +144,20 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
     check(await p.locator('#ch-act svg').count() === 1 && await p.locator('#lg-act span, #lg-act li, #lg-act div').count() > 0, 'the activity chart shows what the drones did');
+    // A company's stats page, from the Stats button on its card: its market stats, and its drones linking to their own pages
+    await go(p, 'deck');
+    await p.click('#deck li:nth-child(2) button[aria-label*="stats in this game"]');
+    await p.waitForSelector('#page-company:not([hidden])');
+    await p.waitForFunction(() => document.querySelectorAll('#co-drones tbody tr').length > 0, null, { timeout: 15000 });
+    const coName = await p.textContent('#co-name');
+    const goodsRows = await p.locator('#co-goods tbody tr').count();
+    check(coName === 'Deep Vein Mining' && goodsRows > 0 && await p.locator('#co-tiles .tile').count() === 6 && await p.locator('#ch-co-drones svg').count() === 1,
+      `Stats on a card opens its company's page, with its market stats (${coName}, ${goodsRows} goods)`);
+    const droneId = (await p.textContent('#co-drones tbody tr:first-child td:first-child'))!.trim();
+    await p.click('#co-drones tbody tr:first-child');
+    await p.waitForSelector('#page-drones:not([hidden])');
+    await p.waitForFunction(id => new RegExp(`^Drone ${id}:`).test(document.querySelector('#inspect h2')?.textContent ?? ''), droneId, { timeout: 15000 });
+    check(/Traded so far/.test(await p.textContent('#inspect') ?? ''), `a drone in the company's list opens its own page (drone ${droneId}), with what it has traded so far`);
     await go(p, 'diagnostics');
     // Inactive drones: hovering a day names the drones inactive longest, and clicking it looks back and follows one
     {

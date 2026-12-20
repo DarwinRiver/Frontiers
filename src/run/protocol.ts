@@ -29,6 +29,8 @@ export type ToSim =
   | { type: 'speed'; speed: Speed }
   | { type: 'pause'; paused: boolean }
   | { type: 'inspect'; drone: number | null }
+  /** The company whose stats page is open, or null */
+  | { type: 'company'; fleet: number | null }
   | { type: 'filter'; text: string; fleet?: number | null }
   /** Look back at the end of a past day (0-based), or null for now (#25) */
   | { type: 'view'; day: number | null }
@@ -70,6 +72,37 @@ export interface DroneDetail extends DroneRow {
   actions: { time: number; doing: string; why?: string }[];
   /** Its trades that day, newest first: with is the other drone, which drones themselves never learn */
   trades: { time: number; side: 'bought' | 'sold'; good: string; units: number; price: number; with: number; how: string }[];
+  /** Everything it has bought and sold, the whole game: units, and credits */
+  lifetime: { bought: number; spent: number; sold: number; earned: number; trades: number };
+}
+
+/** A company's trading in one good, the whole game so far */
+export interface CompanyGood {
+  good: string;
+  /** Units it bought and the credits it paid; units it sold and the credits it got */
+  bought: number; paid: number; sold: number; earned: number;
+  /** Units that changed hands between its own drones (in bought and sold too) */
+  own: number;
+  /** The good's average price in all the colony's trades */
+  market: number;
+}
+
+/** A company's stats page (#company): its drones and how it trades */
+export interface CompanyReport {
+  fleet: number;
+  /** Its drones, working ones first; worn ones too */
+  drones: DroneRow[];
+  working: number; launched: number;
+  credits: number;
+  /** What its working drones hold, and the modules fitted to them */
+  cargo: Record<string, number>; modules: Record<string, number>;
+  goods: CompanyGood[];
+  /** Credits it got from and paid to each company (its own: trades between its drones) */
+  partners: { fleet: number; sold: number; bought: number }[];
+  /** Its drones' standing orders now */
+  orders: { drone: number; side: 'sell' | 'buy'; good: string; place: string; price: number; units: number }[];
+  /** Share of the colony's trade, in credits, the whole game */
+  share: number;
 }
 
 /** A good's market at a place over a day: what traded, and the book at the end of it */
@@ -106,6 +139,8 @@ export interface Tick {
   /** Drones that match the table's filter (the table shows the first few hundred) */
   tableTotal: number;
   inspect: DroneDetail | null;
+  /** The company whose stats page is open */
+  company: CompanyReport | null;
   score: Scorecard;
   /** The past day being looked at, or null for now: the map, tiles, table, inspector and market show that day */
   viewing: number | null;

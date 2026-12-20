@@ -271,6 +271,37 @@
     </div>
   </section>
 
+  <section class="page" id="page-company" data-title="Company">
+    <header class="page-header" style="--scene: url('img/headers/market.webp')">
+      <div class="page-head-in"><h1 class="page-title"><span class="swatch big" id="co-swatch"></span><span id="co-name">Company</span></h1>
+        <p class="page-subtitle" id="co-sub">One company: its drones, and how it trades in the colony's market.</p></div>
+    </header>
+    <section class="tiles" id="co-tiles" aria-label="The company now"></section>
+    <div class="page-body grid">
+    <section class="card"><h2>Working drones</h2><p class="note">At the end of each day</p>
+          <div class="ex-chart" id="ch-co-drones" aria-label="The company's working drones, a day"></div></section>
+    <section class="card"><h2>Credits held</h2><p class="note">By its drones, at the end of each day</p>
+          <div class="ex-chart" id="ch-co-money" aria-label="Credits the company holds, a day"></div></section>
+    <section class="card"><h2>Credits traded</h2><p class="note">Bought or sold by its drones, each day</p>
+          <div class="ex-chart" id="ch-co-volume" aria-label="Credits the company traded, a day"></div></section>
+    <section class="card"><h2>Output</h2><p class="note">Goods its drones made each day, weighted by tier</p>
+          <div class="ex-chart" id="ch-co-output" aria-label="Goods the company made, a day"></div></section>
+    <section class="card wide"><h2>Market</h2><p class="note">What it has bought and sold, the whole game so far, against the colony's average price. Click a good to see its market.</p>
+          <div class="table-scroll"><table id="co-goods" class="records"><thead><tr><th>Good</th><th class="n">Bought</th><th class="n" title="The average price it paid">Paid</th><th class="n">Sold</th><th class="n" title="The average price it got">Got</th><th class="n" title="The good's average price in all the colony's trades">Colony</th><th class="n" title="Units traded between its own drones">Own</th><th class="n" title="Credits earned less credits paid">Net</th></tr></thead><tbody></tbody></table></div>
+          <p class="note" id="co-goods-note"></p></section>
+    <section class="card"><h2>Trading partners</h2><p class="note">Credits it got from and paid to each company. Its drones can't tell who they trade with: this is for you.</p>
+          <table id="co-partners" class="records"><thead><tr><th>Company</th><th class="n">Sold to it</th><th class="n">Bought from it</th></tr></thead><tbody></tbody></table></section>
+    <section class="card"><h2>Holdings</h2><p class="note">What its working drones hold, and the modules fitted to them</p>
+          <div id="co-holdings"></div></section>
+    <section class="card wide"><h2>Standing orders now</h2><p class="note">Click an order for its drone's page</p>
+          <div class="table-scroll"><table id="co-orders" class="records"><thead><tr><th class="n">Drone</th><th>Side</th><th>Good</th><th>Where</th><th class="n">Price</th><th class="n" title="How many it would trade now, if a counterpart came: an offer's units for sale, a bid's units it has room and credits for">Units now</th></tr></thead><tbody></tbody></table></div>
+          <p class="note" id="co-orders-note"></p></section>
+    <section class="card wide"><h2>Drones</h2><p class="note">Click a drone for its own page: inside it, its trades, and its whole run.</p>
+          <div class="table-scroll"><table id="co-drones" class="records"><thead><tr><th class="n">#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th></tr></thead><tbody></tbody></table></div>
+          <p class="note" id="co-drones-note"></p></section>
+    </div>
+  </section>
+
   <section class="page" id="page-drones" data-title="Drones">
     <header class="page-header" style="--scene: url('img/headers/drones.webp')">
       <div class="page-head-in"><h1 class="page-title">Drones</h1>

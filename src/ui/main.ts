@@ -7,8 +7,8 @@ import { drawTechMap, relayTechMap } from './techmap.ts';
 import { describe } from '../cards/cards.ts';
 import { cardErrors, hasCompany, type Company, type SampleDeck } from './workshop.ts';
 import type { GameEvent } from '../engine/sim.ts';
-import type { FleetDay } from '../run/stats.ts';
-import type { DroneDetail, FromSim, MarketRow, RunChange, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
+import { weighted, type FleetDay } from '../run/stats.ts';
+import type { CompanyReport, DroneDetail, DroneRow, FromSim, MarketRow, RunChange, Speed, Tick, ToSim, WorldView } from '../run/protocol.ts';
 import { MAX_FLEETS } from '../engine/sim.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
@@ -41,6 +41,8 @@ let paused = false;
 let dirty = false;
 const mapState: MapState = { whole: false, picked: null };
 let inspecting: number | null = null;
+/** The company whose stats page shows (#company), in the game being played */
+let companyShown: number | null = null;
 /** The past day being looked at, or null for now (#25) */
 let viewing: number | null = null;
 /** What this run is, for keeping its result */
@@ -81,12 +83,16 @@ function fingerprint(text: string): string {
 // ---- Setup ------------------------------------------------------------------
 
 const workshop = initWorkshop(PROGRAMS, __DECKS__,
-  { open: () => running && !replaying, launch: (c, card) => launchCompany(c, card), update: (card, code, name) => updateCard(card, code, name) });
+  { open: () => running && !replaying, launch: (c, card) => launchCompany(c, card), update: (card, code, name) => updateCard(card, code, name),
+    hasStats: card => !!world && fromDeck.includes(card), stats: card => { const f = fromDeck.indexOf(card); if (f >= 0) openCompany(f); } });
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => {
   // The workshop opens only from the deck, with a card to edit (#78)
   if (page === 'workshop' && !workshop.editing()) { redirect('deck'); return; }
+  // A company's stats page opens from its card or the standings, in a game
+  if (page === 'company' && (companyShown === null || !world)) { redirect('deck'); return; }
+  send({ type: 'company', fleet: page === 'company' ? companyShown : null });
   document.body.classList.toggle('editing', page === 'workshop');
   if (page === 'deck') { workshop.showDeck(); showDeckResults(); } relayTechMap(); dirty = true; });
 window.addEventListener('resize', () => { relayTechMap(); dirty = true; });
@@ -236,6 +242,20 @@ $<HTMLInputElement>('filter').oninput = e => {
 };
 $<HTMLSelectElement>('drone-company').onchange = e => showCompany((e.target as HTMLSelectElement).value === '' ? null : Number((e.target as HTMLSelectElement).value));
 /** Shows only one company's drones in the drone table (null: every company) */
+/** Opens a company's stats page */
+function openCompany(fleet: number): void {
+  companyShown = fleet;
+  send({ type: 'company', fleet });
+  if (currentPage() === 'company') dirty = true; else go('company');
+}
+
+/** Opens a drone's own page: the Drones page, inside it */
+function openDrone(id: number): void {
+  inspecting = id;
+  send({ type: 'inspect', drone: id });
+  go('drones', $('inspect'));
+}
+
 function showCompany(fleet: number | null): void {
   $<HTMLSelectElement>('drone-company').value = fleet === null ? '' : String(fleet);
   send({ type: 'filter', text: $<HTMLInputElement>('filter').value, fleet });
@@ -374,6 +394,8 @@ function launch(r: NonNullable<typeof recipe>): void {
   running = true;
   fromDeck = replaying ? r.fleets.map(() => null) : workshop.deck().map(c => c.card).slice(0, r.fleets.length);
   launching = []; changes = [];
+  companyShown = null;
+  if (currentPage() === 'company') go('deck');
   ($('stop') as HTMLButtonElement).disabled = false;
   $<HTMLButtonElement>('save-run').disabled = true;
   if (currentPage() === 'home' || currentPage() === 'deck') go('colony');
@@ -539,7 +561,124 @@ function render(): void {
   findingsPanel(t);
   inspector(t.inspect);
   droneExplorer(t);
+  if (currentPage() === 'company') companyPage(t);
 }
+
+// ---- A company's stats page --------------------------------------------------
+
+function cells(tr: HTMLTableRowElement, items: [string, string?][]): void {
+  for (const [text, cls] of items) {
+    const td = document.createElement('td');
+    td.textContent = text; if (cls) td.className = cls;
+    tr.appendChild(td);
+  }
+}
+
+function droneRows(body: Element, list: DroneRow[]): void {
+  body.replaceChildren(...list.map(d => {
+    const tr = document.createElement('tr');
+    tr.className = 'link' + (d.hull <= 0 ? ' worn' : '');
+    tr.tabIndex = 0;
+    tr.title = `Open drone ${d.id}'s page`;
+    cells(tr, [[String(d.id), 'n'], [d.identity], [d.where], [d.hull <= 0 ? 'worn out' : d.doing], [`${Math.round(d.hull * 100)}%`, 'n'],
+      [d.modules === null ? '–' : `${Math.round(d.modules * 100)}%`, 'n'], [d.credits.toFixed(2), 'n']]);
+    tr.onclick = () => openDrone(d.id);
+    tr.onkeydown = e => { if (e.key === 'Enter') openDrone(d.id); };
+    return tr;
+  }));
+}
+
+function companyPage(t: Tick): void {
+  const f = companyShown;
+  if (f === null || !world) return;
+  const name = world.fleets[f] ?? `Company ${f + 1}`;
+  $('co-name').textContent = name;
+  $('co-swatch').style.background = FLEET_COLOURS[f];
+  document.title = `${name} · Frontiers`;
+  const r: CompanyReport | null = t.company && t.company.fleet === f ? t.company : null;
+  const standing = t.score.fleets?.find(s => s.fleet === f);
+  $('co-sub').textContent = `${dayName(Math.floor(t.time / 1440))}${standing ? `: ${ordinal(standing.place)} of ${world.fleets.length} companies, ${num(standing.points)} points` : ''}. Its drones, and how it trades in the colony's market.`;
+  const items: [string, string][] = r ? [
+    [num(r.working), 'working drones'], [num(r.launched), 'drones in all'], [short(r.credits), 'credits held'],
+    [`${Math.round(r.share * 100)}%`, "of the colony's trade"], [num(r.goods.length), 'goods traded'], [num(r.orders.length), 'standing orders'],
+  ] : [['…', 'loading']];
+  $('co-tiles').replaceChildren(...items.map(([v, k]) => {
+    const d = document.createElement('div');
+    d.className = 'tile';
+    d.innerHTML = '<div class="v"></div><div class="k"></div>';
+    d.querySelector('.v')!.textContent = v;
+    d.querySelector('.k')!.textContent = k;
+    return d;
+  }));
+
+  // Day by day: its own figures (a lone company's are the colony's)
+  const all = rows.length && t.current.day <= rows[rows.length - 1].day ? rows : [...rows, t.current];
+  const partial = t.current.partial ? t.current.day : -1;
+  const marks: Mark[] = all.filter(x => x.storms > 0).map(x => ({ day: x.day, label: 'Storm', colour: STORM, text: 'a solar storm damaged modules' }));
+  const day = (pick: (x: FleetDay) => number) => all.map(x => {
+    const fd: FleetDay = x.fleets?.[f] ?? (world!.fleets.length === 1
+      ? { drones: x.drones, money: Object.values(x.money).reduce((a, v) => a + v, 0), volume: x.volume, output: weighted(x.made) }
+      : { drones: 0, money: 0, volume: 0, output: 0 });
+    return { day: x.day, values: [pick(fd)] };
+  });
+  const colour = FLEET_COLOURS[f];
+  if (!busy('ch-co-drones')) stacked($('ch-co-drones'), day(x => x.drones), [{ name: 'Working drones', colour }], { partial, marks, unitWord: 'drones', minStep: 1 });
+  if (!busy('ch-co-money')) lines($('ch-co-money'), [{ name: 'Credits held', colour, points: day(x => x.money).map(p => ({ day: p.day, v: p.values[0] })) }],
+    { first: 0, last: Math.max(t.current.day, 1), marks, fmt: v => short(v) });
+  if (!busy('ch-co-volume')) stacked($('ch-co-volume'), day(x => x.volume), [{ name: 'Credits traded', colour }], { partial, marks, unitWord: 'credits', empty: 'No trades yet.' });
+  if (!busy('ch-co-output')) stacked($('ch-co-output'), day(x => x.output), [{ name: 'Output', colour }], { partial, marks, unitWord: 'units', empty: 'Nothing made yet.' });
+  if (!r) return;
+
+  const each = (credits: number, units: number) => units ? (credits / units).toFixed(2) : '–';
+  $('co-goods').querySelector('tbody')!.replaceChildren(...r.goods.map(g => {
+    const tr = document.createElement('tr');
+    const survey = g.good === 'survey';
+    cells(tr, [[survey ? 'surveys' : g.good], [num(g.bought), 'n'], [each(g.paid, g.bought), 'n'], [num(g.sold), 'n'], [each(g.earned, g.sold), 'n'],
+      [g.market ? g.market.toFixed(2) : '–', 'n'], [g.own ? num(g.own) : '', 'n'], [(g.earned - g.paid >= 0 ? '+' : '') + short(g.earned - g.paid), 'n']]);
+    if (!survey) {
+      tr.className = 'link'; tr.tabIndex = 0; tr.title = `Open the market for ${g.good}`;
+      tr.onclick = () => openMarket(g.good);
+      tr.onkeydown = e => { if (e.key === 'Enter') openMarket(g.good); };
+    }
+    return tr;
+  }));
+  const net = r.goods.reduce((a, g) => a + g.earned - g.paid, 0);
+  $('co-goods-note').textContent = r.goods.length ? `Altogether it has ${net >= 0 ? 'earned' : 'spent'} ${short(Math.abs(net))} credits more than it ${net >= 0 ? 'spent' : 'earned'} in the market.` : 'It has made no trades yet.';
+
+  $('co-partners').querySelector('tbody')!.replaceChildren(...r.partners.sort((a, b) => (b.sold + b.bought) - (a.sold + a.bought)).map(p => {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    const sw = document.createElement('span');
+    sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[p.fleet];
+    if (p.fleet === f) td.append(sw, 'its own drones');
+    else {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'link'; b.textContent = world!.fleets[p.fleet] ?? `Company ${p.fleet + 1}`;
+      b.onclick = () => openCompany(p.fleet);
+      td.append(sw, b);
+    }
+    tr.appendChild(td);
+    cells(tr, [[short(p.sold), 'n'], [short(p.bought), 'n']]);
+    return tr;
+  }));
+
+  const list = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ');
+  $('co-holdings').innerHTML = `<h3>In its holds</h3><p>${list(r.cargo) || 'nothing'}</p><h3>Fitted modules</h3><p>${list(r.modules) || 'none'}</p>`;
+
+  $('co-orders').querySelector('tbody')!.replaceChildren(...r.orders.map(o => {
+    const tr = document.createElement('tr');
+    tr.className = 'link'; tr.tabIndex = 0; tr.title = `Open drone ${o.drone}'s page`;
+    cells(tr, [[String(o.drone), 'n'], [o.side === 'sell' ? 'offer' : 'bid'], [o.good], [o.place], [o.price.toFixed(2), 'n'], [num(o.units), 'n']]);
+    tr.onclick = () => openDrone(o.drone);
+    return tr;
+  }));
+  $('co-orders-note').textContent = r.orders.length ? '' : 'None of its drones has a standing order now.';
+  droneRows($('co-drones').querySelector('tbody')!, r.drones);
+  const worn = r.launched - r.working;
+  $('co-drones-note').textContent = `${num(r.working)} working${worn ? `, ${num(worn)} worn out` : ''}${r.drones.length < r.launched ? ` (the first ${r.drones.length} shown)` : ''}.`;
+}
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 
 function tiles(t: Tick | null): void {
   const past = t && t.viewing !== null ? rows.find(r => r.day === t.viewing) : undefined;
@@ -570,7 +709,8 @@ function tiles(t: Tick | null): void {
 /** A chart box is left alone while the pointer or keyboard is on it, so its tooltip stays put */
 function busy(id: string): boolean {
   const box = $(id);
-  return box.matches(':hover') || document.activeElement === box;
+  // A chart not drawn yet is drawn, even under the pointer (as when a page opens under it)
+  return !!box.firstChild && (box.matches(':hover') || document.activeElement === box);
 }
 
 function charts(t: Tick): void {
@@ -1257,6 +1397,7 @@ function inspector(d: DroneDetail | null): void {
       <dt>Fuel</dt><dd>${num(d.fuel)} in the tank</dd>
       <dt>Hold</dt><dd>${num(d.holdUsed)} of ${num(d.hold)}: ${cargo}</dd>
       <dt>Contracts</dt><dd>${d.record.kept} kept, ${d.record.broken} broken</dd>
+      <dt>Traded so far</dt><dd>bought ${num(d.lifetime.bought)} units for ${short(d.lifetime.spent)}, sold ${num(d.lifetime.sold)} for ${short(d.lifetime.earned)} (${num(d.lifetime.trades)} trades)</dd>
     </dl>
     <h3>Modules</h3><ul>${d.modulesList.map(m => `<li>${esc(m.type)} ${m.type.startsWith('cargo pod') ? '' : meter(m.condition)}</li>`).join('') || '<li>none fitted</li>'}</ul>
     <h3>Surveys it knows</h3><ul>${d.surveys.map(s => `<li>${esc(s.place)}${s.mine ? ' (its own: it may sell it)' : ''}</li>`).join('') || '<li>none</li>'}</ul>
@@ -1307,7 +1448,12 @@ function scorecard(card: Scorecard): void {
       }
       const sw = document.createElement('span');
       sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[s.fleet];
-      tr.children[1].prepend(sw);
+      // The company's name opens its stats page
+      const link = document.createElement('button');
+      link.type = 'button'; link.className = 'company-link'; link.textContent = world!.fleets[s.fleet];
+      link.title = `Open ${world!.fleets[s.fleet]}'s stats`;
+      link.onclick = () => openCompany(s.fleet);
+      tr.children[1].replaceChildren(sw, link);
       return tr;
     }));
   }

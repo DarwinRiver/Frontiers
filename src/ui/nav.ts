@@ -2,10 +2,10 @@
 // at the top. It stays one page underneath, so a run keeps going while you
 // move between them; the address's #name says which page shows.
 
-export const PAGES = ['home', 'workshop', 'deck', 'colony', 'economy', 'production', 'market', 'drones', 'diagnostics', 'lessons', 'guide', 'about'] as const;
+export const PAGES = ['home', 'workshop', 'deck', 'colony', 'economy', 'production', 'market', 'drones', 'company', 'diagnostics', 'lessons', 'guide', 'about'] as const;
 export type Page = typeof PAGES[number];
 /** Pages about a run: the run bar shows on these (not on the workshop, which is left by saving or cancelling) */
-const RUN_PAGES = new Set<Page>(['deck', 'colony', 'economy', 'production', 'market', 'drones', 'diagnostics']);
+const RUN_PAGES = new Set<Page>(['deck', 'colony', 'economy', 'production', 'market', 'drones', 'company', 'diagnostics']);
 
 let current: Page = 'home';
 let onShow: (page: Page) => void = () => {};
