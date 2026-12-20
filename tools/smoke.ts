@@ -68,10 +68,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // Without headers, the service worker reloads the page once
     await p.waitForFunction(() => crossOriginIsolated, null, { timeout: 15000 }).catch(() => undefined);
     check(await p.isVisible('#page-home') && await p.locator('.site-nav .drop').count() === 2, 'the home page opens, with the site menus');
-    await p.click('.site-nav .drop button >> text=Colony');
+    await p.click('.site-nav .drop button >> text=Economy');
     await p.click('.drop-menu a[href="#economy"]');
     await p.waitForSelector('#page-economy:not([hidden])', { timeout: 5000 }).catch(() => undefined);
-    check(await p.isVisible('#page-economy') && !(await p.isVisible('#page-home')) && /^Economy/.test(await p.title()), 'a menu opens another page');
+    check(await p.isVisible('#page-economy') && !(await p.isVisible('#page-home')) && /^Trends/.test(await p.title()), 'a menu opens another page');
     check(await p.locator('#page-guide h2').count() > 5, 'the players\' guide is on its own page');
     await go(p, 'lessons');
     check(await p.locator('#lessons li').count() === 4 && await p.locator('#sample-decks li').count() >= 3 && await p.locator('#sample-cards li').count() >= 12,
@@ -308,6 +308,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#pause');
     await p.waitForFunction(() => !document.body.classList.contains('live'));
     check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
+    check(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly) && !(await p.isEnabled('#dice')), 'the star system is locked while the game plays');
     await p.click('#pause');
     // Saving a card while the game plays updates its company; a card added to the deck can be launched
     await go(p, 'deck');
@@ -338,6 +339,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // The scorecard is redrawn on the next frame
     const final = await p.waitForFunction(() => document.querySelector('#score-state')?.textContent === 'final', null, { timeout: 10000 }).then(() => true, () => false);
     check(final && await p.isEnabled('#save-run'), 'Stop ends the game with a final score');
+    check(!(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly)) && await p.isEnabled('#dice'), 'the star system unlocks when the game stops');
     const [liveSave] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
     const liveFile = join(dir, liveSave.suggestedFilename());
     await liveSave.saveAs(liveFile);

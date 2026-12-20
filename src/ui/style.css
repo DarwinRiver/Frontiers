@@ -349,6 +349,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-why { margin: 0; color: #e66; font-size: 13px; }
 .system-box { display: inline-flex; align-items: center; gap: .3em; }
 .system-box input { width: 15em; }
+#seed[readonly] { opacity: .65; cursor: not-allowed; }
 .dice { display: inline-flex; align-items: center; justify-content: center; padding: .25em .35em; line-height: 0; }
 .swatch.big { width: .7em; height: .7em; border-radius: 3px; margin-right: .35em; vertical-align: .05em; }
 #page-company .card.wide { grid-column: 1 / -1; }

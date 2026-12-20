@@ -394,6 +394,15 @@ function start(): void {
   launch({ scenario: 'first-landing', seed: system, days, storms: true, fleets });
 }
 
+/** The star system can't change while a game plays: it is the game's seed */
+function lockSystem(locked: boolean): void {
+  const box = $<HTMLInputElement>('seed');
+  box.readOnly = locked;
+  box.title = locked ? 'The game being played is in this star system: stop it to pick another' : box.dataset.title ?? '';
+  $<HTMLButtonElement>('dice').disabled = locked;
+}
+$<HTMLInputElement>('seed').dataset.title = $<HTMLInputElement>('seed').title;
+
 /** Puts the star system in the page's address, so a link to the page shares it */
 function shareSystem(system: string): void {
   const url = new URL(location.href);
@@ -414,6 +423,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   recipe = r;
   ended = null;
   running = true;
+  lockSystem(true);
   fromDeck = replaying ? r.fleets.map(() => null) : workshop.deck().map(c => c.card).slice(0, r.fleets.length);
   launching = []; changes = [];
   companyShown = null;
@@ -510,6 +520,7 @@ function receive(m: FromSim): void {
   } else if (m.type === 'changed') changed(m);
   else if (m.type === 'done') {
     running = false;
+    lockSystem(false);
     ($('pause') as HTMLButtonElement).disabled = true;
     ($('stop') as HTMLButtonElement).disabled = true;
     // What the player changed while it played, and where they stopped it, so a replay does the same
