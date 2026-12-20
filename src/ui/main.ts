@@ -284,7 +284,6 @@ function openRun(text: string, name: string): void {
   // Show the run's settings in the header; the workshop's code is left as it is
   $<HTMLInputElement>('seed').value = r.seed;
   $<HTMLInputElement>('days').value = r.days === null ? '' : String(r.days);
-  $<HTMLInputElement>('storms').checked = r.storms;
   launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets, changes: r.changes, stopRound: r.stopRound });
 }
 
@@ -372,8 +371,8 @@ function start(): void {
   const bad = fleets.find(f => !hasCompany(f.source));
   if (bad) { status(`Fix the deck first: ${bad.name} has no company function (async function company(me) { ... }).`); go('deck'); return; }
   replaying = null;
-  launch({ scenario: $<HTMLSelectElement>('scenario').value, seed: $<HTMLInputElement>('seed').value || '1', days,
-    storms: $<HTMLInputElement>('storms').checked, fleets });
+  // One scenario, storms always on (a saved run replays with its own settings)
+  launch({ scenario: 'first-landing', seed: $<HTMLInputElement>('seed').value || '1', days, storms: true, fleets });
 }
 
 /** Plays a run: one from the workshop, or a saved one again */

@@ -92,7 +92,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#start');
     await statusIs(p, /The run is over/);
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
-    // A deck with the workshop's card in it, storms on: its card earns the colony's level, written into its code
+    // A deck with the workshop's card in it: its card earns the colony's level, written into its code
     check(/The card reached level \d+/.test((await p.textContent('#status')) ?? '') && /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(await code(p)),
       `the run earns the card a level (${(await code(p)).match(/@level.*/)?.[0] ?? 'none'})`);
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
@@ -289,6 +289,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.dispatchEvent('.code-input', 'input');
     await p.click('#start');
     check(/Fix the code first/.test((await p.textContent('#status')) ?? ''), 'a syntax error is caught before a run');
+    check(await p.locator('#scenario, #storms').count() === 0, 'the menu has no scenario or storms options');
 
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   } finally {
