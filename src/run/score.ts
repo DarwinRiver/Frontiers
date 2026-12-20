@@ -7,6 +7,8 @@ import { weighted, type RunStats } from './stats.ts';
 
 /** A milestone reached at the very end of a run is still worth this share of its points */
 export const LATE_SHARE = 0.25;
+/** A game with no limit scores its milestones as if it were this many days long */
+export const OPEN_SCORE_DAYS = 365;
 
 interface MilestoneDef {
   id: string;
@@ -106,15 +108,18 @@ export class Scorer {
   private reached = new Map<string, number>();
   private countedHour = -1;
   private working = 0;
+  /** The length milestones are scored against: the run's, or OPEN_SCORE_DAYS with no limit (fixed at the start, so stopping a run changes no points) */
+  private readonly horizon: number;
 
   constructor(sim: Sim, stats: RunStats) {
     this.sim = sim;
     this.stats = stats;
+    this.horizon = Number.isFinite(sim.end) ? sim.end : OPEN_SCORE_DAYS * 1440;
   }
 
   /** Points a milestone earns if reached at game minute `time` */
   worth(points: number, time: number): number {
-    const share = Math.min(1, Math.max(0, time / this.sim.end));
+    const share = Math.min(1, Math.max(0, time / this.horizon));
     return Math.round(points * (1 - (1 - LATE_SHARE) * share));
   }
 
@@ -201,7 +206,7 @@ export class Scorer {
       const credits = cents / 100;
       const started = sim.companies[f].start === undefined ? sim.scenario.fleet.length : 1;
       const avg = (pick: (fd: NonNullable<RunStats['rows'][number]['fleets']>[number]) => number) =>
-        last.length ? last.reduce((a, r) => a + (r.fleets ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
+        last.length ? last.reduce((a, r) => a + (r.fleets?.[f] ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
       const volume = avg(fd => fd.volume), output = avg(fd => fd.output);
       const made = sim.stats.madeBy[f] ?? {};
       const tier = Math.max(0, ...Object.keys(made).filter(g => made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));

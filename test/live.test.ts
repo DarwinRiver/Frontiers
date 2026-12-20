@@ -1,0 +1,113 @@
+// Playing on (#71): a game with no limit until the player stops it, code
+// updated and cards launched while it plays, and looking back only while it
+// is paused or over.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FIRST_LANDING, Sim } from '../src/engine/index.ts';
+import { runFleets, type LiveChange } from '../src/fleet/host.ts';
+import { nodeWorker } from '../src/fleet/node.ts';
+import { RunStats } from '../src/run/stats.ts';
+import { Scorer, OPEN_SCORE_DAYS } from '../src/run/score.ts';
+import { History } from '../src/run/history.ts';
+import { LiveView } from '../src/run/live.ts';
+import { parseRunFile } from '../src/run/runfile.ts';
+
+const buggy = `async function company(me) { if (me.identity === 'miner') throw new Error('bug'); await me.wait(6); }`;
+const fixed = `async function company(me) { me.log('fixed ' + me.identity); if (me.holdFree > 10) await me.mine('ice'); else await me.wait(6); }`;
+
+/** Plays a game with no limit, making the changes planned for each round, until `stop` says so */
+async function play(plan: Record<number, LiveChange[]>, stop: (sim: Sim) => boolean, sources = [buggy]) {
+  const sim = new Sim({ seed: 'live', scenario: FIRST_LANDING, days: Infinity, companies: sources.map(() => ({ start: 'miner' })) });
+  const applied: { round: number; change: LiveChange; result: { fleet: number } | { why: string } }[] = [];
+  const report = await runFleets(sim, sources, { newWorker: nodeWorker, timeLimit: 5000,
+    control: { take: r => plan[r] ?? [], stopped: () => stop(sim), applied: (change, round, result) => applied.push({ round, change, result }) } });
+  return { sim, report, applied };
+}
+
+test('a game with no limit plays on until the player stops it, and its score is then final', async () => {
+  const sim = new Sim({ seed: 'open', scenario: FIRST_LANDING, days: Infinity, companies: [{ start: 'miner' }] });
+  assert.equal(sim.end, Infinity);
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats);
+  const report = await runFleets(sim, [`async function company(me) { await me.wait(24); }`], { newWorker: nodeWorker,
+    onRound: () => { stats.update(); scorer.update(); },
+    control: { take: () => [], stopped: () => sim.time >= 400 * 1440 } });
+  assert.equal(report.ended, 'player');
+  assert.ok(sim.over && sim.time >= 400 * 1440 && sim.end === sim.time, 'it played past any default length, and ends where it was stopped');
+  stats.update();
+  assert.equal(stats.rows.length, Math.ceil(sim.time / 1440), 'every day it played has a row');
+  assert.equal(scorer.card().final, true);
+  // Milestones are scored as if the game were a year long, whenever it is stopped
+  assert.equal(scorer.worth(100, 0), 100);
+  assert.equal(scorer.worth(100, OPEN_SCORE_DAYS * 1440), 25);
+  assert.equal(scorer.worth(100, 2 * OPEN_SCORE_DAYS * 1440), 25);
+});
+
+test('updating a company\'s code mid-run restarts its drones on it, even those its old code stopped', async () => {
+  const { sim, report, applied } = await play({ 3: [{ type: 'code', fleet: 0, source: fixed }] }, s => s.time > 3 * 1440);
+  assert.equal(report.stopped.length, 1, 'the old code stopped its miner');
+  assert.deepEqual(applied.map(a => [a.round, a.result]), [[3, { fleet: 0 }]]);
+  assert.ok(report.logs.some(l => l.text === 'fixed miner'), 'the stopped miner runs the new code');
+  assert.ok(sim.drones[0].has('ice') > 0, 'and mines with it');
+  assert.ok(sim.events.some(e => e.kind === 'changed' && /company 1's program was updated/.test(e.text)));
+});
+
+test('code that can\'t load is refused, and the company carries on with its old code', async () => {
+  const ok = `async function company(me) { me.log('old'); await me.wait(6); }`;
+  const { report, applied } = await play({ 2: [{ type: 'code', fleet: 0, source: 'async function company(me) {' }, { type: 'code', fleet: 3, source: ok }] },
+    s => s.time > 2 * 1440, [ok]);
+  assert.match((applied[0].result as { why: string }).why, /SyntaxError/);
+  assert.match((applied[1].result as { why: string }).why, /there is no company 4/);
+  assert.ok(report.logs.filter(l => l.text === 'old').length > 4, 'the old code still runs');
+  assert.equal(report.fleets[0].why, undefined);
+});
+
+test('a card launched mid-run joins as a new company, with its first drone and credits', async () => {
+  const { sim, applied } = await play({ 2: [{ type: 'add', start: 'refiner', source: fixed }] }, s => s.time > 4 * 1440, [fixed]);
+  assert.deepEqual(applied[0].result, { fleet: 1 });
+  assert.equal(sim.fleets, 2);
+  assert.deepEqual(sim.companies[1], { start: 'refiner', day: Math.floor(sim.companies[1].day!) });
+  const joined = sim.drones.filter(d => d.fleet === 1);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].identity, 'refiner');
+  assert.equal(sim.moneySupply, 2 * 1000 * 100, 'it brings its own credits');
+  assert.ok(sim.events.some(e => e.kind === 'arrived' && /company 2 arrived/.test(e.text)));
+});
+
+test('the same changes at the same rounds play the same game', async () => {
+  const plan = { 2: [{ type: 'code' as const, fleet: 0, source: fixed }], 5: [{ type: 'add' as const, start: 'miner', source: fixed }] };
+  const sig = (s: Sim) => s.drones.map(d => `${d.id}:${d.fleet}:${d.place}:${d.cents}:${[...d.cargo].join(',')}`).join('|') + `@${s.time}`;
+  let rounds = 0;
+  const a = await play(plan, () => rounds++ >= 40);
+  rounds = 0;
+  const b = await play(plan, () => rounds++ >= 40);
+  assert.equal(sig(a.sim), sig(b.sim));
+});
+
+test('looking back is worked out only while the game is paused or over', async () => {
+  const sim = new Sim({ seed: 'look', scenario: FIRST_LANDING, days: 6, companies: [{ start: 'miner' }, { start: 'refiner' }] });
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats), history = new History(sim);
+  await runFleets(sim, [fixed, fixed], { newWorker: nodeWorker, onRound: () => { stats.update(); history.update(); scorer.update(); } });
+  const view = new LiveView(sim, stats, scorer, history);
+  view.viewing = 2; view.exploring = { place: sim.world.arrival, good: 'ice' }; view.inspecting = 0;
+  const live = view.tick(false, false);
+  assert.equal(live.review, false);
+  assert.equal(live.viewing, null, 'no past day while it plays');
+  assert.equal(live.explorer, null);
+  assert.equal(live.droneHistory, null);
+  assert.deepEqual([live.findings, live.activity, live.inaction, live.waitOverview], [[], [], [], []]);
+  view.viewing = 2;
+  const paused = view.tick(true, true);
+  assert.equal(paused.viewing, 2);
+  assert.ok(paused.explorer && paused.droneHistory && paused.activity.length > 0);
+});
+
+test('a saved game with no limit keeps the changes made in play and where it was stopped', () => {
+  const base = { format: 'frontiers-run', version: 1, game: 'x', saved: '', scenario: 'first-landing', seed: '1', days: null, storms: true,
+    fleets: [{ name: 'A (miner)', source: fixed, start: 'miner' }] };
+  const good = { ...base, changes: [{ round: 3, type: 'code', fleet: 0, source: fixed }, { round: 9, type: 'add', name: 'B (refiner)', start: 'refiner', source: fixed }], stopRound: 120 };
+  const r = parseRunFile(JSON.stringify(good));
+  assert.ok(!('why' in r), JSON.stringify(r));
+  assert.deepEqual(r, good);
+  assert.match((parseRunFile(JSON.stringify({ ...base, changes: [{ round: -1, type: 'code', fleet: 0, source: '' }] })) as { why: string }).why, /changes made during play/);
+  assert.match((parseRunFile(JSON.stringify({ ...base, stopRound: 1.5 })) as { why: string }).why, /stopped at/);
+});

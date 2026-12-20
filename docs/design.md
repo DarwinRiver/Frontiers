@@ -8,7 +8,7 @@ Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). 
 - **No gifts:** goods and credits move between drones only by trade.
 - **Money is a fixed supply**, used to distribute scarce resources.
 - **Each drone is launched with an identity**, which can encode its first function. What a drone actually does is decided by the player's code, and can change; new drones get their identity and starting credits from the drone that launches them, and buy their own modules and fuel. Capabilities improve as more advanced goods are made.
-- **A run has a fixed length**, which the player sets at the start. It is a race: how far can a program advance an economy in that time?
+- **A game has no limit unless the player sets one** (#71). It plays until the player stops it; the player can set a length instead, which makes it a race: how far can the deck advance an economy in that time? While it plays, the player sets the speed, pauses or stops it, updates a card's code and launches new cards as companies. Looking back (past days, the explorers, what went wrong) opens only while it is paused or once it has stopped. A saved run records each change by the round it was made before, and where it was stopped, so it replays exactly.
 - **Information is traded, and strictly copyrighted.** Explorer drones survey places and sell what they find. A survey covers every mineable deposit at a place, and only the drone that made it can sell it.
 - **Programs are scored on achievements:** market volume, drone population, tech level and more.
 
@@ -194,7 +194,7 @@ Built in `src/engine/market.ts` (#4), after Ex Machinis's standing orders and co
 
 ## Scoring: achievements
 
-A run is a race against its length. Scoring has two parts, both shown live and at the end:
+A run is a race against time (a game with no limit scores its milestones as if it were 365 days long). Scoring has two parts, both shown live and at the end:
 
 **Milestones**, each scored by how early it is reached (full points at the start, falling to a minimum at the end of the run):
 

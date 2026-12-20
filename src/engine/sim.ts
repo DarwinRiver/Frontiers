@@ -57,7 +57,7 @@ export interface Wake { drone: Drone; result: Result }
 export interface GameEvent {
   time: number;
   drone: number;
-  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm' | 'milestone' | 'arrived';
+  kind: 'surveyed' | 'launched' | 'traded' | 'survey sold' | 'contract' | 'stopped' | 'broke' | 'storm' | 'milestone' | 'arrived' | 'changed';
   text: string;
 }
 
@@ -89,7 +89,7 @@ interface Pending {
 export interface SimOptions {
   seed: string | number;
   scenario: Scenario;
-  /** The run's length in game days (the player chooses) */
+  /** The run's length in game days (the player chooses; Infinity: no limit, until the player stops it) */
   days?: number;
   /** Minutes of finished actions woken together in one round */
   window?: number;
@@ -137,7 +137,8 @@ const MINUTES_A_DAY = 1440;
 export class Sim {
   readonly world: World;
   readonly scenario: Scenario;
-  readonly end: number;
+  /** When the run ends, in game minutes: Infinity for a game with no limit, until the player stops it (halt) */
+  end: number;
   readonly window: number;
   /** The current time, in game minutes */
   time = 0;
@@ -146,8 +147,8 @@ export class Sim {
   private readonly here = new Map<number, Set<Drone>>();
   readonly events: GameEvent[] = [];
   readonly stats: Stats = { mined: {}, made: {}, launched: 0, surveys: 0, storms: 0, madeBy: {}, scrapped: {} };
-  /** How many fleets are playing, each run by its own program */
-  readonly fleets: number;
+  /** How many fleets are playing, each run by its own program (a company can join mid-run: addCompany) */
+  fleets: number;
   readonly market: Market = new Market(this);
   /** Places some drone has surveyed (the arrival body from the start) */
   readonly surveyed = new Set<number>();
@@ -179,7 +180,7 @@ export class Sim {
     this.companies = companies;
     this.world = generateWorld(seed);
     this.scenario = scenario;
-    this.end = days * MINUTES_A_DAY;
+    this.end = Number.isFinite(days) ? days * MINUTES_A_DAY : Infinity;
     this.window = window;
     this.shocks = shocks;
     this.stormRng = new Rng(`${seed}:storms`);
@@ -213,8 +214,29 @@ export class Sim {
     }
   }
 
-  /** Whether the run has ended */
-  get over(): boolean { return this.firstDue() > this.end; }
+  /** Whether the run has ended: its length reached, or stopped by the player */
+  get over(): boolean { return this.halted || this.firstDue() > this.end; }
+
+  private halted = false;
+  /** Ends the run now (the player stopped it): call between rounds */
+  halt(): void {
+    this.halted = true;
+    this.end = Math.min(this.end, this.time);
+  }
+
+  /**
+   * A company joins the game now (the player launched a card mid-run): it
+   * arrives at once, with its starting drone. Call between rounds; returns its fleet
+   */
+  addCompany(start: string): number {
+    if (this.halted) throw new Error('the run is over');
+    if (this.fleets >= MAX_FLEETS) throw new Error(`a game has at most ${MAX_FLEETS} companies`);
+    if (!this.scenario.fleet.some(s => s.identity === start)) throw new Error(`a company starts with one of: ${this.scenario.fleet.map(s => s.identity).join(', ')}`);
+    const f = this.fleets++;
+    this.companies.push({ start, day: Math.floor(this.time / MINUTES_A_DAY) });
+    this.arriveCompany(f);
+    return f;
+  }
 
   /** When the next thing happens: an action ends or a storm strikes */
   private firstDue(): number { return Math.min(this.next()?.time ?? Infinity, this.nextStorm, this.arrivals[0]?.time ?? Infinity); }
@@ -314,6 +336,19 @@ export class Sim {
       if (!set) this.sleepers.set(d.place!, set = new Set());
       set.add(d);
     }
+  }
+
+  /**
+   * Wakes a waiting drone in the next minute, as if its wait had ended (its
+   * company's program was replaced mid-run). A drone busy with anything else
+   * finishes it first. Call between rounds; returns whether it was waiting
+   */
+  wakeEarly(id: number): boolean {
+    const d = this.drones[id], p = this.pending.get(id);
+    if (!d || !p?.waiting || this.halted) return false;
+    if (p.until && d.place !== null) this.sleepers.get(d.place)?.delete(d);
+    this.schedule(d, 1, { result: { ok: true, woke: 'time' } });
+    return true;
   }
 
   /**

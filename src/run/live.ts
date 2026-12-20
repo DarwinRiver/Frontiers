@@ -3,7 +3,7 @@ import { goodOf } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import { findings, type Finding } from './findings.ts';
-import type { DroneDay, History, WaitQuery } from './history.ts';
+import type { DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
 import type { DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
@@ -49,15 +49,25 @@ export class LiveView {
     this.sim = sim; this.stats = stats; this.scorer = scorer; this.history = history;
   }
 
-  tick(paused: boolean): Tick {
+  /** The last answer to the latency question, kept while look-back is closed */
+  private lastWaits: WaitAnswer | null = null;
+
+  /**
+   * What the page shows now. Looking back (past days, the explorers, what went
+   * wrong, wait times) is only worked out with `review`: while the game is
+   * paused or over
+   */
+  tick(paused: boolean, review = true): Tick {
     const { sim, stats, history } = this;
-    if (this.viewing !== null && this.viewing >= history.days.length) this.viewing = null;
+    if (!review || (this.viewing !== null && this.viewing >= history.days.length)) this.viewing = null;
+    if (review || !this.lastWaits) this.lastWaits = history.waits(this.waitQuery);
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
-      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, daysEnded: history.days.length,
-      explorer: this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good),
+      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, review, daysEnded: history.days.length,
+      explorer: review && this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good),
         flows: history.flows(this.exploring.place, this.exploring.good) } : null,
-      markets: history.markets(), activity: history.activity(this.activityOf), inaction: history.inaction(this.activityOf), waitOverview: history.overview(), waits: history.waits(this.waitQuery), findings: this.findings(),
-      droneHistory: this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null,
+      markets: history.markets(), activity: review ? history.activity(this.activityOf) : [], inaction: review ? history.inaction(this.activityOf) : [],
+      waitOverview: review ? history.overview() : [], waits: this.lastWaits, findings: review ? this.findings() : [],
+      droneHistory: review && this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null,
       stock: this.stock(), made: { ...sim.stats.made }, mined: { ...sim.stats.mined } };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;

@@ -26,13 +26,35 @@ export interface RunOptions {
   maxLogs?: number;
   /** Called with each line a drone logs (console.log) */
   onLog?: (line: LogLine) => void;
+  /** The player steering the run while it plays: changes between rounds, and stopping */
+  control?: RunControl;
+}
+
+/**
+ * A change the player makes mid-run, between rounds: a company's program
+ * replaced, or a new company launched with its card. A saved run keeps each
+ * with the round it was made before, so a replay makes it at the same point
+ */
+export type LiveChange =
+  | { type: 'code'; fleet: number; source: string }
+  | { type: 'add'; start: string; source: string };
+
+export interface RunControl {
+  /** Changes to make before round `round` (0 for the first); called before every round */
+  take(round: number): LiveChange[];
+  /** Whether the player has stopped the run */
+  stopped(): boolean;
+  /** Told how each change went: the company it changed or added, or why it couldn't be made */
+  applied?(change: LiveChange, round: number, result: { fleet: number } | { why: string }): void;
+  /** Every company's program has stopped: resolves when the player has a change ready, or stops the run (left out: the run ends) */
+  idle?(): Promise<void>;
 }
 
 export interface LogLine { time: number; drone: number; text: string }
 
 export interface RunReport {
-  /** 'time': the run's length was reached; 'idle': no drone has anything to do; 'stopped': every fleet's program was stopped */
-  ended: 'time' | 'idle' | 'stopped';
+  /** 'time': the run's length was reached; 'idle': no drone has anything to do; 'stopped': every fleet's program was stopped; 'player': the player stopped it */
+  ended: 'time' | 'idle' | 'stopped' | 'player';
   /** Why the program was stopped (with several fleets: the first fleet stopped) */
   why?: string;
   rounds: number;
@@ -92,13 +114,14 @@ export function runFleet(sim: Sim, source: string, options: RunOptions): Promise
 
 /** Runs a game with a program for each of the sim's fleets (sources[f] runs fleet f) */
 export async function runFleets(sim: Sim, sources: string[], options: RunOptions): Promise<RunReport> {
-  const { newWorker, timeLimit = 2000, onRound, maxLogs = 10000, onLog } = options;
+  const { newWorker, timeLimit = 2000, onRound, maxLogs = 10000, onLog, control } = options;
   if (sources.length !== sim.fleets) throw new Error(`the game has ${sim.fleets} fleets but ${sources.length} programs`);
   const started = performance.now();
   const report: RunReport = { ended: 'time', rounds: 0, decisions: 0, stopped: [], fleets: sources.map(() => ({})), logs: [], ms: 0 };
   const conns: FleetConn[] = [];
   const stopped = new Set<number>();
-  const idle = (): Action => ({ type: 'wait', minutes: sim.end - sim.time + 1 });
+  // A stopped drone waits, a day at a time, until the run ends or its company's code is updated
+  const idle = (): Action => ({ type: 'wait', minutes: Math.min(sim.end - sim.time + 1, 1440) });
   const stopFleet = (f: number, e: unknown) => {
     const c = conns[f];
     if (c.why !== undefined) return;
@@ -109,20 +132,59 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
     if (sim.fleets > 1) sim.note('stopped', -1, `company ${f + 1} stopped: ${c.why}`);
   };
   const live = () => conns.some(c => c.why === undefined);
+  const world = worldInfo(sim);
+  /** Loads a program into a company's worker; throws why it can't */
+  const load = async (c: FleetConn, f: number, source: string, start: string | undefined) => {
+    const seed = Math.floor(new Rng(f === 0 ? `${sim.world.seed}:fleet` : `${sim.world.seed}:fleet:${f}`).next() * 2 ** 32);
+    // The drones it starts with, now or when it arrives later
+    const starting = start !== undefined ? [start] : sim.scenario.fleet.map(x => x.identity);
+    const ready = await c.ask({ type: 'init', source, seed, world, running: c.shared, starting }, 'load');
+    if (ready.type === 'ready' && ready.error) throw new Error(ready.error);
+  };
+  /** The player's changes before this round: a new program for a company, or a new company */
+  const change = async () => {
+    for (const ch of control?.take(report.rounds) ?? []) {
+      const c = new FleetConn(newWorker, timeLimit);
+      try {
+        if (ch.type === 'code' && !(Number.isInteger(ch.fleet) && ch.fleet >= 0 && ch.fleet < sim.fleets)) throw new Error(`there is no company ${ch.fleet + 1}`);
+        const f = ch.type === 'code' ? ch.fleet : sim.fleets;
+        // The new program loads first: if it can't, nothing changes
+        await load(c, f, ch.source, ch.type === 'code' ? sim.companies[f].start : ch.start);
+        if (ch.type === 'add') {
+          sim.addCompany(ch.start);
+          conns.push(c);
+          report.fleets.push({});
+          sim.note('changed', -1, `company ${f + 1} joined the game`);
+        } else {
+          const old = conns[f];
+          if (old.why === undefined) old.worker.terminate();
+          conns[f] = c;
+          report.fleets[f] = {};
+          // Its drones start the new program: those that were stopped, or waiting, now; the rest when they finish what they're doing
+          for (const d of sim.drones) if (d.fleet === f) { stopped.delete(d.id); sim.wakeEarly(d.id); }
+          sim.note('changed', -1, `company ${f + 1}'s program was updated`);
+        }
+        control?.applied?.(ch, report.rounds, { fleet: f });
+      } catch (e) {
+        c.worker.terminate();
+        control?.applied?.(ch, report.rounds, { why: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  };
   try {
     for (let f = 0; f < sources.length; f++) conns.push(new FleetConn(newWorker, timeLimit));
-    const world = worldInfo(sim);
     await Promise.all(conns.map(async (c, f) => {
-      const seed = Math.floor(new Rng(f === 0 ? `${sim.world.seed}:fleet` : `${sim.world.seed}:fleet:${f}`).next() * 2 ** 32);
-      try {
-        // The drones it starts with, now or when it arrives later
-        const start = sim.companies[f].start;
-        const starting = start !== undefined ? [start] : sim.scenario.fleet.map(x => x.identity);
-        const ready = await c.ask({ type: 'init', source: sources[f], seed, world, running: c.shared, starting }, 'load');
-        if (ready.type === 'ready' && ready.error) throw new Error(ready.error);
-      } catch (e) { stopFleet(f, e); }
+      try { await load(c, f, sources[f], sim.companies[f].start); } catch (e) { stopFleet(f, e); }
     }));
-    while (live()) {
+    for (;;) {
+      if (control?.stopped()) { sim.halt(); report.ended = 'player'; break; }
+      await change();
+      if (!live()) {
+        // Every program has stopped: the player can still fix one, or stop
+        if (!control?.idle) break;
+        await control.idle();
+        continue;
+      }
       const wakes = sim.nextRound();
       if (wakes.length === 0) { report.ended = sim.time >= sim.end || sim.over ? 'time' : 'idle'; break; }
       report.rounds++;
@@ -163,7 +225,8 @@ export async function runFleets(sim: Sim, sources: string[], options: RunOptions
       }
       if (onRound) await onRound(sim);
     }
-    if (!live()) report.ended = 'stopped';
+    if (report.ended === 'player') { /* stopped by the player */ }
+    else if (!live()) report.ended = 'stopped';
     else if (report.ended === 'time' && stopped.size === sim.drones.length) report.ended = 'idle';
   } catch (e) {
     report.ended = 'stopped';

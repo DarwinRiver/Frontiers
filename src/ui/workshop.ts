@@ -55,7 +55,20 @@ export interface Workshop {
   showDeck(): void;
   /** Replaces the fleet's program (as when a run earns its card a level), with a message */
   replace(code: string, message: string): void;
+  /** For each card in the deck, whether it is the workshop's own */
+  linked(): boolean[];
 }
+
+/** The game being played, for launching a deck's card into it */
+export interface LiveGame {
+  /** Whether a game is playing that can take a new company */
+  open(): boolean;
+  /** Launches a company into it now */
+  launch(c: Company): void;
+}
+
+/** Mistakes in a card that stop it running (none: []) */
+export const cardErrors = (code: string): string[] => problems(code).errors;
 
 /** Finds mistakes that stop the code running at all, without running it */
 function problems(code: string): { errors: string[]; warnings: string[] } {
@@ -84,7 +97,7 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
 /** A sample deck (#62): its cards' code, starts and days */
 export interface SampleDeck { name: string; description: string; cards: { code: string; start: string; day: number }[] }
 
-export function initWorkshop(samples: Record<string, string>, onChange: () => void, sampleDecks: SampleDeck[] = []): Workshop {
+export function initWorkshop(samples: Record<string, string>, onChange: () => void, sampleDecks: SampleDeck[] = [], live?: LiveGame): Workshop {
   const textarea = $<HTMLTextAreaElement>('code');
   // The editor takes the textarea inside it, so put it where the textarea was
   const place = textarea.parentNode!, after = textarea.nextSibling;
@@ -325,6 +338,9 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
         button('Remove', `Remove company ${i + 1}`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1),
       );
       const bad = problems(code).errors[0];
+      // While a game plays, any card can join it now as a new company
+      if (live?.open()) tools.append(button('Launch now', `Launch company ${i + 1}'s card into the game now`,
+        () => live.launch({ name: Cards.describe(code).name, code, start: e.start, day: 0 }), !!bad));
       li.append(img, head, kind, when, tools);
       if (bad) {
         li.classList.add('error');
@@ -416,5 +432,6 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     deckName: () => nameOfDeck(),
     openSampleDeck,
     replace: (code, message) => load(code, message),
+    linked: () => deck.map(e => e.code === null),
   };
 }
