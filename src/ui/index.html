@@ -37,10 +37,8 @@
   <div class="run-bar" id="run-bar">
     <div class="run-row">
       <form id="setup" class="setup">
-            <label>Scenario <select id="scenario"><option value="first-landing">First landing</option></select></label>
             <label>Seed <input id="seed" value="1" size="8"></label>
             <label title="Leave it blank to play with no limit, until you stop the game">Days <input id="days" type="number" min="1" max="3650" value="" placeholder="no limit" size="7"></label>
-            <label class="check"><input id="storms" type="checkbox" checked> Storms</label>
             <button id="start" type="submit">Run</button>
             <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
             <button id="open-run" type="button" title="Open a saved run: it plays again and its history can be explored">Open run</button>
@@ -170,7 +168,7 @@
             <div><h3>Milestones</h3><p class="note" id="milestones-note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
             <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
               <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
-              <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed, length and storms, kept in this browser.</p>
+              <h3>Earlier runs</h3><p class="note" id="results-note">Runs of the same seed and length, kept in this browser.</p>
               <table id="results" class="records"><thead><tr><th>When</th><th>Deck</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
             </div>
           </div>
