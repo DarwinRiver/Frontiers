@@ -186,8 +186,16 @@ function updateCard(card: number, code: string, name: string): void {
   const bad = cardErrors(code)[0];
   if (bad) { status(`Saved ${name}, but its companies in the game carry on with the old code: ${bad}`); return; }
   updating = { left: targets.length, done: [], failed: [] };
-  for (const fleet of targets) send({ type: 'code', fleet, source: code });
+  // A new name (the card was replaced, or renamed) renames its company in the game
+  for (const fleet of targets) send({ type: 'code', fleet, source: code, ...(world!.fleets[fleet] !== name ? { name } : {}) });
   status(`Updating ${targets.length === 1 ? world!.fleets[targets[0]] : `${targets.length} companies`}…`);
+}
+
+/** The company filter's choices, after a company joins or is renamed */
+function listCompanies(): void {
+  const companies = $<HTMLSelectElement>('drone-company');
+  companies.hidden = world!.fleets.length < 2;
+  options(companies, [['', 'Every company'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])], companies.value);
 }
 
 /** The simulation made (or couldn't make) a change the player asked for */
@@ -198,15 +206,15 @@ function changed(m: Extract<FromSim, { type: 'changed' }>): void {
     if (m.why !== undefined) { status(`Couldn't launch ${c.name}: ${m.why}.`); return; }
     world!.fleets.push(c.name);
     fromDeck.push(ours);
-    const companies = $<HTMLSelectElement>('drone-company');
-    companies.hidden = world!.fleets.length < 2;
-    options(companies, [['', 'Every company'], ...world!.fleets.map((n, i) => [String(i), n] as [string, string])], companies.value);
+    listCompanies();
     for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = world!.fleets.length < 2;
     status(`Launched ${c.name}: it arrives now with its first drone.`);
   } else {
-    const name = world?.fleets[c.fleet] ?? `company ${c.fleet + 1}`;
+    const was = world?.fleets[c.fleet] ?? `company ${c.fleet + 1}`;
+    const renamed = m.why === undefined && c.name !== undefined && c.name !== was;
+    if (renamed) { world!.fleets[c.fleet] = c.name!; listCompanies(); }
     if (!replaying) {
-      (m.why === undefined ? updating.done : updating.failed).push(name);
+      (m.why === undefined ? updating.done : updating.failed).push(renamed ? `${c.name} (which took over ${was}'s drones, credits and goods)` : was);
       if (--updating.left <= 0) {
         const { done, failed } = updating;
         status((done.length ? `Updated ${done.length === 1 ? done[0] : `${done.length} companies`}: their drones start the new code as they next act.` : '') +

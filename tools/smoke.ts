@@ -7,7 +7,7 @@
 // npm run build && npm run smoke
 // npm run smoke -- --url=https://ludocia.github.io/Frontiers/   (the published site)
 import { chromium, type Page } from 'playwright';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from './serve.ts';
@@ -301,6 +301,18 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await setCode(p, (await code(p)) + '\n// changed in play\n');
     await p.click('#save-edit');
     await statusIs(p, /^Updated/, 30000);
+    // Replace: another card takes the first card's place, and in the game its company takes over the old one's drones under the new name
+    const firstCode = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[])[0].code);
+    const firstName = firstCode.match(/@name (.*)/)![1].trim();
+    const replacement = join(dir, 'replacement.js');
+    writeFileSync(replacement, firstCode.replace(/@name .*/, '@name Second Sight'));
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#deck li:nth-child(1) button[aria-label^="Replace"]')]);
+    await chooser.setFiles(replacement);
+    await statusIs(p, /^Updated Second Sight \(which took over/, 30000);
+    const companiesNow = await p.$$eval('#drone-company option', os => os.map(o => o.textContent ?? ''));
+    check(/Replaced .* with Second Sight/.test(await p.textContent('#deck-note') ?? '') && (await p.textContent('#deck li:nth-child(1)'))!.includes('Second Sight')
+      && companiesNow.includes('Second Sight') && !companiesNow.includes(firstName),
+      `Replace puts a new card in the deck, and its company takes over ${firstName}'s drones in the game under the new name`);
     await addSample(p, 'Gap Runners Trading');
     await p.click('#deck li:last-child button[aria-label^="Launch"]');
     await statusIs(p, /^Launched Gap Runners Trading/, 30000);
