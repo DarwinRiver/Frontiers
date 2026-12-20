@@ -18,21 +18,29 @@
 // Making things takes recipes: a refinery turns 10 ice into 10 water, and
 // 10 water into 10 fuel (me.make('water'), me.make('fuel')).
 //
-// This card plays as two companies, one starting as a miner and one as a
-// refiner ("// @start miner, refiner"):
+// The lesson's deck has two companies made from this card, one starting as a
+// miner and one as a refiner:
 //   1. the miner mines ice and keeps it on offer at ICE_PRICE,
 //   2. the refiner buys ice, refines it into water, then into fuel,
 //   3. the refiner keeps its fuel on offer at FUEL_PRICE.
 // The first fuel earns the "First fuel refined" milestone on the scorecard.
+//
+// The lesson runs 10 days (the Days box). Watch trade stop by day 2 or 3:
+// nobody uses fuel yet, so the refiner's hold fills with fuel it can't sell,
+// it stops buying ice, and the miner's hold fills too. "Why it stalled" (on
+// the Economy menu, once you pause or the game ends) says just that. A good
+// only sells if someone needs it: the first TRY THIS below gives fuel a buyer.
 //
 // TRY THIS (Edit a card on the Deck page, change it, Save, and press Run)
 // - Look: the Where the money is chart shows credits moving from the
 //   refiner to the miner. Click each in the Drones table to see their logs.
 // - Prices: raise ICE_PRICE to 8. The refiner can now afford much less ice:
 //   when does it run out of credits? (Its log tells you.)
-// - Functions: change explorer(me) so the explorer buys 20 fuel and puts it
-//   in its tank with await me.refuel(). Then fly it somewhere with
-//   await me.travel(place) (world.bodies lists the places).
+// - A buyer for fuel: change miner(me) so that, once it has sold some ice,
+//   the miner buys 20 fuel (await me.buy('fuel', 20)) and puts it in its
+//   tank with await me.refuel(20). Then fly it somewhere with
+//   await me.travel(place) (world.bodies lists the places) and mine there.
+//   Does trade keep going for longer?
 // - Bidding: instead of buying what's on offer, the refiner can post a bid,
 //   await me.bid('ice', 1.5, 50), and the miner can sell into it with
 //   await me.sell('ice'). Which way earns the miner more?
@@ -44,8 +52,9 @@
 //   two meet, they trade by themselves. Where do ice prices settle?
 // - Next: Lesson 3 shows how modules wear out and how a chain of drones
 //   makes new ones.
-// - Ready for more? Load the Starter sample to see a whole economy: every
-//   kind of drone, prices that follow the market, and new drones launched.
+// - Ready for more? Open the Pioneers or Specialists sample deck to see a
+//   whole economy: every kind of drone, prices that follow the market, and
+//   new drones launched.
 
 const ICE_PRICE = 2;
 const FUEL_PRICE = 5;

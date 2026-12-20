@@ -40,11 +40,11 @@
 // - More of them: have the miner fit a third mining bot in place of its
 //   cargo pod. More bots mine faster, but its hold gets smaller.
 // - Mk II: a 'mining bot II' mines 1.5 times as much a run (it wears at the same pace),
-//   but it needs chips and bearings, made from tier-2 ores. The Starter
-//   makes them: see buyBetter() and the assembler's TIER2 list there.
+//   but it needs chips and bearings, made from tier-2 ores. The Pioneer
+//   cards make them: see buyBetter() and the assembler's TIER2 list there.
 // - Stations: a station is a drone with 8 slots and no engine, launched
 //   from a 'station frame' with me.launch('refiner:station', credits,
-//   'station frame'). The Starter's buildStation() shows one way.
+//   'station frame'). The Pioneer cards' buildStation() shows one way.
 
 const FERRITE_PRICE = 1, METAL_PRICE = 3, PLATE_PRICE = 7, CIRCUIT_PRICE = 10, BOT_PRICE = 50;
 /** The miner replaces a mining bot when its condition falls below this: early, so a short run shows it */

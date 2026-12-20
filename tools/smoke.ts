@@ -105,6 +105,13 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.setInputFiles('#file', card);
     await p.waitForFunction(() => /Loaded the card|couldn.t/.test(document.querySelector("#checks")!.textContent ?? ""), null, { timeout: 30000 });
     check(await code(p) === original, `the saved card (${download.suggestedFilename()}) loads back with the same code`);
+    // A syntax error says its line, with a button that selects it in the editor (#94)
+    await setCode(p, original.replace(/async function company\(me\) \{/, 'async function company(me) {\n  if (me.holdFree > 0 {}'));
+    const broken = (await code(p)).split('\n').findIndex(l => l.includes('if (me.holdFree > 0 {')) + 1;
+    const said = (await p.textContent('#checks')) ?? '';
+    await p.click('#checks .go-line');
+    const picked = await p.evaluate(() => { const a = document.querySelector<HTMLTextAreaElement>('.code-input')!; return a.value.slice(0, a.selectionStart).split('\n').length; });
+    check(said.includes(`Line ${broken}, column`) && picked === broken, `a syntax error names its line and Go to line selects it (line ${broken}: "${said.slice(0, 80)}", selected ${picked})`);
     // Cancel leaves the card as it was, even after changes
     await setCode(p, original + '\n// a change\n');
     await p.click('#cancel-edit');
@@ -286,6 +293,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Deck page)`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
+    // The first lessons end on their own: opening one puts its length in the Days box (#94)
+    await go(p, 'lessons');
+    await p.click('#lessons li:nth-child(2) button');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    const lessonDays = await p.inputValue('#days');
+    await go(p, 'lessons');
+    await p.click('#lessons li:nth-child(4) button');
+    await p.waitForSelector('#page-deck:not([hidden])');
+    check(lessonDays === '10' && await p.inputValue('#days') === '', `lesson 2 runs 10 days and lesson 4 has no limit ("${lessonDays}", "${await p.inputValue('#days')}")`);
     // A sample deck, from the lessons page
     await go(p, 'lessons');
     await p.click('#sample-decks li:has(h2:text-is("Specialists")) button');

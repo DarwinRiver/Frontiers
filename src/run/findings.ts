@@ -217,7 +217,10 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
     // The first day from which no assembler module had any life left
     let from = -1;
     for (let i = days - 1; i >= 0 && live(history.days[i]).length === 0; i--) from = i;
-    if (from >= 0) {
+    // A colony that never had an assembler (a lesson's lone miner, say) isn't missing one: it never meant to make modules
+    const everHad = history.days.some(snap => snap.drones.some(x => x.modules.some(([g]) => g.split(' ')[0] === 'assembler')));
+    if (!everHad) { /* nothing to say */ }
+    else if (from >= 0) {
       const worn = assemblers(end);
       out.push({ id: 'no-assembler', severity: 'serious', day: from,
         title: `No working assembler module from ${dayName(from)}`,
@@ -276,7 +279,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       const from = arrived(f);
       if (end - from < 3) continue;
       const span = rows.slice(from).map(r => r.fleets?.[f]);
-      const peak = Math.max(0, ...span.map(x => x?.drones ?? 0));
+      const peak = span.reduce((m, x) => Math.max(m, x?.drones ?? 0), 0);
       if (peak > 0 && (at(end, f)?.drones ?? 0) === 0) {
         let d = end;
         while (d > from && (at(d - 1, f)?.drones ?? 0) === 0) d--;
