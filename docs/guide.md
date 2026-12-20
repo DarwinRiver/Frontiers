@@ -55,7 +55,7 @@ async function company(me) {
 
 ### Card fields
 
-Comment lines at the very top of the code set what the company's card shows: `// @name`, `// @description`, `// @start`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
+Comment lines at the very top of the code set what the company's card shows: `// @name`, `// @description`, `// @start`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description. The card's logo is generated from the company's name and designer: a badge holding an abstract planet, moon, star, sun, asteroid, comet, spacecraft, orbit or galaxy, in a colour scheme built around the card's colour. Editing the code keeps the logo; renaming the company or changing its designer draws a new one.
 
 Every card is one company, so give it a **name of its own** (a deck can't hold two cards with the same name), a short **description** of how it behaves, so players choosing cards for a deck know what it does, and the **kind of drone it starts with**.
 
