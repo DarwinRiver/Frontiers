@@ -1,0 +1,46 @@
+{
+  "about": "Named company cards made from the sample programs: each is the program with its own name, description and the kind of drone it starts with (tools/samples.ts).",
+  "companies": [
+    { "id": "lesson2-miner", "from": "lesson2", "start": "miner", "name": "Lesson 2: Ice Miner", "traits": "Miner, Trader",
+      "description": "Tutorial lesson 2, played with Lesson 2: Fuel Refinery. Its miner mines ice and puts it up for sale; the refinery buys it. Credits change hands for every unit." },
+    { "id": "lesson2-refinery", "from": "lesson2", "start": "refiner", "name": "Lesson 2: Fuel Refinery", "traits": "Refiner, Trader",
+      "description": "Tutorial lesson 2, played with Lesson 2: Ice Miner. Its refiner buys ice, turns it into water and then fuel, and sells the fuel." },
+    { "id": "lesson3-miner", "from": "lesson3", "start": "miner", "name": "Lesson 3: Ferrite Miner", "traits": "Miner, Patient",
+      "description": "Tutorial lesson 3: modules wear out with use. Its miner mines ferrite for the chain and fits a new mining bot whenever one wears down." },
+    { "id": "lesson3-refinery", "from": "lesson3", "start": "refiner", "name": "Lesson 3: Metal Refinery", "traits": "Refiner",
+      "description": "Tutorial lesson 3. Its refiner buys ferrite and refines it into metal for the parts works." },
+    { "id": "lesson3-works", "from": "lesson3", "start": "manufacturer", "name": "Lesson 3: Parts Works", "traits": "Manufacturer",
+      "description": "Tutorial lesson 3. Its manufacturer buys metal and makes plates and circuits, four plates to every circuit, as a mining bot needs." },
+    { "id": "lesson3-yard", "from": "lesson3", "start": "assembler", "name": "Lesson 3: Bot Yard", "traits": "Assembler",
+      "description": "Tutorial lesson 3. Its assembler buys plates and circuits and makes new mining bots for the miner." },
+
+    { "id": "far-sight", "from": "specialist", "start": "explorer", "name": "Far Sight Surveys", "traits": "Explorer, Specialist", "colour": "teal",
+      "description": "Surveys the system's bodies and sells the surveys. It keeps to exploring, launches another explorer only when the colony lacks one, and spends its savings when it is rich." },
+    { "id": "deep-vein", "from": "specialist", "start": "miner", "name": "Deep Vein Mining", "traits": "Miner, Specialist", "colour": "teal",
+      "description": "Mines the ore the colony is short of and sells it at prices that follow the market. It keeps to mining, launches another miner only when ore runs short, and spends its savings when it is rich." },
+    { "id": "crucible", "from": "specialist", "start": "refiner", "name": "Crucible Refining", "traits": "Refiner, Specialist", "colour": "teal",
+      "description": "Buys ore and refines it into metal, silicon, polymer and fuel. It keeps to refining, launches another refiner only when the colony lacks one, and spends its savings when it is rich." },
+    { "id": "lathe-and-die", "from": "specialist", "start": "manufacturer", "name": "Lathe and Die Works", "traits": "Manufacturer, Specialist", "colour": "teal",
+      "description": "Buys refined materials and makes parts: plates, circuits, chips and bearings. It keeps to making parts, launches another manufacturer only when the colony lacks one, and spends its savings when it is rich." },
+    { "id": "keel-yard", "from": "specialist", "start": "assembler", "name": "Keel Yard Assembly", "traits": "Assembler, Specialist", "colour": "teal",
+      "description": "Buys parts and builds hull kits and modules, Mk II and Mk III once the colony can pay for them. It keeps to assembling and launches another assembler only when the colony lacks one." },
+    { "id": "long-haul", "from": "specialist", "start": "transporter", "name": "Long Haul Freight", "traits": "Transporter, Specialist", "colour": "teal",
+      "description": "Buys goods away from home and carries them back to sell, never at a loss. It keeps to hauling and launches another transporter only when the colony lacks one." },
+
+    { "id": "pioneer-surveys", "from": "starter", "start": "explorer", "name": "Pioneer Surveys", "colour": "sky",
+      "description": "Starts with an explorer. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+    { "id": "pioneer-mining", "from": "starter", "start": "miner", "name": "Pioneer Mining", "colour": "sky",
+      "description": "Starts with a miner. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+    { "id": "pioneer-refining", "from": "starter", "start": "refiner", "name": "Pioneer Refining", "colour": "sky",
+      "description": "Starts with a refiner. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+    { "id": "pioneer-works", "from": "starter", "start": "manufacturer", "name": "Pioneer Works", "colour": "sky",
+      "description": "Starts with a manufacturer. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+    { "id": "pioneer-yards", "from": "starter", "start": "assembler", "name": "Pioneer Yards", "colour": "sky",
+      "description": "Starts with an assembler. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+    { "id": "pioneer-freight", "from": "starter", "start": "transporter", "name": "Pioneer Freight", "colour": "sky",
+      "description": "Starts with a transporter. Its drones with savings launch whichever kind of drone the colony lacks most, so it soon runs every job, and its worn-out drones launch their successors." },
+
+    { "id": "gap-runners", "from": "trader", "start": "transporter", "name": "Gap Runners Trading", "traits": "Transporter, Trader", "colour": "orange",
+      "description": "Its transporters buy goods wherever they're cheap and sell them wherever they pay most, and it launches more of them when the price gaps are worth it. New drones take up the job whose prices are rising." }
+  ]
+}

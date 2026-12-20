@@ -1,0 +1,6 @@
+{
+  "name": "Lesson 3: Upgrading",
+  "lesson": 3,
+  "description": "Tutorial lesson 3: modules wear out with use. A chain of four companies turns ferrite into metal, plates and circuits, and the bot yard makes new mining bots from them for the miner.",
+  "cards": ["lesson3-miner", "lesson3-refinery", "lesson3-works", "lesson3-yard"]
+}

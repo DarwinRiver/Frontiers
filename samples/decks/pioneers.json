@@ -1,0 +1,5 @@
+{
+  "name": "Pioneers",
+  "description": "Six Pioneer companies, one starting with each kind: each launches whichever kind of drone the colony lacks most, so every company soon runs every job.",
+  "cards": ["pioneer-surveys", "pioneer-mining", "pioneer-refining", "pioneer-works", "pioneer-yards", "pioneer-freight"]
+}

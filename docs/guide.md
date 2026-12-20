@@ -2,11 +2,13 @@
 
 You write JavaScript programs for companies of drones, each on its own card, and build a deck of cards that plays together. Each company arrives at an asteroid in a new star system with one drone, its modules, a full tank and 1,000 credits, and nothing else. Everything the colony becomes, it makes there: it mines ore, refines it, makes parts, builds modules and hull kits, and launches new drones. Drones trade with each other on the market, and that's the only way goods and credits move between them.
 
-New to the game? Load **Lesson 1** in the workshop's Sample list, press Run, and follow its TRY THIS list. Then do Lessons 2 and 3 (trading, then wear and replacing parts), then read the **Starter** fleet. The **Trader** is the Starter with a different plan: its transporters buy goods where they're cheap and sell them where they're wanted, and some miners work deposits away from home. Put both in one deck and compare how their companies do.
+New to the game? Open **Lesson 1** from the Lessons page, press Run, and follow its TRY THIS list. Then play Lessons 2 and 3, decks of two and four companies (trading, then wear and replacing parts), and Lesson 4, an ore company to write yourself. Then open the sample decks: the **Specialists** (six companies that each keep to one job) and the **Pioneers** (six that each launch whatever the colony lacks). Read their cards, change them, and mix them with your own.
+
+The game is to create, collect, change and combine company cards into a deck that grows a strong, lasting economy.
 
 ## Your program
 
-Your program is a card: one company. Every drone of the company runs your `async function company(me)` for its whole life, and the rest of the program is shared functions and values it calls on. What job each drone does is up to your code: it can go by its modules, by what it remembers, or by its identity, the text it was launched with. A company starts with one drone of one of six kinds, `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` or `transporter`, launched with its kind as its identity; the deck says which kind each company starts as (a card can suggest kinds with a `// @start miner` line, or `// @start miner, refiner` for two companies when it is played alone). It has 1,000 credits, a full tank (50 fuel), an engine and three more modules:
+Your program is a card: one company. Every drone of the company runs your `async function company(me)` for its whole life, and the rest of the program is shared functions and values it calls on. What job each drone does is up to your code: it can go by its modules, by what it remembers, or by its identity, the text it was launched with. A company starts with one drone of one of six kinds, `explorer`, `miner`, `refiner`, `manufacturer`, `assembler` or `transporter`, launched with its kind as its identity; the card's `// @start` line names the kind (`// @start refiner`; a miner if it names none). It has 1,000 credits, a full tank (50 fuel), an engine and three more modules:
 
 | Drone | Modules besides its engine | Hold |
 |---|---|---|
@@ -47,15 +49,17 @@ async function company(me) {
 - `me` is the drone running the function. Each drone gets its own `me`.
 - **Actions are awaited.** `await me.mine('ice')` takes an hour of game time, then gives back its result. While one drone waits for its action, the others act. Forgetting `await` stops the drone with "is an await missing?".
 - **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
-- **Each drone runs its own copy of your program.** Variables outside its function belong to that drone alone, like the Starter's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
+- **Each drone runs its own copy of your program.** Variables outside its function belong to that drone alone, like a sample card's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
 - **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops that company's program and names the drone.
 - `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same seed and program always play the same game.
 
 ### Card fields
 
-Comment lines at the very top of the code set what the fleet's card shows: `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
+Comment lines at the very top of the code set what the company's card shows: `// @name`, `// @description`, `// @start`, `// @designer`, `// @version`, `// @colour` (red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta, pink) and `// @traits` (a comma-separated list). A blank line ends a description.
 
-**Levels.** A card shows a level for how far its colony developed. After a game with a deck of your card alone and storms on, the game writes the level reached in the first 90 days into the code, as a `// @level` line, if it beats the card's level so far. The levels climb through the milestones in order, each needing all those before it: 1 first fuel, 2 first part, 3 first module, 4 first new drone, 5 10 working drones, 6 25 working drones, 7 a Mk II module working, 8 100 working drones, 9 a Mk III module working, 10 500 working drones. The line holds a fingerprint of the rest of the code and the seed the level was reached on: change the code and the card shows no level until the new code earns one, and anyone can replay the seed to check it.
+Every card is one company, so give it a **name of its own** (a deck can't hold two cards with the same name), a short **description** of how it behaves, so players choosing cards for a deck know what it does, and the **kind of drone it starts with**.
+
+**Levels.** A card shows a level for how far its colony developed. After a game whose deck holds the workshop's card, with storms on and no changes made while it played, the game writes the level the colony reached in the first 90 days into the card's code, as a `// @level` line, if it beats the card's level so far. The levels climb through the milestones in order, each needing all those before it: 1 first fuel, 2 first part, 3 first module, 4 first new drone, 5 10 working drones, 6 25 working drones, 7 a Mk II module working, 8 100 working drones, 9 a Mk III module working, 10 500 working drones. The line holds a fingerprint of the rest of the code and the seed the level was reached on: change the code and the card shows no level until the new code earns one, and anyone can replay the seed to check it.
 
 ## The drone: `me`
 
@@ -235,10 +239,10 @@ More modules of the right kind work faster, and a worn module works as well as i
 
 ## The deck
 
-A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Each card in it is a **company**: it arrives at the arrival body on its day (day 0 is the start) with one drone of the kind the deck names, and 1,000 credits. Drones a company launches join it.
+A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Each card in it is a different **company**, with a name of its own. All of them arrive together at the start, each with one drone of the kind its card's `// @start` line names and 1,000 credits. Drones a company launches join it. While a game plays you can still launch a card as a new company, or update a company's code (see *Playing a game*).
 
-- **Any cards, in any mix:** your own card (as often as you like, starting with different kinds), the samples, and cards others have shared. "Start again from the workshop's card" makes a deck of one company for each kind your card names in its `// @start` line (a miner if it names none), all at the start: a whole colony from one card, as the Starter plays with all six.
-- **Each company runs its own program,** in its own worker, even when two play the same card. A company's program runs only its own drones.
+- **Any cards, in any mix:** your own cards, the samples, and cards others have shared, each once: a deck refuses a card whose name it already has. To play two companies alike, give a copy a name of its own in the workshop. "Start again from the workshop's card" makes a deck of the workshop's card alone.
+- **Each company runs its own program,** in its own worker. A company's program runs only its own drones.
 - **Nobody can tell whose drones they trade with,** or whether a counterpart is in their own company. Orders, contracts, trades and prices never name a drone or a company.
 - **A mistake stops only its own company.** If one company's program loops forever, its drones wait out the run and the others play on.
 - **Money comes in with companies:** 1,000 credits each, when it arrives. Otherwise it's fixed. A company that sells well ends up with credits the others no longer have.
@@ -246,10 +250,10 @@ A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Ea
 - **Looking at one company:** the Economy page charts each company's drones, trade and output a day (past six companies, the rest share one grey band), and the Drones page can show one company's drones. *Why it stalled* names companies that never traded, stopped trading, never grew, have no working drones left or hold most of the money, with a button to their drones.
 - **Keep money moving.** Every company sells to the next one down the chain, so credits pile up with whoever is at the start of it, usually the miners. A company that only earns leaves the others too poor to buy, and the colony stalls. A rich company should spend: grow, replace worn modules early, upgrade, or sell for less. In play tests, spending cut the Specialists deck's early stalls from half of its runs to one in six.
 - **Results are kept in this browser.** The Deck page lists the deck's earlier runs, best first, whatever their seed; the scorecard lists every deck's runs of the same seed, length and storms (games with no limit are compared with each other, however long each played), so you can compare decks.
-- **A card's level** (shown on it) is earned by a deck of that card alone, with storms on.
-- **On the Deck page** each company shows as its card, with the kind it starts as and the day it arrives. ◀ and ▶ change the order, *Copy* adds another company with the same card, and *Edit* opens a card in the workshop: your changes then play in the deck.
+- **A card's level** (shown on it) is the colony's level in a game it played in, with storms on.
+- **On the Deck page** each company shows as its card. *Edit* opens a card in the workshop: your changes then play in the deck. *Remove* takes it out.
 - **Save deck** writes the deck to one file (`name.deck.json`) with every card's code in it, to keep or share. *Open a deck…* reads one back; a saved run's file opens as the deck it was played with. Read the code of cards you didn't write before you run them.
-- **Sample decks** (under *Sample deck* on the Deck page, or on the Lessons page): *Specialists* is six companies of the Specialist card, one of each kind, each keeping to its own job, growing when the colony lacks it and spending its savings when it is rich; *Specialists and newcomers* adds companies that arrive later. Lesson 4 writes a small ore company from scratch to play in them.
+- **Sample decks** (under *Sample deck* on the Deck page, or on the Lessons page): *Specialists* is six companies, one starting with each kind (Far Sight Surveys, Deep Vein Mining, Crucible Refining, Lathe and Die Works, Keel Yard Assembly and Long Haul Freight), each keeping to its own job, growing when the colony lacks it and spending its savings when it is rich. *Pioneers* is six companies that each launch whatever kind of drone the colony lacks most. *Mixed colony* is the Specialists with Lesson 4's ore company and Gap Runners Trading. Lesson 4 writes a small ore company from scratch to play in them.
 
 ## Playing a game
 
