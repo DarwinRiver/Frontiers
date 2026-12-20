@@ -1,23 +1,25 @@
-// The workshop (#9): write or load a fleet's program, see its card, and save
-// it as a card or a .js file. Cards are read and drawn as Advolition's are
-// (src/cards/cards.ts); the code is kept in this browser as it's typed.
+// The deck and the workshop (#9, #62, #78). The deck is the player's cards,
+// each one company. The workshop edits one of them: the player opens it from
+// the deck (Edit, or a new card) and leaves by saving the card back to the
+// deck or cancelling. Cards are read and drawn as Advolition's are
+// (src/cards/cards.ts); the deck and a card being edited are kept in this
+// browser as they change.
 import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';
 import { FLEET_COLOURS } from './charts.ts';
 import { FIRST_LANDING } from '../engine/scenario.ts';
 import { MAX_FLEETS } from '../engine/sim.ts';
-import { withoutLevel } from '../cards/level.ts';
 import { deckFileName, readDeck, writeDeck } from '../cards/deckfile.ts';
-import { go } from './nav.ts';
+import { currentPage, go } from './nav.ts';
 
-const STORE = 'frontiers:code', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
+const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
 /** The most cards a deck can hold (#62) */
 export const MAX_DECK = MAX_FLEETS;
 /** The kinds of drone a company can start with: the scenario's starting loadouts */
 export const KINDS = FIRST_LANDING.fleet.map(d => d.identity);
 
-/** A card in the deck, one company: its program (null: the workshop's own card, as it stands) */
-interface DeckEntry { code: string | null }
+/** A card in the deck, one company: a number that stays with it while it is in the deck, and its program */
+interface DeckEntry { id: number; code: string }
 /** A company of the deck, ready to play */
 export interface Company { name: string; code: string; start: string; day: number }
 
@@ -34,36 +36,36 @@ const nameOf = (code: string): string => Cards.describe(code).name;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface Workshop {
-  /** The fleet's program as it stands */
-  code(): string;
-  /** Its name, from the card's @name field */
-  name(): string;
-  /** Problems that stop it running (none: []) */
-  errors(): string[];
-  /** The deck: every company that plays, all from the start (#62) */
-  deck(): Company[];
+  /** The deck: every company that plays, all from the start, with its card's number (#62) */
+  deck(): (Company & { card: number })[];
   /** Why the deck can't play (none: []): a card's code, or two cards with one name */
   deckErrors(): string[];
-  /** Whether every card in the deck is the workshop's own (a game that can earn it a level) */
-  alone(): boolean;
   /** The deck's name */
   deckName(): string;
   /** Replaces the deck with a sample deck, by name */
   openSampleDeck(name: string): void;
-  /** Draws the deck again (the workshop's card may have changed) */
+  /** Replaces the deck with one card, by sample name (a lesson of one company) */
+  openSampleCard(name: string): void;
+  /** Adds a sample card to the deck, by sample name; says why not (or '') */
+  addSample(name: string): string;
+  /** Draws the deck again */
   showDeck(): void;
-  /** Replaces the fleet's program (as when a run earns its card a level), with a message */
-  replace(code: string, message: string): void;
-  /** For each card in the deck, whether it is the workshop's own */
-  linked(): boolean[];
+  /** Whether a card is open in the workshop */
+  editing(): boolean;
+  /** A deck card's code, by its number (undefined: no longer in the deck) */
+  cardCode(card: number): string | undefined;
+  /** Replaces a deck card's code (as when a run earns it a level) */
+  setCard(card: number, code: string): void;
 }
 
 /** The game being played, for launching a deck's card into it */
 export interface LiveGame {
   /** Whether a game is playing that can take a new company */
   open(): boolean;
-  /** Launches a company into it now */
-  launch(c: Company): void;
+  /** Launches a deck's card into it now, as a new company */
+  launch(c: Company, card: number): void;
+  /** A deck's card was saved while the game plays: the companies playing it take the new code */
+  update(card: number, code: string, name: string): void;
 }
 
 /** Mistakes in a card that stop it running (none: []) */
@@ -97,10 +99,21 @@ function problems(code: string): { errors: string[]; warnings: string[] } {
   return { errors, warnings };
 }
 
+/** A new card's code: a company that starts with a miner and does nothing yet */
+export const NEW_CARD = `// @name My company
+// @description What the company does, in a sentence or two.
+// @start miner
+
+// Every drone of the company runs this function for its whole life
+async function company(me) {
+  await me.wait(24);
+}
+`;
+
 /** A sample deck (#62): its cards' code (a lesson's deck has its lesson's number) */
 export interface SampleDeck { name: string; description: string; lesson?: number; cards: { id: string; code: string; start: string; day: number }[] }
 
-export function initWorkshop(samples: Record<string, string>, onChange: () => void, sampleDecks: SampleDeck[] = [], live?: LiveGame): Workshop {
+export function initWorkshop(samples: Record<string, string>, sampleDecks: SampleDeck[] = [], live?: LiveGame): Workshop {
   const textarea = $<HTMLTextAreaElement>('code');
   // The editor takes the textarea inside it, so put it where the textarea was
   const place = textarea.parentNode!, after = textarea.nextSibling;
@@ -112,7 +125,7 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   let drawTimer = 0, drawing = Promise.resolve();
 
   const sample = $<HTMLSelectElement>('sample');
-  for (const [file, code] of Object.entries(samples)) sample.add(new Option(Cards.describe(code).name, file));
+  for (const [file, code] of Object.entries(samples)) if (file !== 'bootstrap') sample.add(new Option(Cards.describe(code).name, file));
 
   function showChecks(): void {
     const items: [string, string][] = [
@@ -140,150 +153,44 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     });
   }
 
-  /** Call after the code changes, from typing or loading */
-  function changed(keep = true): void {
-    if (keep) { try { localStorage.setItem(STORE, textarea.value); } catch { /* not kept: the code still runs */ } }
-    current = problems(textarea.value);
-    $('fleet-name').textContent = Cards.describe(textarea.value).name;
-    showChecks();
-    clearTimeout(drawTimer);
-    drawTimer = window.setTimeout(drawCard, 300);
-    onChange();
-  }
+  // ---- The deck ---------------------------------------------------------------
 
-  let editing = false;
-  function load(code: string, message: string): void {
-    const fresh = withoutLevel(code) !== withoutLevel(textarea.value);
-    textarea.value = code;
-    Editor.refresh(textarea);
-    notice = { text: message, kind: 'ok' };
-    changed();
-    // A different card: a deck of only the workshop's card starts again from it
-    if (fresh && !editing && typeof showDeck === 'function' && deck.every(e => e.code === null)) { deck = startingDeck(); showDeck(); }
-  }
-
-  function fail(message: string): void {
-    notice = { text: message, kind: 'error' };
-    showChecks();
-  }
-
-  /** Reads a fleet's program from a card image or a .js file, or says why it can't (null) */
-  async function readCode(file: File): Promise<string | null> {
-    if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
-      notice = { text: `Reading ${file.name}…`, kind: 'ok' }; showChecks();
-      let image: ImageBitmap;
-      try { image = await createImageBitmap(file); } catch { fail(`${file.name} couldn't be opened as an image.`); return null; }
-      const result = await Cards.read(image);
-      if (!result.ok) { fail(`${file.name}: ${result.reason}`); return null; }
-      lastRepaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
-      return result.code;
-    }
-    const text = await file.text();
-    if (!/\basync\s+function\b|=\s*async\b/.test(text)) { fail(`${file.name} doesn't look like a fleet program: it should have an async function for each kind of drone, such as async function miner(me).`); return null; }
-    lastRepaired = '';
-    return text;
-  }
-  let lastRepaired = '';
-
-  async function loadFile(file: File): Promise<void> {
-    const code = await readCode(file);
-    if (code === null) return;
-    const card = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
-    load(code, card ? `Loaded the card ${file.name}.${lastRepaired} Read the code before you run it.` : `Loaded ${file.name}.`);
-  }
-
-  function download(blob: Blob, name: string): void {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-  const fileName = () => Cards.describe(textarea.value).name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'fleet';
-
-  // ---- Wiring --------------------------------------------------------------
-
-  textarea.addEventListener('input', () => { notice = null; changed(); });
-  sample.onchange = () => {
-    if (!sample.value) return;
-    load(samples[sample.value], `Loaded the sample fleet ${Cards.describe(samples[sample.value]).name}.`);
-    sample.value = '';
-  };
-  const input = $<HTMLInputElement>('file');
-  $('open').onclick = () => input.click();
-  input.onchange = () => { if (input.files?.[0]) void loadFile(input.files[0]); input.value = ''; };
-  $('save-js').onclick = () => download(new Blob([textarea.value], { type: 'text/javascript' }), `${fileName()}.js`);
-  $('save-card').onclick = async () => {
-    const c = document.createElement('canvas');
-    try { await Cards.draw(c, textarea.value); } catch (e) { fail(e instanceof Error ? e.message : String(e)); return; }
-    c.toBlob(blob => {
-      if (!blob) return;
-      download(blob, `${fileName()}.png`);
-      notice = { text: 'Card saved. Share the PNG file itself: sites that shrink or heavily re-compress images can damage the code strip.', kind: 'ok' };
-      showChecks();
-    }, 'image/png');
-  };
-
-  // Drop or paste a card or a .js file anywhere in the workshop
-  const drop = $('drop');
-  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
-  drop.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); drop.classList.add('drop'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('drop'));
-  drop.addEventListener('drop', e => {
-    drop.classList.remove('drop');
-    const file = e.dataTransfer?.files[0];
-    if (!file) return;
-    e.preventDefault();
-    void loadFile(file);
-  });
-  document.addEventListener('paste', e => {
-    const file = [...(e.clipboardData?.files ?? [])][0];
-    if (!file || !$<HTMLDetailsElement>('workshop').open) return;
-    e.preventDefault();
-    void loadFile(file);
-  });
-
-  // Start from the code kept in this browser; the first time, from a deck that grows a colony (#75):
-  // the Specialists, with the workshop holding its miner
-  const firstDeck = sampleDecks.find(d => d.name === 'Specialists');
-  const firstCard = firstDeck?.cards.find(c => c.start === 'miner')?.code;
-  const firstTime = localStorage.getItem(STORE) === null;
-  textarea.value = localStorage.getItem(STORE) ?? firstCard ?? Object.values(samples)[0] ?? '';
-  Editor.refresh(textarea);
-  changed(false);
-
-  // ---- The deck (#62) --------------------------------------------------------
-
-  /** A deck of the workshop's card alone: one company */
-  const startingDeck = (): DeckEntry[] => [{ code: null }];
-  const codeOf = (e: DeckEntry) => e.code ?? textarea.value;
-  /** Cards as a deck, the workshop's own linked to it, each company once (a deck kept by an older version could hold one card several times) */
-  const asDeck = (codes: (string | null)[]): DeckEntry[] => {
+  let nextId = 1;
+  const entry = (code: string): DeckEntry => ({ id: nextId++, code });
+  /** Cards as a deck, each company once (a deck kept by an older version could hold one card several times) */
+  const asDeck = (codes: string[]): DeckEntry[] => {
     const seen = new Set<string>(), out: DeckEntry[] = [];
     for (const c of codes) {
-      const e = { code: c === textarea.value ? null : c }, n = nameOf(codeOf(e));
-      if (!seen.has(n) && out.length < MAX_DECK) { seen.add(n); out.push(e); }
+      const n = nameOf(c);
+      if (!seen.has(n) && out.length < MAX_DECK) { seen.add(n); out.push(entry(c)); }
     }
     return out;
   };
+  // The first time, a deck that grows a colony: the Specialists
+  const firstDeck = sampleDecks.find(d => d.name === 'Specialists');
   let deck: DeckEntry[] = [];
   try {
-    deck = asDeck((JSON.parse(localStorage.getItem(DECK) ?? '[]') as DeckEntry[])
-      .filter(e => e?.code === null || typeof e?.code === 'string').map(e => e.code));
+    // An older version kept the workshop's own card apart, as a card with no code in the deck
+    const own = localStorage.getItem(STORE);
+    deck = asDeck((JSON.parse(localStorage.getItem(DECK) ?? '[]') as { code: string | null }[])
+      .map(e => (e?.code === null ? own : e?.code)).filter((c): c is string => typeof c === 'string'));
   } catch { deck = []; }
-  if (!deck.length) deck = firstTime && firstDeck ? asDeck(firstDeck.cards.map(c => c.code)) : startingDeck();
+  if (!deck.length) deck = firstDeck ? asDeck(firstDeck.cards.map(c => c.code)) : [entry(NEW_CARD)];
+  const keepDeck = () => { try { localStorage.setItem(DECK, JSON.stringify(deck.map(e => ({ code: e.code })))); } catch { /* not kept */ } };
+  const byId = (id: number) => deck.find(e => e.id === id);
+
   /** Why a deck's card can't play: its code, or a name another card in the deck has too */
   const deckProblem = (i: number): string | undefined => {
-    const code = codeOf(deck[i]);
+    const code = deck[i].code;
     const bad = problems(code).errors[0];
     if (bad) return bad;
     const n = nameOf(code);
-    if (deck.some((e, j) => j !== i && nameOf(codeOf(e)) === n)) return `another card in the deck is also named ${n}: each company needs a name of its own (its "// @name" line).`;
+    if (deck.some((e, j) => j !== i && nameOf(e.code) === n)) return `another card in the deck is also named ${n}: each company needs a name of its own (its "// @name" line).`;
     return undefined;
   };
   const addSelect = $<HTMLSelectElement>('add-card');
-  addSelect.add(new Option('This card (the workshop\'s)', '__self'));
-  for (const [file, code] of Object.entries(samples)) addSelect.add(new Option(Cards.describe(code).name, file));
+  addSelect.add(new Option('A new card…', '__new'));
+  for (const [file, code] of Object.entries(samples)) if (file !== 'bootstrap') addSelect.add(new Option(Cards.describe(code).name, file));
   addSelect.add(new Option('From a card or .js file…', '__file'));
   const deckFile = $<HTMLInputElement>('deck-file');
 
@@ -317,23 +224,23 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   }
 
   function showDeck(): void {
-    try { localStorage.setItem(DECK, JSON.stringify(deck)); } catch { /* not kept */ }
+    keepDeck();
     $('deck').replaceChildren(...deck.map((e, i) => {
-      const code = codeOf(e);
+      const code = e.code;
       const li = document.createElement('li');
       li.className = 'deck-card';
       li.style.setProperty('--company', FLEET_COLOURS[i]);
       const img = document.createElement('img');
-      img.className = 'deck-front'; img.alt = `The card ${Cards.describe(code).name}`;
+      img.className = 'deck-front'; img.alt = `The card ${nameOf(code)}`;
       void front(code).then(url => { if (url) img.src = url; });
       const head = document.createElement('div');
       head.className = 'deck-head';
       const sw = document.createElement('span');
       sw.className = 'swatch'; sw.style.background = FLEET_COLOURS[i];
       const name = document.createElement('span');
-      name.className = 'name'; name.textContent = `${i + 1}. ${Cards.describe(code).name}`;
+      name.className = 'name'; name.textContent = `${i + 1}. ${nameOf(code)}`;
       head.append(sw, name);
-      if (e.code === null) { const tag = document.createElement('small'); tag.textContent = 'the workshop\'s card'; head.append(tag); }
+      if (editingId === e.id) { const tag = document.createElement('small'); tag.textContent = 'open in the workshop'; head.append(tag); }
       const button = (text: string, label: string, act: () => void, disabled = false) => {
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = text; b.disabled = disabled;
@@ -343,14 +250,14 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
       const tools = document.createElement('div');
       tools.className = 'deck-tools';
       tools.append(
-        button('Edit', `Open ${nameOf(code)} in the workshop`, () => editCard(i), e.code === null),
-        button('Remove', `Remove ${nameOf(code)} from the deck`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1),
+        button('Edit', `Edit ${nameOf(code)} in the workshop`, () => edit(e.id)),
+        button('Remove', `Remove ${nameOf(code)} from the deck`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1 || editingId === e.id),
       );
-      const bad = deckProblem(i);
       // While a game plays, any card can join it now as a new company
       if (live?.open()) tools.append(button('Launch now', `Launch ${nameOf(code)} into the game now`,
-        () => live.launch({ name: nameOf(code), code, start: startOf(code), day: 0 }), !!problems(code).errors[0]));
+        () => live.launch({ name: nameOf(code), code, start: startOf(code), day: 0 }, e.id), !!problems(code).errors[0]));
       li.append(img, head, tools);
+      const bad = deckProblem(i);
       if (bad) {
         li.classList.add('error');
         const why = document.createElement('p');
@@ -366,32 +273,26 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     note.textContent = deckMessage ? `${deckMessage.text} ${counts}` : counts;
     note.className = `note${deckMessage?.kind === 'error' ? ' error' : ''}`;
   }
-  /** Opens a deck's card in the workshop; the workshop's card it replaces stays in the deck as it was */
-  function editCard(i: number): void {
-    const code = deck[i].code;
-    if (code === null) return;
-    const was = textarea.value;
-    for (const e of deck) if (e.code === null) e.code = was;
-    deck[i].code = null;
-    editing = true;
-    load(code, `Opened ${Cards.describe(code).name} from the deck. Changes you make here play in the deck.`);
-    editing = false;
-    showDeck();
-    go('workshop');
-  }
-  function addCard(code: string | null, message: string): void {
-    if (deck.length >= MAX_DECK) return;
-    const n = nameOf(code ?? textarea.value);
-    if (deck.some(e => nameOf(codeOf(e)) === n)) { tell(`The deck already has ${n}. Every card in a deck is a different company: to play another like it, give a copy a name of its own in the workshop.`, 'error'); return; }
-    deck.push({ code });
+
+  /** Adds a card to the deck, unless the deck is full or already has a company of that name; says why not (or '') */
+  function addCard(code: string, message: string): string {
+    if (deck.length >= MAX_DECK) return `A deck holds at most ${MAX_DECK} cards.`;
+    const n = nameOf(code);
+    if (deck.some(e => nameOf(e.code) === n)) {
+      const why = `The deck already has ${n}. Every card in a deck is a different company: to play another like it, edit a copy and give it a name of its own.`;
+      tell(why, 'error');
+      return why;
+    }
+    deck.push(entry(code));
     tell(message);
+    return '';
   }
   addSelect.onchange = () => {
     const v = addSelect.value;
     addSelect.value = '';
     if (v === '__file') deckFile.click();
-    else if (v === '__self') addCard(null, 'Added the workshop\'s card to the deck.');
-    else if (v) addCard(samples[v], `Added the sample ${Cards.describe(samples[v]).name} to the deck.`);
+    else if (v === '__new') edit(null);
+    else if (v) addCard(samples[v], `Added the sample ${nameOf(samples[v])} to the deck.`);
   };
   deckFile.onchange = async () => {
     const file = deckFile.files?.[0];
@@ -401,10 +302,10 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     if (code !== null) addCard(code, `Added ${file.name} to the deck. Read its code before you run it.`);
     else tell(`${file.name} couldn't be added: ${notice?.text ?? 'it isn\'t a card'}`, 'error');
   };
-  /** Replaces the deck with a sample deck; a card that is the workshop's own stays linked to it */
+  /** Replaces the deck with a sample deck */
   function openSampleDeck(name: string): void {
     const d = sampleDecks.find(x => x.name === name);
-    if (!d) return;
+    if (!d || !leaveWorkshop()) return;
     deck = asDeck(d.cards.map(c => c.code));
     deckName.value = d.name; deckName.dispatchEvent(new Event('input'));
     tell(`Opened the sample deck ${d.name}: ${d.description}`);
@@ -412,9 +313,8 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
   const sampleDeck = $<HTMLSelectElement>('sample-deck');
   for (const d of sampleDecks) sampleDeck.add(new Option(d.name, d.name));
   sampleDeck.onchange = () => { const v = sampleDeck.value; sampleDeck.value = ''; if (v) openSampleDeck(v); };
-  $('deck-reset').onclick = () => { deck = startingDeck(); tell('The deck starts again from the workshop\'s card.'); };
   $('save-deck').onclick = () => {
-    const text = writeDeck(nameOfDeck(), deck.map(e => ({ name: nameOf(codeOf(e)), code: codeOf(e) })));
+    const text = writeDeck(nameOfDeck(), deck.map(e => ({ name: nameOf(e.code), code: e.code })));
     download(new Blob([text], { type: 'application/json' }), deckFileName(nameOfDeck()));
     tell(`Saved ${deckFileName(nameOfDeck())}.`);
   };
@@ -426,24 +326,205 @@ export function initWorkshop(samples: Record<string, string>, onChange: () => vo
     if (!file) return;
     const read = readDeck(await file.text());
     if ('why' in read) { tell(`${file.name} couldn't be opened: ${read.why}.`, 'error'); return; }
-    // A card in the deck file that is the workshop's own stays linked to it
-    deck = read.cards.map(c => ({ code: c.code === textarea.value ? null : c.code }));
+    if (!leaveWorkshop()) return;
+    deck = read.cards.map(c => entry(c.code));
     if (read.name) { deckName.value = read.name; deckName.dispatchEvent(new Event('input')); }
     tell(`Opened ${file.name}. Read its cards' code before you run it.`);
   };
+
+  // ---- The workshop: one deck card open at a time -------------------------------
+
+  /** The card open in the workshop: its number in the deck (null: a new card), and its code when opened */
+  let editingId: number | null | undefined;   // undefined: nothing open
+  let opened = '';
+
+  /** Call after the code changes, from typing or loading */
+  function changed(): void {
+    try { localStorage.setItem(STORE, textarea.value); } catch { /* not kept */ }
+    current = problems(textarea.value);
+    $('fleet-name').textContent = nameOf(textarea.value);
+    showChecks();
+    clearTimeout(drawTimer);
+    drawTimer = window.setTimeout(drawCard, 300);
+  }
+
+  function load(code: string, message: string): void {
+    textarea.value = code;
+    Editor.refresh(textarea);
+    notice = { text: message, kind: 'ok' };
+    changed();
+  }
+
+  /** Opens a deck card in the workshop (null: a new card) */
+  function edit(id: number | null): void {
+    if (editingId !== undefined && editingId !== id && !leaveWorkshop()) return;
+    if (editingId === id && id !== null) { go('workshop'); return; }
+    const code = id === null ? NEW_CARD : byId(id)?.code;
+    if (code === undefined) return;
+    editingId = id; opened = code;
+    try { localStorage.setItem(EDITING, JSON.stringify(id === null ? 'new' : deck.findIndex(e => e.id === id))); } catch { /* not kept */ }
+    load(code, id === null
+      ? 'A new card. Give the company a name, say what it does, write its program, and press Save to add it to the deck.'
+      : `Editing ${nameOf(code)}. Press Save to keep your changes in the deck, or Cancel to leave the card as it was.`);
+    showDeck();
+    go('workshop');
+  }
+
+  /** Closes the workshop, losing its changes; asks first if there are any. Whether it closed (or nothing was open) */
+  function leaveWorkshop(): boolean {
+    if (editingId === undefined) return true;
+    if (textarea.value !== opened && !confirm(`Discard your changes to ${nameOf(textarea.value)}?`)) return false;
+    close();
+    return true;
+  }
+  function close(): void {
+    editingId = undefined; opened = '';
+    try { localStorage.removeItem(EDITING); localStorage.removeItem(STORE); } catch { /* not kept */ }
+    notice = null;
+    showDeck();
+  }
+
+  $('cancel-edit').onclick = () => {
+    const name = nameOf(opened || textarea.value);
+    if (!leaveWorkshop()) return;
+    tell(`Left ${name} as it was.`);
+    go('deck');
+  };
+  $('save-edit').onclick = () => {
+    if (editingId === undefined) return;
+    const code = textarea.value, n = nameOf(code);
+    const clash = deck.find(e => e.id !== editingId && nameOf(e.code) === n);
+    if (clash) { fail(`The deck already has a card named ${n}. Every card in a deck is a different company: give this one a name of its own in its "// @name" line.`); return; }
+    let message: string;
+    if (editingId === null) {
+      if (deck.length >= MAX_DECK) { fail(`The deck already holds ${MAX_DECK} cards: remove one on the Deck page first.`); return; }
+      deck.push(entry(code));
+      message = `Added ${n} to the deck.`;
+    } else {
+      const e = byId(editingId);
+      if (!e) { fail('That card is no longer in the deck.'); return; }
+      const was = e.code;
+      e.code = code;
+      message = was === code ? `${n} is unchanged.` : `Saved ${n}.`;
+      // While a game plays, the companies playing this card take the new code
+      if (was !== code && live?.open()) { live.update(e.id, code, n); message += ' Its companies in the game start the new code as their drones next act.'; }
+    }
+    close();
+    tell(message);
+    go('deck');
+  };
+
+  function fail(message: string): void {
+    notice = { text: message, kind: 'error' };
+    showChecks();
+  }
+
+  /** Reads a company's program from a card image or a .js file, or says why it can't (null) */
+  async function readCode(file: File): Promise<string | null> {
+    if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
+      notice = { text: `Reading ${file.name}…`, kind: 'ok' }; showChecks();
+      let image: ImageBitmap;
+      try { image = await createImageBitmap(file); } catch { fail(`${file.name} couldn't be opened as an image.`); return null; }
+      const result = await Cards.read(image);
+      if (!result.ok) { fail(`${file.name}: ${result.reason}`); return null; }
+      lastRepaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
+      return result.code;
+    }
+    const text = await file.text();
+    if (!/\basync\s+function\b|=\s*async\b/.test(text)) { fail(`${file.name} doesn't look like a company's program: it should have an async function company(me).`); return null; }
+    lastRepaired = '';
+    return text;
+  }
+  let lastRepaired = '';
+
+  async function loadFile(file: File): Promise<void> {
+    const code = await readCode(file);
+    if (code === null) return;
+    const card = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+    load(code, card ? `Loaded the card ${file.name} in place of this one.${lastRepaired} Read the code before you save it.` : `Loaded ${file.name} in place of this card.`);
+  }
+
+  function download(blob: Blob, name: string): void {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  const fileName = () => nameOf(textarea.value).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'company';
+
+  textarea.addEventListener('input', () => { notice = null; changed(); });
+  sample.onchange = () => {
+    if (!sample.value) return;
+    load(samples[sample.value], `Loaded the sample ${nameOf(samples[sample.value])} in place of this card. Press Save to keep it.`);
+    sample.value = '';
+  };
+  const input = $<HTMLInputElement>('file');
+  $('open').onclick = () => input.click();
+  input.onchange = () => { if (input.files?.[0]) void loadFile(input.files[0]); input.value = ''; };
+  $('save-js').onclick = () => download(new Blob([textarea.value], { type: 'text/javascript' }), `${fileName()}.js`);
+  $('save-card').onclick = async () => {
+    const c = document.createElement('canvas');
+    try { await Cards.draw(c, textarea.value); } catch (e) { fail(e instanceof Error ? e.message : String(e)); return; }
+    c.toBlob(blob => {
+      if (!blob) return;
+      download(blob, `${fileName()}.png`);
+      notice = { text: 'Card downloaded. Share the PNG file itself: sites that shrink or heavily re-compress images can damage the code strip.', kind: 'ok' };
+      showChecks();
+    }, 'image/png');
+  };
+
+  // Drop or paste a card or a .js file anywhere in the workshop
+  const drop = $('drop');
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  drop.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); drop.classList.add('drop'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('drop'));
+  drop.addEventListener('drop', e => {
+    drop.classList.remove('drop');
+    const file = e.dataTransfer?.files[0];
+    if (!file) return;
+    e.preventDefault();
+    void loadFile(file);
+  });
+  document.addEventListener('paste', e => {
+    const file = [...(e.clipboardData?.files ?? [])][0];
+    if (!file || currentPage() !== 'workshop' || editingId === undefined) return;
+    e.preventDefault();
+    void loadFile(file);
+  });
+
+  // A card that was open when the page was last left opens again, with its changes
+  try {
+    const was = JSON.parse(localStorage.getItem(EDITING) ?? 'null') as number | 'new' | null;
+    const draft = localStorage.getItem(STORE);
+    if (was !== null && draft !== null && (was === 'new' || deck[was])) {
+      editingId = was === 'new' ? null : deck[was].id;
+      opened = was === 'new' ? NEW_CARD : deck[was].code;
+      load(draft, `Editing ${nameOf(draft)}, with the changes you hadn't saved. Press Save to keep them in the deck, or Cancel.`);
+    }
+  } catch { /* nothing open */ }
   showDeck();
 
   return {
-    code: () => textarea.value,
-    name: () => Cards.describe(textarea.value).name,
-    errors: () => current.errors,
-    deck: () => deck.map(e => ({ name: nameOf(codeOf(e)), code: codeOf(e), start: startOf(codeOf(e)), day: 0 })),
-    deckErrors: () => deck.flatMap((e, i) => { const why = deckProblem(i); return why ? [`${nameOf(codeOf(e))}: ${why}`] : []; }),
-    alone: () => deck.every(e => e.code === null),
+    deck: () => deck.map(e => ({ name: nameOf(e.code), code: e.code, start: startOf(e.code), day: 0, card: e.id })),
+    deckErrors: () => deck.flatMap((e, i) => { const why = deckProblem(i); return why ? [`${nameOf(e.code)}: ${why}`] : []; }),
     showDeck,
     deckName: () => nameOfDeck(),
     openSampleDeck,
-    replace: (code, message) => load(code, message),
-    linked: () => deck.map(e => e.code === null),
+    openSampleCard: name => {
+      if (!samples[name] || !leaveWorkshop()) return;
+      deck = [entry(samples[name])];
+      deckName.value = nameOf(samples[name]); deckName.dispatchEvent(new Event('input'));
+      tell(`Opened ${nameOf(samples[name])} as a deck of its own. Press Run to play it, or Edit to change it.`);
+    },
+    addSample: name => (samples[name] ? addCard(samples[name], `Added the sample ${nameOf(samples[name])} to the deck.`) : ''),
+    editing: () => editingId !== undefined,
+    cardCode: id => byId(id)?.code,
+    setCard: (id, code) => {
+      const e = byId(id);
+      if (!e) return;
+      e.code = code;
+      showDeck();
+    },
   };
 }

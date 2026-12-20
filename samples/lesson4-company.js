@@ -40,13 +40,14 @@
 // (WORN_RICH), and drops its markup.
 //
 // TRY THIS
-// - Play it in a deck: open the Deck page and pick "Specialists" under
-//   Sample deck. Remove the Specialist that starts as a miner, then Add
-//   this card (the workshop's). Press Run. The Companies table under the score shows how your company does
+// - Play it in a deck: on the Deck page pick "Specialists" under Sample
+//   deck, Remove Deep Vein Mining, then Add "Lesson 4: Ore Company". Press
+//   Run. The Companies table under the score shows how your company does
 //   against the others, and Trade by company (on the Economy page) shows
 //   who it sells to.
-// - Two of it: Copy it in the deck, and give the copy a later arrival day.
-//   Do two ore companies compete, or does the colony need both?
+// - Two of it: Add "A new card…", paste this code into it, give it a
+//   name of its own, and Save. Do two ore companies compete, or does the
+//   colony need both?
 // - Prices: change MARKUP and FLOOR. Too high and ore sits unsold (Why it
 //   stalled will say so); too low and your company stays poor.
 // - Growth: lower GROW_AT. Does your company grow faster, or go broke

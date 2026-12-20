@@ -25,7 +25,7 @@
 //   5. the miner buys a mining bot when one of its own is worn, and fits it.
 // The first module made earns the "First module" milestone.
 //
-// TRY THIS (press Run after each change; a run of 40 days shows it all)
+// TRY THIS (Edit a card on the Deck page, change it, Save, and press Run; a run of 40 days shows it all)
 // - Look: open the miner in the Drones table. Its modules chart shows each
 //   bot wearing down, and a new one fitted. Its log says when.
 // - Wear: set WORN to 0.3. The miner keeps its old bots longer: does it
