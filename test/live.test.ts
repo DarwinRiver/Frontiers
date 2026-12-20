@@ -51,6 +51,18 @@ test('updating a company\'s code mid-run restarts its drones on it, even those i
   assert.ok(sim.events.some(e => e.kind === 'changed' && /company 1's program was updated/.test(e.text)));
 });
 
+test('a company whose card is replaced keeps its drones, credits and goods', async () => {
+  let before: { drones: number[], cents: number, ice: number } | undefined;
+  const { sim, applied } = await play({ 3: [{ type: 'code', fleet: 0, source: fixed, name: 'Replacement' }] }, s => {
+    if (!before && s.time > 2 * 1440) before = { drones: s.drones.filter(d => d.fleet === 0).map(d => d.id), cents: s.drones.filter(d => d.fleet === 0).reduce((t, d) => t + d.cents, 0), ice: s.drones[0].has('ice') };
+    return s.time > 3 * 1440;
+  });
+  assert.deepEqual(applied.map(a => a.result), [{ fleet: 0 }]);
+  const after = sim.drones.filter(d => d.fleet === 0);
+  assert.deepEqual(after.map(d => d.id).slice(0, before!.drones.length), before!.drones, 'the same drones carry on');
+  assert.ok(after.reduce((t, d) => t + d.cents, 0) > 0 && sim.drones[0].has('ice') >= before!.ice, 'with their credits and goods');
+});
+
 test('code that can\'t load is refused, and the company carries on with its old code', async () => {
   const ok = `async function company(me) { me.log('old'); await me.wait(6); }`;
   const { report, applied } = await play({ 2: [{ type: 'code', fleet: 0, source: 'async function company(me) {' }, { type: 'code', fleet: 3, source: ok }] },
@@ -104,10 +116,12 @@ test('looking back is worked out only while the game is paused or over', async (
 test('a saved game with no limit keeps the changes made in play and where it was stopped', () => {
   const base = { format: 'frontiers-run', version: 1, game: 'x', saved: '', scenario: 'first-landing', seed: '1', days: null, storms: true,
     fleets: [{ name: 'A (miner)', source: fixed, start: 'miner' }] };
-  const good = { ...base, changes: [{ round: 3, type: 'code', fleet: 0, source: fixed }, { round: 9, type: 'add', name: 'B (refiner)', start: 'refiner', source: fixed }], stopRound: 120 };
+  const good = { ...base, changes: [{ round: 3, type: 'code', fleet: 0, source: fixed }, { round: 5, type: 'code', fleet: 0, source: fixed, name: 'A2' }, { round: 9, type: 'add', name: 'B (refiner)', start: 'refiner', source: fixed }], stopRound: 120 };
   const r = parseRunFile(JSON.stringify(good));
   assert.ok(!('why' in r), JSON.stringify(r));
   assert.deepEqual(r, good);
   assert.match((parseRunFile(JSON.stringify({ ...base, changes: [{ round: -1, type: 'code', fleet: 0, source: '' }] })) as { why: string }).why, /changes made during play/);
   assert.match((parseRunFile(JSON.stringify({ ...base, stopRound: 1.5 })) as { why: string }).why, /stopped at/);
+  // A replaced card's new name must be text
+  assert.match((parseRunFile(JSON.stringify({ ...base, changes: [{ round: 1, type: 'code', fleet: 0, source: fixed, name: 7 }] })) as { why: string }).why, /changes made during play/);
 });

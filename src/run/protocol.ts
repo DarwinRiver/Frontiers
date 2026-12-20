@@ -14,7 +14,7 @@ export type Speed = number | 'max';
  * keeps them, so a replay makes each at the same point
  */
 export type RunChange =
-  | { round: number; type: 'code'; fleet: number; source: string }
+  | { round: number; type: 'code'; fleet: number; source: string; /** The company's name from now on, when it changed (a card replaced, or renamed) */ name?: string }
   | { round: number; type: 'add'; name: string; start: string; source: string };
 
 export type ToSim =
@@ -22,8 +22,8 @@ export type ToSim =
   | { type: 'start'; seed: string; days: number | null; fleets: { name: string; source: string; start?: string; day?: number }[]; speed: Speed; storms: boolean; changes?: RunChange[]; /** A replay of a run the player stopped: the rounds it had played */ stopRound?: number }
   /** The player stops the run */
   | { type: 'stop' }
-  /** A company's code, updated mid-run */
-  | { type: 'code'; fleet: number; source: string }
+  /** A company's code, updated mid-run; with a name, the company is renamed too (its card was replaced, or renamed) */
+  | { type: 'code'; fleet: number; source: string; name?: string }
   /** A card launched mid-run, as a new company */
   | { type: 'add'; name: string; start: string; source: string }
   | { type: 'speed'; speed: Speed }

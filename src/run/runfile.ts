@@ -41,7 +41,7 @@ export function parseRunFile(text: string): RunFile | { why: string } {
   if (typeof r.seed !== 'string' || !(r.days === null || (typeof r.days === 'number' && r.days >= 1 && r.days <= 3650)) || typeof r.storms !== 'boolean')
     return { why: 'its seed, length or storms are missing' };
   if (r.changes !== undefined && !(Array.isArray(r.changes) && r.changes.every(c => c && Number.isInteger(c.round) && c.round >= 0 && typeof c.source === 'string'
-    && (c.type === 'code' ? Number.isInteger(c.fleet) : c.type === 'add' && typeof c.name === 'string' && typeof c.start === 'string'))))
+    && (c.type === 'code' ? Number.isInteger(c.fleet) && (c.name === undefined || typeof c.name === 'string') : c.type === 'add' && typeof c.name === 'string' && typeof c.start === 'string'))))
     return { why: 'its changes made during play are unreadable' };
   if (r.stopRound !== undefined && !(Number.isInteger(r.stopRound) && r.stopRound >= 0)) return { why: 'the round it was stopped at is unreadable' };
   if (!Array.isArray(r.fleets) || !r.fleets.length || r.fleets.length > MAX_FLEETS ||

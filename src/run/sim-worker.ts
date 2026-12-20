@@ -51,7 +51,7 @@ scope.onmessage = e => {
   else if (m.type === 'speed') { speed = m.speed; repace(); }
   else if (m.type === 'pause') { paused = m.paused; repace(); tick(); }
   else if (m.type === 'stop') stopping = true;
-  else if (m.type === 'code' && !replay) queued.push({ type: 'code', fleet: m.fleet, source: m.source });
+  else if (m.type === 'code' && !replay) queued.push({ type: 'code', fleet: m.fleet, source: m.source, ...(m.name !== undefined ? { name: m.name } : {}) });
   else if (m.type === 'add' && !replay) queued.push({ type: 'add', start: m.start, source: m.source, name: m.name });
   else if (m.type === 'inspect' && view) { view.inspecting = m.drone; tick(); }
   else if (m.type === 'filter' && view) { view.filter = m.text; if (m.fleet !== undefined) view.fleet = m.fleet; tick(); }
@@ -93,6 +93,8 @@ async function run(m: Extract<ToSim, { type: 'start' }>): Promise<void> {
           const name = 'name' in change ? (change as { name?: string }).name ?? `Company ${sim!.fleets}` : undefined;
           const c: RunChange = change.type === 'code' ? { round, ...change } : { round, type: 'add', name: name!, start: change.start, source: change.source };
           if ('fleet' in result && change.type === 'add') view!.names.push(c.type === 'add' ? c.name : '');
+          // A replaced (or renamed) card: the company carries on, with its drones and goods, under the new name
+          if ('fleet' in result && c.type === 'code' && c.name !== undefined) view!.names[c.fleet] = c.name;
           post({ type: 'changed', change: c, ...result });
           tick();
         },

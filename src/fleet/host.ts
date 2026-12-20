@@ -36,7 +36,7 @@ export interface RunOptions {
  * with the round it was made before, so a replay makes it at the same point
  */
 export type LiveChange =
-  | { type: 'code'; fleet: number; source: string }
+  | { type: 'code'; fleet: number; source: string; name?: string }
   | { type: 'add'; start: string; source: string };
 
 export interface RunControl {
