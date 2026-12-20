@@ -54,6 +54,7 @@ scope.onmessage = e => {
   else if (m.type === 'code' && !replay) queued.push({ type: 'code', fleet: m.fleet, source: m.source, ...(m.name !== undefined ? { name: m.name } : {}) });
   else if (m.type === 'add' && !replay) queued.push({ type: 'add', start: m.start, source: m.source, name: m.name });
   else if (m.type === 'inspect' && view) { view.inspecting = m.drone; tick(); }
+  else if (m.type === 'company' && view) { view.company = m.fleet; tick(); }
   else if (m.type === 'filter' && view) { view.filter = m.text; if (m.fleet !== undefined) view.fleet = m.fleet; tick(); }
   else if (m.type === 'view' && view) { view.viewing = m.day; tick(); }
   else if (m.type === 'activity' && view) { view.activityOf = { fleet: m.fleet, role: m.role }; tick(); }

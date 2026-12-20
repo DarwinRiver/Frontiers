@@ -11,6 +11,7 @@ import { Scorer, OPEN_SCORE_DAYS } from '../src/run/score.ts';
 import { History } from '../src/run/history.ts';
 import { LiveView } from '../src/run/live.ts';
 import { parseRunFile } from '../src/run/runfile.ts';
+import { loadSamples } from '../tools/samples.ts';
 
 const buggy = `async function company(me) { if (me.identity === 'miner') throw new Error('bug'); await me.wait(6); }`;
 const fixed = `async function company(me) { me.log('fixed ' + me.identity); if (me.holdFree > 10) await me.mine('ice'); else await me.wait(6); }`;
@@ -111,6 +112,31 @@ test('looking back is worked out only while the game is paused or over', async (
   const paused = view.tick(true, true);
   assert.equal(paused.viewing, 2);
   assert.ok(paused.explorer && paused.droneHistory && paused.activity.length > 0);
+});
+
+test('a company\'s stats page adds up: its trades, its partners and its drones', async () => {
+  const { programs } = loadSamples();
+  const sim = new Sim({ seed: 'stats', scenario: FIRST_LANDING, days: 25, companies: [{ start: 'miner' }, { start: 'refiner' }] });
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats), history = new History(sim);
+  await runFleets(sim, [programs['deep-vein'], programs['crucible']], { newWorker: nodeWorker, onRound: () => { stats.update(); history.update(); scorer.update(); } });
+  const view = new LiveView(sim, stats, scorer, history);
+  view.company = 0;
+  const a = view.tick(false, false).company!;
+  view.company = 1;
+  const b = view.tick(false, false).company!;
+  assert.ok(a && b && a.fleet === 0 && b.fleet === 1);
+  const value = history.trades.reduce((t, x) => t + x.units * x.cents / 100, 0);
+  assert.ok(value > 0, 'the companies traded');
+  const paid = [a, b].reduce((t, r) => t + r.goods.reduce((u, g) => u + g.paid, 0), 0);
+  const earned = [a, b].reduce((t, r) => t + r.goods.reduce((u, g) => u + g.earned, 0), 0);
+  assert.ok(Math.abs(paid - value) < 0.01 && Math.abs(earned - value) < 0.01, 'every credit paid was earned by someone');
+  const sold = a.partners.find(p => p.fleet === 1)?.sold ?? 0, bought = b.partners.find(p => p.fleet === 0)?.bought ?? 0;
+  assert.ok(Math.abs(sold - bought) < 0.01, 'what one company sold the other is what the other bought from it');
+  assert.equal(a.launched, sim.drones.filter(d => d.fleet === 0).length);
+  assert.ok(a.drones.every(d => d.fleet === 0) && b.drones.every(d => d.fleet === 1));
+  view.inspecting = a.drones[0].id;
+  const life = view.tick(false, false).inspect!.lifetime;
+  assert.equal(life.trades, history.trades.filter(t => t.buyer === a.drones[0].id || t.seller === a.drones[0].id).length);
 });
 
 test('a saved game with no limit keeps the changes made in play and where it was stopped', () => {

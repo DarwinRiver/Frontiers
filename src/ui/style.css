@@ -347,6 +347,15 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-tools { display: flex; flex-wrap: wrap; gap: .3em; }
 .deck-tools button { padding: .15em .5em; font-size: 13px; }
 .deck-why { margin: 0; color: #e66; font-size: 13px; }
+.swatch.big { width: .7em; height: .7em; border-radius: 3px; margin-right: .35em; vertical-align: .05em; }
+#page-company .card.wide { grid-column: 1 / -1; }
+#page-company .table-scroll { max-height: 420px; overflow: auto; }
+#page-company .table-scroll thead th { position: sticky; top: 0; background: var(--panel, #1b1f27); }
+#co-holdings h3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: .6em 0 .2em; }
+#co-holdings p { margin: 0; font-size: 13px; line-height: 1.5; }
+.records tr.link { cursor: pointer; }
+.records tr.link:hover td { background: rgba(255,255,255,.04); }
+.records button.link, #standings .company-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--line); cursor: pointer; }
 .deck-replace { display: flex; flex-direction: column; gap: .35em; padding: .5em; border: 1px dashed var(--line); border-radius: 6px; }
 .deck-replace button, .deck-replace select { font-size: 13px; }
 

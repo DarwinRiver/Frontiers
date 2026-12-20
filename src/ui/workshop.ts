@@ -66,6 +66,10 @@ export interface LiveGame {
   launch(c: Company, card: number): void;
   /** A deck's card was saved while the game plays: the companies playing it take the new code */
   update(card: number, code: string, name: string): void;
+  /** Whether the game being played (or last played) has this card's company, so its stats page can open */
+  hasStats?(card: number): boolean;
+  /** Opens the stats page of this card's company */
+  stats?(card: number): void;
 }
 
 /** Mistakes in a card that stop it running (none: []) */
@@ -260,6 +264,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       tools.className = 'deck-tools';
       tools.append(
         button('Edit', `Edit ${nameOf(code)} in the workshop`, () => edit(e.id)),
+        button('Stats', live?.hasStats?.(e.id) ? `See ${nameOf(code)}'s stats in this game` : `${nameOf(code)} hasn't played yet: run the deck to see its stats`,
+          () => live?.stats?.(e.id), !live?.hasStats?.(e.id)),
         button('Replace', `Replace ${nameOf(code)} with another card`, () => { choosing = choosing === e.id ? null : e.id; showDeck(); }, editingId === e.id),
         button('Remove', `Remove ${nameOf(code)} from the deck`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1 || editingId === e.id),
       );
