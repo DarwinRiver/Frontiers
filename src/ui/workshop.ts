@@ -1,8 +1,8 @@
 // The deck and the workshop (#9, #62, #78). The deck is the player's cards,
 // each one company. The workshop edits one of them: the player opens it from
 // the deck (Edit, or a new card) and leaves by saving the card back to the
-// deck or cancelling. Cards are read and drawn as Advolition's are
-// (src/cards/cards.ts); the deck and a card being edited are kept in this
+// deck or cancelling. Cards are read and drawn by
+// src/cards/cards.ts; the deck and a card being edited are kept in this
 // browser as they change.
 import * as Cards from '../cards/cards.ts';
 import * as Editor from './editor.ts';

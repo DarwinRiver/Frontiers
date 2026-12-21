@@ -1,4 +1,4 @@
-// The static balance check (#6), after Ex Machinis's static_check.py: reads
+// The static balance check (#6): reads
 // the goods, recipes and a scenario, and says what would make a game
 // unwinnable or a good pointless, before anything is played.
 import { GOODS, MODULE_TYPES, MODULES_II, MODULES_III, RECIPES, RULES, holdFor, type Good, type ModuleType, type Recipe } from '../engine/data.ts';

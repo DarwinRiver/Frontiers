@@ -1,4 +1,4 @@
-// The system map (#7), after Ex Machinis's live map (live-map.blade.php):
+// The system map (#7):
 // the star, orbits, every body, the drones at each as dots around it, and
 // flights under way as bowed dashed lines with the drone partway along.
 // Bodies nobody has surveyed are drawn dim. It zooms to the colony or shows

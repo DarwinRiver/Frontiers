@@ -1,4 +1,4 @@
-// The site's pages (like Ex Machinis's): one topic each, picked from the menus
+// The site's pages: one topic each, picked from the menus
 // at the top. It stays one page underneath, so a run keeps going while you
 // move between them; the address's #name says which page shows.
 

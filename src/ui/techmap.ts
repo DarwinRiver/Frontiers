@@ -1,4 +1,4 @@
-// The production page, after Ex Machinis's tech map (#804 there): every
+// The production page: every
 // pathway from the ores drones dig to the equipment they build, worked out
 // from the game's own recipes. Columns run from ores through refined goods and
 // parts to each mark of equipment, so every line runs left to right. Each item

@@ -1,5 +1,4 @@
-// The run screen's chart kit (#7), ported from Ex Machinis's ex-charts
-// (resources/views/partials/ex-charts.blade.php): inline SVG, axes on game
+// The run screen's chart kit (#7): inline SVG, axes on game
 // days, a tooltip on every mark, a hover rule (or arrow keys) on day charts,
 // event marks (solar storms) as dashed lines, and today's bars hatched
 // because the day isn't over. The colours pass the colour-blindness checks

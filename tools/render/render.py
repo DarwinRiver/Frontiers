@@ -1,4 +1,4 @@
-"""Render Ex Machinis space objects with Blender.
+"""Render space objects with Blender.
 
     python tools/render/render.py asteroid vesta --size hero
     python tools/render/render.py asteroid c-type --seed 42 --phase 100
