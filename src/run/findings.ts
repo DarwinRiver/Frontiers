@@ -85,7 +85,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
   // ---- Markets stuck: wanted but never offered, offered but never sold, buyers and sellers waiting ----
   {
     type Run = { place: number; good: string; from: number; length: number; units: number };
-    const wanted: Run[] = [], unsold: Run[] = [], crossed: Run[] = [];
+    const wanted: Run[] = [], unsold: Run[] = [], crossed: Run[] = [], standoff: (Run & { bid: number; ask: number })[] = [];
     for (const { place: p, good } of history.markets()) {
       const series = history.market(p, good).slice(0, days);
       const longest = (test: (i: number) => boolean, units: (i: number) => number): Run | null => {
@@ -105,9 +105,36 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       if (u && u.length >= 5) unsold.push(u);
       const c = longest(i => series[i].bid !== undefined && series[i].ask !== undefined && series[i].bid! >= series[i].ask!, () => 0);
       if (c && c.length >= 2) crossed.push(c);
+      // A standoff (#94): a buyer and a seller both there, the bid under the ask, and nothing traded
+      const s = longest(i => series[i].bid !== undefined && series[i].ask !== undefined && series[i].bid! < series[i].ask! && series[i].units === 0,
+        i => series[i].offered ?? 0);
+      if (s && s.length >= 5) {
+        const span = series.slice(s.from, s.from + s.length);
+        standoff.push({ ...s, bid: span.reduce((m, x) => Math.max(m, x.bid!), -Infinity), ask: span.reduce((m, x) => Math.min(m, x.ask!), Infinity) });
+      }
     }
+    // One run a good (the longest, wherever it was): the lists below name each good once
+    const oncePerGood = <T extends Run>(runs: T[]): T[] => runs.filter((r, i) => runs.findIndex(x => x.good === r.good) === i);
     const byLength = (a: Run, b: Run) => b.length - a.length || b.units - a.units;
-    wanted.sort(byLength); unsold.sort(byLength); crossed.sort(byLength);
+    wanted.sort(byLength); unsold.sort(byLength); crossed.sort(byLength); standoff.sort(byLength);
+    wanted.splice(0, wanted.length, ...oncePerGood(wanted));
+    unsold.splice(0, unsold.length, ...oncePerGood(unsold));
+    standoff.splice(0, standoff.length, ...oncePerGood(standoff));
+    if (standoff.length) {
+      const s = standoff[0];
+      // Where the money was meanwhile: the share the richest few drones held at the standoff's end
+      const at = history.days[Math.min(days - 1, s.from + s.length - 1)];
+      const held = at.drones.map(x => x.cents).sort((a, b) => b - a), all = held.reduce((a, b) => a + b, 0);
+      const few = held.slice(0, 3).reduce((a, b) => a + b, 0);
+      out.push({ id: 'standoff', severity: s.length >= days / 3 ? 'serious' : 'warning', day: s.from,
+        title: `Price standoff over ${s.good} for ${plural(s.length, 'day')}`,
+        detail: `From ${dayName(s.from)}, buyers at ${place(s.place)} bid at most ${s.bid.toFixed(2)} for ${s.good} while sellers asked at least ${s.ask.toFixed(2)}, and none traded.` +
+          (standoff.length > 1 ? ` Also in a standoff: ${standoff.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
+          (all > 0 ? ` Meanwhile the three richest drones held ${Math.round(100 * few / all)}% of the money.` : '') +
+          ' Neither side moves on its own: a seller that lowers its price after days without a sale (what it holds is already made), or a buyer that pays more when it is short, ends it.',
+        links: [{ kind: 'market', place: s.place, good: s.good, day: s.from }, ...standoff.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good })),
+          { kind: 'waits', query: { kind: 'offer', good: s.good, place: s.place } }] });
+    }
     if (wanted.length) {
       const w = wanted[0];
       out.push({ id: 'wanted', severity: w.length >= days / 3 ? 'serious' : 'warning', day: w.from,
