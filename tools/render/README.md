@@ -1,9 +1,8 @@
 # Pictures
 
 The drone, body and header pictures on the Frontiers pages are rendered with
-Blender, using the render toolkit from Ex Machinis (`exm_render/` and
-`render.py`, copied from `tools/render/` in the Ex Machinis repository; MIT
-licence, copyright David Rozak and the Ex Machinis contributors: see `LICENSE`). `frontiers.py` picks what to render for Frontiers and
+Blender, using a render toolkit (`exm_render/` and `render.py`; MIT licence:
+see `LICENSE`). `frontiers.py` picks what to render for Frontiers and
 writes WebP files to `src/ui/img/`, which `npm run build` copies to the site.
 The pictures are committed, so building the site needs no Blender.
 
@@ -37,5 +36,5 @@ noisy check of a layout.
   (its id modulo 3).
 - **Headers:** wide scenes behind the page's title bar and the workshop's.
 
-`render.py` still renders anything the Ex Machinis toolkit can, for example
+`render.py` still renders anything the toolkit can, for example
 `tools/render/.venv/bin/python tools/render/render.py drone --list`.

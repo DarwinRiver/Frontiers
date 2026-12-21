@@ -42,10 +42,10 @@ A handful of drones, your fleet, arrive at an unexplored star system with nothin
 
 ## Goals
 
-- **Teach programming.** It follows on from Advolition: the same language, cards, editor and style of lessons, then functions, identities and jobs, prices and markets.
+- **Teach programming.** Program cards, an editor and lessons that build up to functions, identities and jobs, prices and markets.
 - **Show economics at work.** Specialization, trade, prices allocating scarce goods, money circulating in a closed economy, the value of information, supply chains, technology, depreciation, and bootstrapping an economy from nothing.
 - **A good watch.** A run should tell a story: the first survey, the first fuel made, the first new drone, a shortage, a solar storm, a stall when money piles up in one place, a leap up the tech tree.
-- **Repeatable.** The same program, seed and length always give the same run, so a change can be tested fairly (as Advolition's Test against does).
+- **Repeatable.** The same program, seed and length always give the same run, so a change can be tested fairly.
 
 ## The world
 
@@ -180,15 +180,15 @@ Built in `src/fleet/` (#5); `test/programs/bootstrap.js` is a complete example.
 
 ## Markets and money
 
-Built in `src/engine/market.ts` (#4), after Ex Machinis's standing orders and contracts:
+Built in `src/engine/market.ts` (#4), with standing orders and contracts:
 
 - **Standing orders.** Each drone has at most one sell order and one buy order for each good; posting again changes it. A sell order offers a good at a price, **keeping** some back; a buy order bids for a good, **wanting** to hold up to a number. An order belongs to its drone and is open **wherever the drone is** (not while it travels), so a transporter carries its shop with it, and a station's orders stay put, which makes stations the colony's marketplaces. Other drones there fill it, even while its owner is busy. Goods and credits change hands at once; each step is a one-minute action.
 - **Anonymous trades at the best price.** A drone never chooses whom it trades with. `buy(good, n, max)` takes from the cheapest sell orders where it is, and `sell(good, n, min)` fills the dearest buy orders, earliest posted first at the same price; the optional limit is the most it will pay or the least it will take. Order books show prices and amounts but not whose orders they are (a drone's own are marked, with their numbers, so it can change or cancel them). So who gets a scarce good is decided by the market, by price, not by the program choosing a favourite, and a cheap or free offer goes to whoever comes first. There is **no price floor**: a program may price at 0, but it can't aim the goods at a chosen drone, and it gives up market-volume points.
 - **Crossed orders are matched on the hour.** An offer posted before its drone had anything to sell, or a bid posted before its drone could pay, can later sit below or above the other side with neither drone trading. Each game hour the market matches such orders, newest first, at the price of the order there first. Before this, seed 9 of six Specialist companies stalled at day 105 with hull kits offered below bids for them; over 24 seeds, matching cut the colonies stalled before day 120 from 6 to 2.
 - **"Up to" amounts.** A drone trades as many as it asked for, the order has, its hold takes and its credits pay for, and the action fails (with the reason) only when that is none. A buy order is open only for what its owner has room and credits for.
-- **Contracts.** A drone posts a contract to have a good delivered where it is by a due date; the price of all of it goes into escrow. Another drone there takes **the best-paying open contract for a good** (it can't see or choose whose), putting up the deposit the contract asks; only it may deliver, to the buyer, where the contract was posted. **Each delivery is paid from the escrow at once** (Ex Machinis pays at settlement; paying at once keeps credits moving in a colony short of them). All delivered: **kept**, and the deposit goes back. On the due date, what wasn't delivered is **broken**: the buyer gets that share of the escrow back, and that share of the deposit; the seller gets the rest. A contract nobody takes **expires**; its buyer may cancel it until someone does, and its seller may give it up (settled as broken). A drone's record as a seller (kept, broken) is kept.
+- **Contracts.** A drone posts a contract to have a good delivered where it is by a due date; the price of all of it goes into escrow. Another drone there takes **the best-paying open contract for a good** (it can't see or choose whose), putting up the deposit the contract asks; only it may deliver, to the buyer, where the contract was posted. **Each delivery is paid from the escrow at once** (paying at once keeps credits moving in a colony short of them). All delivered: **kept**, and the deposit goes back. On the due date, what wasn't delivered is **broken**: the buyer gets that share of the escrow back, and that share of the deposit; the seller gets the rest. A contract nobody takes **expires**; its buyer may cancel it until someone does, and its seller may give it up (settled as broken). A drone's record as a seller (kept, broken) is kept.
 - **Surveys** are offered by their makers like goods; `buySurvey(place, max)` buys a copy of the cheapest survey of that place offered where the drone is (the newest, at the same price).
-- **Not carried over from Ex Machinis:** order handles and the 12-hour order lock. They protect one player's drones from another's, and here there is only one fleet; anonymity comes instead from drones trading by good, never by order.
+- **Left out:** order handles and a 12-hour order lock. They protect one player's drones from another's, and here there is only one fleet; anonymity comes instead from drones trading by good, never by order.
 - **No gifts.** Goods, credits and surveys move only by trade (apart from a launcher funding what it launches), and a survey can only be sold by the drone that made it. Without this rule, one program could move everything directly and there would be no economy, just a factory.
 - **Services are trade too.** A transporter earns by buying where goods are cheap and selling where they're needed. An assembler earns by selling new modules. An explorer sells surveys.
 - **A fixed money supply.** The starting drones' credits (6,000 by default) are all the money there will ever be. Credits are counted to 0.01, so prices can fall as the colony grows.
@@ -218,7 +218,7 @@ A run is a race against time (a game with no limit scores its milestones as if i
 | **Reach** | Bodies with a station or a working drone |
 | **Variety** | Distinct goods made |
 
-The **total score** is the milestones' points plus each record's points. The scorecard shows where they came from, so a player can aim at one record or at all of them. Leaderboards compare runs of the same scenario and length; with no server, they are kept in the player's browser, or made by loading everyone's cards into one browser (a class tournament, as in Advolition).
+The **total score** is the milestones' points plus each record's points. The scorecard shows where they came from, so a player can aim at one record or at all of them. Leaderboards compare runs of the same scenario and length; with no server, they are kept in the player's browser, or made by loading everyone's cards into one browser (a class tournament).
 
 ### How points are worked out (built in #8)
 
@@ -253,10 +253,10 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 
 ## Screens
 
-- **Workshop:** load a card, read and edit its code (Advolition's editor), pick a scenario and the run's length, run.
-  - *Built (#9):* Advolition's code editor (line numbers, colour coding, Tab indents) and its card format, with the header changed to "FRN" so robot and fleet cards can't be mixed up. Load a card image or a `.js` file (open, drop or paste), or a sample fleet; save as a card or a `.js` file. The card is redrawn as you type: the front shows the `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` and `// @traits` fields (traits are guessed from the code if not given) over art drawn from the name, and the back lists the code above the code strip. A syntax error or a missing function for a starting drone is reported before a run and stops it; misspelt card fields are pointed out. The code is kept in the browser as it's typed. Cards survive JPEG re-compression, shrinking, a thin border and being cut down to the back side; a photo taken at an angle may not load.
+- **Workshop:** load a card, read and edit its code, pick a scenario and the run's length, run.
+  - *Built (#9):* A code editor (line numbers, colour coding, Tab indents) and a card format whose header starts "FRN". Load a card image or a `.js` file (open, drop or paste), or a sample fleet; save as a card or a `.js` file. The card is redrawn as you type: the front shows the `// @name`, `// @description`, `// @designer`, `// @version`, `// @colour` and `// @traits` fields (traits are guessed from the code if not given) over art drawn from the name, and the back lists the code above the code strip. A syntax error or a missing function for a starting drone is reported before a run and stops it; misspelt card fields are pointed out. The code is kept in the browser as it's typed. Cards survive JPEG re-compression, shrinking, a thin border and being cut down to the back side; a photo taken at an angle may not load.
 - **The run:** a map of the system with drones moving, bodies shaded by how well they're surveyed, stations and trade routes drawn; charts of population, output, prices, market volume, where the money is, tech level, stocks and deposits; an event feed ("first survey sold: Comet 3, 40 credits", "first drone built", "drone 41 stranded without fuel", "the refiner has run out of credits", "Mk II mining bot working"); a drone inspector with its log and what it knows; the milestones and records. Speed: pause, 1× up to maximum.
-  - *Built so far (#7):* the map (orbits, bodies dimmed until surveyed, drones as dots, flights as dashed arcs; click a body to list its drones), the event feed, six charts (drones by role, market volume, prices, where the money is, output, ore left) with solar storms marked, a filterable drone table and an inspector with each drone's modules, surveys, log and events. Speeds: pause, 0.1, 1 and 10 game days a second, and Max. The page redraws a few times a second as the run goes. Trade routes, stations, the tech-level chart and the milestones come with tier 2 and scoring (#8). The charts follow Ex Machinis's chart code and palette.
+  - *Built so far (#7):* the map (orbits, bodies dimmed until surveyed, drones as dots, flights as dashed arcs; click a body to list its drones), the event feed, six charts (drones by role, market volume, prices, where the money is, output, ore left) with solar storms marked, a filterable drone table and an inspector with each drone's modules, surveys, log and events. Speeds: pause, 0.1, 1 and 10 game days a second, and Max. The page redraws a few times a second as the run goes. Trade routes, stations, the tech-level chart and the milestones come with tier 2 and scoring (#8).
 - **Looking back (#25):** the game is played as much after a run as during it: the player browses how the economy evolved to find out why it grew, stalled or crashed, then changes the program. The simulation worker keeps the whole run's history: every action each drone started and why any failed, every trade with its buyer and seller (which drones never learn), each drone's state at the end of each day, each place's order books at the end of each day (best bid and ask, all units wanted and offered), each body's ore left, and every log line (up to 2,000 a drone). A 180-day starter game keeps under 10 MB and the recording adds well under a second.
   - *Built:* a day slider under the tiles shows the end of any past day: the tiles, map, drone table, market panel and inspector show that day, and the charts mark it. The market panel lists each good at each place: what traded (units, average, low–high) and the book, marking goods wanted but not offered and goods offered but not sold. The inspector adds the drone's actions and trades that day, with the drone on the other side of each trade.
   - *Built:* the market explorer follows a good at a place over the run: price (average paid, best bid and ask), units traded, and units wanted and offered, with a line in words on where it got stuck.
@@ -270,29 +270,29 @@ A scenario is a seed plus settings: the starting fleet and what it carries, the 
 
 ## How it's built
 
-- **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **fleet worker** (the player's program, sandboxed as Advolition's `sandbox.ts` does: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
+- **Three threads:** the page (screens and charts), a **simulation worker** (engine, world, markets, what each drone knows), and a **fleet worker** (the player's program, sandboxed: no network, storage or other workers). Keeping the program out of the simulation worker means it can't change its own score, or let a drone mine what it doesn't know.
 - **Each round,** the engine sends the fleet worker the drones to wake, each with its action's result, its own state and what it knows, plus the world data it can see. It gets back each drone's next action. Measured end to end (#5): about 5 µs a decision at 1,000 to 10,000 drones, and 21 µs at 100.
 - The simulation worker posts **chart data** to the page five times a second, not every round: one row per finished game day, today's partial row, and only the events, flights and table rows that changed. It paces the run to the chosen speed, or yields between rounds at Max so pause and speed changes still get through.
-- Written in TypeScript, like Advolition.
+- Written in TypeScript.
 
 ### Hosting, saving and sharing: no server
 
-Like Advolition, the whole game runs in the player's browser, and is hosted on **GitHub Pages** as a static site (#11). There is no server, no account and nothing stored anywhere but the player's own browser and files.
+The whole game runs in the player's browser, and is hosted on **GitHub Pages** as a static site (#11). There is no server, no account and nothing stored anywhere but the player's own browser and files.
 
-- **Fleet cards.** A fleet's program is saved and shared as a **card image**, in Advolition's format (`Code/src/cards.ts`): a picture of the fleet on the front, and its complete code packed into the image, with error correction so it survives being shared. Anyone can load the image in the workshop and read the code before running it. A fleet can also be saved and loaded as a `.js` file.
-- **In the browser.** The workshop remembers the player's fleets, and the results of their runs, in the browser's local storage, as Advolition's workshop does. Clearing the browser loses them; cards and files are the way to keep them.
+- **Fleet cards.** A fleet's program is saved and shared as a **card image**: a picture of the fleet on the front, and its complete code packed into the image, with error correction so it survives being shared. Anyone can load the image in the workshop and read the code before running it. A fleet can also be saved and loaded as a `.js` file.
+- **In the browser.** The workshop remembers the player's fleets, and the results of their runs, in the browser's local storage. Clearing the browser loses them; cards and files are the way to keep them.
 - **Runs are reproduced, not uploaded.** A run is set by its seed, scenario, length and card, and the engine is deterministic, so anyone with the card gets the same game and the same score. A score can be checked by running the card again, so there is nothing to send anywhere.
 - **Shared memory on GitHub Pages.** Naming the drone in an endless loop needs shared memory, which browsers only allow on cross-origin isolated pages. GitHub Pages can't send the headers for that, so the game will add them with a small service worker (the usual workaround), or else say "a drone" instead.
 
 ## Balance
 
-Ex Machinis's lessons ([economy playbook](https://github.com/Ludocia/ExMachinis/blob/main/documents/economy-playbook.md)) that apply here:
+Lessons for keeping the economy playable:
 
 - **Deposits size the economy.** A deposit's refill rate caps the drones it can support, so growth means exploring and spreading out.
 - **Crowding.** Past a number of drones mining one deposit, each run yields less.
 - **Every good needs a use,** or holds fill up and drones stop.
 - **Leave a fuel margin, and arrive with fuel to spare.** Starting fuel and distances must leave room for a slow start.
-- **Technology must pay.** A Mk II module must save more than it costs to reach, or programs will stay at Mk I and the tech tree is decoration (Ex Machinis lesson 29).
+- **Technology must pay.** A Mk II module must save more than it costs to reach, or programs will stay at Mk I and the tech tree is decoration.
 - **Check the scenario can be won.** A script reads the recipes and a scenario and checks that the starting fleet can make its first fuel and first new drone with what it carries and knows. A starter card proves it by playing: it must survive and grow.
 
 ## The first playable version (MVP)

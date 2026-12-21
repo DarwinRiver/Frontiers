@@ -1,4 +1,4 @@
-/* The run screen (#7): dark panels in the look of Ex Machinis's charts */
+/* The run screen (#7): dark panels */
 :root {
   --bg: #12141b; --panel: #1d2029; --line: #2c303c; --text: #e9e9ef; --muted: #a3a6b2; --axis: #828590; --accent: #3987e5;
   color-scheme: dark;
@@ -14,7 +14,7 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
 input, select { padding: .25em .4em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* The menu bar, like Ex Machinis's: the name, then a menu for each part of the site */
+/* The menu bar: the name, then a menu for each part of the site */
 .skip-link { position: absolute; left: -999px; top: 0; z-index: 2000; background: var(--accent); color: #fff; padding: .4em .8em; }
 .skip-link:focus { left: .5em; }
 a { color: #8ab8f5; }
@@ -118,7 +118,7 @@ a { color: #8ab8f5; }
 .feed .milestone { color: #9fc4f5; }
 @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .feed { max-height: 360px; } }
 
-/* The map (after Ex Machinis's live map) */
+/* The map */
 .map { margin-top: .6em; }
 .live-map { width: 100%; height: auto; display: block; background: radial-gradient(circle at 50% 50%, #131a30 0%, #0a0e1a 70%);
   border: 1px solid #263052; border-radius: 10px; aspect-ratio: 1; }
@@ -163,7 +163,7 @@ tbody tr:hover, tbody tr.picked { background: #262a36; }
 .meter i.out { background: #e66767; }
 .logs { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; max-height: 180px; overflow: auto; background: #151821; padding: .4em .6em; border-radius: 4px; }
 
-/* Charts (Ex Machinis's kit) */
+/* Charts */
 .ex-tip { position: fixed; z-index: 1000; pointer-events: none; background: #0b0f1a; color: #e9e9ef; border: 1px solid #828590;
   border-radius: 4px; padding: .3em .6em; font-size: 13px; line-height: 1.5; max-width: min(320px, calc(100vw - 24px)); }
 .ex-tip div:first-child { font-weight: 600; }
@@ -211,7 +211,7 @@ button, select { padding: .3em .7em; cursor: pointer; }
 .checks .warn { color: #e0a43a; }
 .checks .ok { color: #8fd3b2; }
 
-/* Code editor (from Advolition): a transparent textarea over a highlighted copy, with line numbers */
+/* Code editor: a transparent textarea over a highlighted copy, with line numbers */
 .code-editor {
   --code-font: 12.5px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   display: flex; height: 460px; min-height: 120px; resize: vertical; overflow: hidden;

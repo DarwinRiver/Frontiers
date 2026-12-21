@@ -1,6 +1,6 @@
 // Fleet cards (#9): a trading-card image of a fleet with its whole program
-// stored in a visible "code strip" of small shaded blocks, in Advolition's card
-// format (its Code/src/cards.ts). The image shows both sides of the card next
+// stored in a visible "code strip" of small shaded blocks,
+// The image shows both sides of the card next
 // to each other: the front (name, art, description) and the back (a listing of
 // the code above the code strip, which grows to fit). Cards are shared as
 // images; loading one in the workshop reads the code back out.
@@ -15,7 +15,7 @@
 // - The bottom row of the strip is a calibration row of all four shades, and the
 //   strip sits at a fixed place on the card, so it is found and read correctly
 //   even after the image is resized.
-// - The header starts "FRN", so an Advolition robot card isn't taken for a fleet.
+// - The header starts "FRN", so other card images aren't taken for a fleet.
 
 import { cardLevel, type CardLevel } from './level.ts';
 
@@ -44,7 +44,7 @@ const META_DATA = 8, META_PARITY = 16;            // a small, heavily protected 
 const CARD = layout(WIDTH, SIDE + 30, 966, 864);
 const rowTop = (L: Layout, row: number) => L.bottom - (row + 1) * CELL;
 
-const MAGIC = [70, 82, 78, 1];                    // "FRN" + format version 1 (Advolition cards start "ADV")
+const MAGIC = [70, 82, 78, 1];                    // "FRN" + format version 1
 
 // Four brightness levels (luma). Symbols use a Gray code, so mixing up two
 // neighbouring shades only flips one bit.

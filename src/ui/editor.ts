@@ -1,5 +1,4 @@
-// A light code editor for fleet programs (#9), from Advolition's
-// Code/src/code_editor.ts: line numbers and JavaScript colour coding on top of
+// A light code editor for fleet programs (#9): line numbers and JavaScript colour coding on top of
 // an ordinary textarea.
 //
 // The textarea still does all the editing (typing, selection, undo, copy and

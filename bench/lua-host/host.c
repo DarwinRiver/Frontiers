@@ -5,8 +5,7 @@
  * host resumes each drone's coroutine and writes its next action back.
  *
  * One lua_State per company; each drone is a coroutine (lua_newthread) of
- * its company's state, as in the Ex Machinis proof of concept
- * (game-engine/lua-poc). A company's memory is capped by its allocator.
+ * its company's state. A company's memory is capped by its allocator.
  * With metering on, a count hook charges every 1,000 instructions. */
 #include <stdlib.h>
 #include <string.h>

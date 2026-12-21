@@ -1,4 +1,4 @@
-// The market (#4): standing orders and contracts, after Ex Machinis's, for a
+// The market (#4): standing orders and contracts, for a
 // closed system with one fleet.
 //
 // Standing orders. Each drone has at most one sell order and one buy order

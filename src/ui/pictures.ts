@@ -1,4 +1,4 @@
-// Pictures rendered with the Ex Machinis render toolkit (tools/render/frontiers.py):
+// Pictures rendered with Blender (tools/render/frontiers.py):
 // a portrait for each kind of drone the samples use, three of each kind of body,
 // and wide header scenes. Files live in img/, which the build copies to the site.
 import { roleOf } from '../run/stats.ts';

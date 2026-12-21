@@ -86,7 +86,7 @@ _TYPE_DEFAULTS = {"Asteroid": "c-type", "Comet": "encke"}
 def body_rows() -> dict[str, dict[str, str]]:
     """Asteroids and comets in bodies.csv, keyed by lower-case name."""
     rows: dict[str, dict[str, str]] = {}
-    if not BODIES_CSV.exists():  # Frontiers has no Ex Machinis body table
+    if not BODIES_CSV.exists():  # Frontiers has no body table
         return rows
     with open(BODIES_CSV, newline="") as fh:
         lines = (line for line in fh if not line.startswith("#"))

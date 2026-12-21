@@ -16,7 +16,7 @@ local function cost(p)
   return c
 end
 
--- Medium thinking: score 8 products, pick the best (score.lua, Ex Machinis)
+-- Medium thinking: score 8 products, pick the best
 local function choose()
   local bs, b = -32000, 0
   for p = 1, 8 do

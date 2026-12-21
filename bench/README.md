@@ -6,8 +6,8 @@ Which scripting language can run thousands of company drones in a browser fast e
 
 - **The engine** (`engine.js`) is a small event-driven world in plain JavaScript. Each drone's current action finishes at a set tick on a timing wheel. Each tick, the engine wakes the drones whose actions have finished, in **one call per company** (batched). The unbatched mode makes one call per drone, for comparison.
 - **The drone** (`scripts/drone.lua`, `drone.py`, `drone.js`, all with the same logic) is a coroutine: it thinks, then starts an action (mine, travel, sell) that pauses it until the engine has finished it. Mining takes 40–79 ticks, travel 120 and selling 10.
-  - **light** thinking: a counter (about the Ex Machinis Maker's 11 instructions between actions).
-  - **medium** thinking: scores 8 products against a price table and picks the best (Ex Machinis `score.lua`, about 370 Lua instructions).
+  - **light** thinking: a counter (about 11 instructions between actions).
+  - **medium** thinking: scores 8 products against a price table and picks the best (about 370 Lua instructions).
   - **queries**: the engine questions (prices, cargo) a drone asks before each action, each a call from the script to JavaScript. 0 or 4.
 - 4 companies, 3,000 ticks. A "decision" is one wake-up: resume a drone, let it think, get its next action. Timings include the engine.
 
@@ -74,7 +74,7 @@ Intel Xeon 2.3 GHz (4 cores; the benchmark uses one), Node 22.23 and headless Ch
 
 ## JavaScript in a worker per company
 
-Player code can't run in the engine's own thread: it has to be sandboxed. Advolition gives each robot its own Web Worker with network and storage removed (`Code/src/sandbox.ts`). Frontiers would give each company a worker. Each round, the engine posts every company's batch at once and waits for all the replies, so the companies run side by side on separate cores.
+Player code can't run in the engine's own thread: it has to be sandboxed. A Web Worker with network and storage removed does this. Frontiers would give each company a worker. Each round, the engine posts every company's batch at once and waits for all the replies, so the companies run side by side on separate cores.
 
 Microseconds per decision; `window` is how many ticks of finished actions are woken together (1 = every tick).
 

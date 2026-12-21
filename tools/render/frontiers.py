@@ -5,7 +5,7 @@
     tools/render/.venv/bin/python tools/render/frontiers.py --draft    # quick, low quality, to check a layout
 
 Writes WebP files to src/ui/img/, which the build copies to the site.
-Built on the Ex Machinis render toolkit (exm_render, MIT licence): see README.md.
+Built on the exm_render toolkit (MIT licence): see README.md.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from exm_render.scenes import El, HeaderScene  # noqa: E402
 
 OUT = HERE.parents[1] / "src" / "ui" / "img"
 
-# Frontiers' drone kinds that Ex Machinis has no layout for.
+# Frontiers' drone kinds the toolkit has no layout for.
 EXTRA = {
     # Makes parts: a press and a reactor amidships.
     "manufacturer": DroneParams(
@@ -69,7 +69,7 @@ EXTRA = {
     ),
 }
 
-# File name -> layout (an Ex Machinis preset name or one of EXTRA)
+# File name -> layout (a toolkit preset name or one of EXTRA)
 DRONES = {
     "explorer": "surveyor", "miner": "miner", "refiner": "refinery", "manufacturer": "manufacturer",
     "assembler": "assembler", "transporter": "hauler", "prospector": "prospector", "station": "station",
@@ -125,7 +125,7 @@ HEADERS = [
 ]
 
 
-# The other pages' headers are Ex Machinis's own scenes, renamed for the page each heads
+# The other pages' headers are the toolkit's own scenes, renamed for the page each heads
 HEADERS += [replace(scenes.SCENES[exm], name=page) for page, exm in
             (("economy", "default"), ("market", "market"), ("drones", "spacecraft"),
              ("diagnostics", "locations"), ("learn", "learn"), ("about", "about"))]
