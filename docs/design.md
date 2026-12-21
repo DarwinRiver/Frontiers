@@ -1,8 +1,8 @@
 # Frontiers design spec (draft 6)
 
-Status: draft for review ([#2](https://github.com/Ludocia/Frontiers/issues/2)). Settled by the project lead:
+Status: draft for review ([#2](https://github.com/DarwinRiver/Frontiers/issues/2)). Settled by the project lead:
 
-- Programs are written in **JavaScript**, and each **fleet** of drones is run by one program ([#1](https://github.com/Ludocia/Frontiers/issues/1)). A game has one to four fleets ([#22](https://github.com/Ludocia/Frontiers/issues/22)), which trade in the same anonymous market.
+- Programs are written in **JavaScript**, and each **fleet** of drones is run by one program ([#1](https://github.com/DarwinRiver/Frontiers/issues/1)). A game has one to four fleets ([#22](https://github.com/DarwinRiver/Frontiers/issues/22)), which trade in the same anonymous market.
 - **The system is closed:** no outside market, producers or consumers.
 - The player starts with **a few drones, each equipped for a different part of the economy**.
 - **No gifts:** goods and credits move between drones only by trade.
@@ -78,7 +78,7 @@ So an explorer earns by finding deposits and selling surveys. Miners pay for kno
 
 ## Goods and technology
 
-Goods come in tiers: tiers 1, 2 and 3 are in the game ([#18](https://github.com/Ludocia/Frontiers/issues/18) added tier 3).
+Goods come in tiers: tiers 1, 2 and 3 are in the game ([#18](https://github.com/DarwinRiver/Frontiers/issues/18) added tier 3).
 
 | Tier | Ores | Refined | Parts | Equipment it unlocks |
 |---|---|---|---|---|

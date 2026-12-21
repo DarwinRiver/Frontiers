@@ -5,7 +5,7 @@
 // page is isolated, a card saves and loads back with the same code, a short
 // run finishes with a score, and an endless loop is stopped naming its drone.
 // npm run build && npm run smoke
-// npm run smoke -- --url=https://ludocia.github.io/Frontiers/   (the published site)
+// npm run smoke -- --url=https://darwinriver.github.io/Frontiers/   (the published site)
 import { chromium, type Page } from 'playwright';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -25,7 +25,7 @@ import { cardLevel, type CardLevel } from './level.ts';
 // ------------------------------------------------------------------------
 export const SIDE = 750;
 export const WIDTH = 2 * SIDE, HEIGHT = 1050;
-export const LOAD_URL = 'https://ludocia.github.io/Frontiers/';
+export const LOAD_URL = 'https://darwinriver.github.io/Frontiers/';
 const CELL = 3;                                   // size of one strip block, in pixels
 const MIN_DATA_ROWS = 8;
 
