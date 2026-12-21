@@ -293,6 +293,26 @@ test('a saved run file is read back, and bad ones are refused with a reason (#25
   }
 });
 
+test('what went wrong: a price standoff is named, each good once (#94)', async () => {
+  // The miner offers its ice at 10 and never comes down; the refiner bids 1 and never goes up
+  const sim = new Sim({ seed: '2', scenario: FIRST_LANDING, days: 10, shocks: null });
+  const stats = new RunStats(sim), history = new History(sim);
+  const { runFleets } = await import('../src/fleet/host.ts');
+  await runFleets(sim, [`async function company(me) {
+    if (me.identity === 'miner') {
+      if (me.has('ice') < 30) { await me.mine('ice'); return; }
+      if (!me.orders.length) { await me.offer('ice', 10); return; }
+    }
+    if (me.identity === 'refiner' && !me.orders.length) { await me.bid('ice', 1, 50); return; }
+    await me.wait(24);
+  }`], { newWorker: nodeWorker, timeLimit: 20000, onRound: () => { stats.update(); history.update(); } });
+  stats.update(); history.update();
+  const all = findings(sim, history, stats.rows);
+  const s = all.find(f => f.id === 'standoff');
+  assert.ok(s && /Price standoff over ice for \d+ days/.test(s.title), all.map(f => f.title).join(' | '));
+  assert.match(s.detail, /bid at most 1\.00 for ice while sellers asked at least 10\.00/);
+});
+
 test('what went wrong: a colony that never had an assembler is not told it lacks one (#94)', async () => {
   // Lesson 1: a lone miner, which never meant to make modules
   const sim = new Sim({ seed: '2', scenario: FIRST_LANDING, days: 3, shocks: null, companies: [{ start: 'miner', day: 0 }] });

@@ -102,10 +102,22 @@ const n = (v: number, digits = 0): string => v.toLocaleString('en', { maximumFra
 /** A working drone: its hull isn't worn out and it has something to work with besides an engine (a station counts) */
 export const isWorking = (d: Sim['drones'][number]): boolean => d.hull > 0 && d.modules.some(m => m.type !== 'engine');
 
+/** Steady trade (#94): a day counts if the colony traded at least this share of its best week's daily pace so far */
+export const STEADY_SHARE = 0.1;
+/** Days in a month, for the units of the records over the whole game */
+const MONTH = 30;
+
 export class Scorer {
   private sim: Sim;
   private stats: RunStats;
   private reached = new Map<string, number>();
+  /**
+   * Running totals over the whole game's finished days (#94): credits traded and goods made, the
+   * colony's and each company's, and the days of steady trade. A stall stops them growing but
+   * takes nothing away, and a long, busy game earns more than a short one
+   */
+  private counted = 0;
+  private sum = { volume: 0, output: 0, steady: 0, bestWeek: 0, fleetVolume: [] as number[], fleetOutput: [] as number[] };
   private countedHour = -1;
   private working = 0;
   /** The length milestones are scored against: the run's, or OPEN_SCORE_DAYS with no limit (fixed at the start, so stopping a run changes no points) */
@@ -147,19 +159,16 @@ export class Scorer {
 
   /** The scorecard as it stands (final once the run is over) */
   card(): Scorecard {
-    const { sim, stats } = this;
+    const { sim } = this;
     const milestones: MilestoneScore[] = MILESTONES.map(m => {
       const time = this.reached.get(m.id);
       return { id: m.id, name: m.name, max: m.points, points: time === undefined ? 0 : this.worth(m.points, time),
         ...(time === undefined ? {} : { time }), ...(m.locked ? { locked: m.locked } : {}) };
     });
 
-    // Market volume and output: a day's average over the last tenth of the days so far
-    const rows = stats.rows;
-    const last = rows.slice(-Math.max(1, Math.ceil(rows.length / 10)));
-    const avg = (f: (r: (typeof rows)[number]) => number) => last.length ? last.reduce((a, r) => a + f(r), 0) / last.length : 0;
-    const volume = avg(r => r.volume);
-    const output = avg(r => weighted(r.made));
+    // Market volume, output and steady trade: over the whole game's finished days
+    this.tally();
+    const { volume, output, steady } = this.sum;
 
     const working = this.countWorking();
     const places = new Set<number>();
@@ -172,10 +181,12 @@ export class Scorer {
     const records: RecordScore[] = [
       { id: 'population', name: 'Population', how: 'working drones now; 100 points each time the starting six double',
         value: working, shown: `${n(working)} drones`, points: doubling(working, 6) },
-      { id: 'volume', name: 'Market volume', how: 'credits traded a day, over the last tenth of the run; 100 points a doubling of 100',
-        value: volume, shown: `${n(volume)} credits a day`, points: doubling(volume, 100) },
-      { id: 'output', name: 'Output', how: 'goods made a day, weighted by tier, over the last tenth of the run; 100 points a doubling of 50',
-        value: output, shown: `${n(output)} a day`, points: doubling(output, 50) },
+      { id: 'volume', name: 'Market volume', how: 'credits traded over the whole game; 100 points a doubling of 3,000 (a month at 100 a day)',
+        value: volume, shown: `${n(volume)} credits`, points: doubling(volume, 100 * MONTH) },
+      { id: 'output', name: 'Output', how: 'goods made over the whole game, weighted by tier; 100 points a doubling of 1,500 (a month at 50 a day)',
+        value: output, shown: `${n(output)} goods`, points: doubling(output, 50 * MONTH) },
+      { id: 'steady', name: 'Steady trade', how: `days the colony traded at least a tenth of its best week's pace so far; 100 points a doubling of ${MONTH} days`,
+        value: steady, shown: `${n(steady)} ${steady === 1 ? 'day' : 'days'}`, points: doubling(steady, MONTH) },
       { id: 'knowledge', name: 'Knowledge', how: 'bodies surveyed besides the arrival body; 100 points a doubling',
         value: others, shown: `${others} of ${sim.world.bodies.length - 1}`, points: doubling(others, 1) },
       { id: 'reach', name: 'Reach', how: 'bodies with a working drone; 100 points a doubling',
@@ -187,17 +198,36 @@ export class Scorer {
     ];
     const total = milestones.reduce((a, m) => a + m.points, 0) + records.reduce((a, r) => a + r.points, 0);
     const card: Scorecard = { total, milestones, records, final: sim.over };
-    card.fleets = this.standings(last);
+    card.fleets = this.standings();
     return card;
+  }
+
+  /** Adds the days finished since the last call to the running totals */
+  private tally(): void {
+    const rows = this.stats.rows, s = this.sum;
+    for (; this.counted < rows.length; this.counted++) {
+      const i = this.counted, r = rows[i];
+      s.volume += r.volume;
+      s.output += weighted(r.made);
+      // The best week so far (a week's daily average), and whether this day kept up a tenth of it
+      let week = 0;
+      for (let k = Math.max(0, i - 6); k <= i; k++) week += rows[k].volume;
+      s.bestWeek = Math.max(s.bestWeek, week / Math.min(7, i + 1));
+      if (r.volume > 0 && r.volume >= s.bestWeek * STEADY_SHARE) s.steady++;
+      r.fleets?.forEach((fd, f) => {
+        s.fleetVolume[f] = (s.fleetVolume[f] ?? 0) + fd.volume;
+        s.fleetOutput[f] = (s.fleetOutput[f] ?? 0) + fd.output;
+      });
+    }
   }
 
   /**
    * Each company's standing: its working drones (100 points each time the
-   * drones it started with double), the credits it holds, the credits it
-   * trades and the goods it makes a day (over the last tenth of the run), and
-   * the highest tier it has made, each scored as the colony's records are
+   * drones it started with double), the credits it holds, the credits it has
+   * traded and the goods it has made over the whole game, and the highest
+   * tier it has made, each scored as the colony's records are
    */
-  private standings(last: RunStats['rows']): FleetStanding[] {
+  private standings(): FleetStanding[] {
     const { sim } = this;
     const out: FleetStanding[] = [];
     for (let f = 0; f < sim.fleets; f++) {
@@ -205,9 +235,7 @@ export class Scorer {
       for (const d of sim.drones) if (d.fleet === f) { if (isWorking(d)) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
       const credits = cents / 100;
       const started = sim.companies[f].start === undefined ? sim.scenario.fleet.length : 1;
-      const avg = (pick: (fd: NonNullable<RunStats['rows'][number]['fleets']>[number]) => number) =>
-        last.length ? last.reduce((a, r) => a + (r.fleets?.[f] ? pick(r.fleets[f]) : 0), 0) / last.length : 0;
-      const volume = avg(fd => fd.volume), output = avg(fd => fd.output);
+      const volume = this.sum.fleetVolume[f] ?? 0, output = this.sum.fleetOutput[f] ?? 0;
       const made = sim.stats.madeBy[f] ?? {};
       const tier = Math.max(0, ...Object.keys(made).filter(g => made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
       const records: RecordScore[] = [
@@ -215,10 +243,10 @@ export class Scorer {
           value: working, shown: `${n(working)} drones`, points: doubling(working, started) },
         { id: 'wealth', name: 'Wealth', how: 'credits its drones hold; 100 points a doubling of 1,000',
           value: credits, shown: `${n(credits)} credits`, points: doubling(credits, 1000) },
-        { id: 'trade', name: 'Trade', how: 'credits its drones trade a day, over the last tenth of the run; 100 points a doubling of 50',
-          value: volume, shown: `${n(volume)} credits a day`, points: doubling(volume, 50) },
-        { id: 'output', name: 'Output', how: 'goods its drones make a day, weighted by tier, over the last tenth of the run; 100 points a doubling of 25',
-          value: output, shown: `${n(output)} a day`, points: doubling(output, 25) },
+        { id: 'trade', name: 'Trade', how: 'credits its drones have traded over the whole game; 100 points a doubling of 1,500 (a month at 50 a day)',
+          value: volume, shown: `${n(volume)} credits`, points: doubling(volume, 50 * MONTH) },
+        { id: 'output', name: 'Output', how: 'goods its drones have made over the whole game, weighted by tier; 100 points a doubling of 750 (a month at 25 a day)',
+          value: output, shown: `${n(output)} goods`, points: doubling(output, 25 * MONTH) },
         { id: 'tech', name: 'Tech level', how: 'highest tier of goods it has made; 100 points a tier',
           value: tier, shown: `tier ${tier}`, points: 100 * tier },
       ];

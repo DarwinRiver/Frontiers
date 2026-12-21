@@ -47,3 +47,28 @@ test('a run is scored on milestones reached and records, and the same run scores
   const again = await play('1', 20);
   assert.deepEqual(again.card, card);
 });
+
+test('trade and output count over the whole game: a late stall keeps what was earned, and steady days count (#94)', () => {
+  const sim = new Sim({ seed: 1, scenario: FIRST_LANDING, days: 10 });
+  // A colony whose trade booms, then stops: the scorer reads only the finished days' rows
+  const day = (d: number, volume: number) => ({ day: d, drones: 6, byRole: {}, launched: 0, trades: volume ? 1 : 0, volume,
+    price: {}, made: volume ? { metal: 10 } : {}, money: {}, reserve: {}, storms: 0 });
+  const rows: ReturnType<typeof day>[] = [];
+  const s = new Scorer(sim, { rows } as unknown as RunStats);
+  const record = (id: string) => s.card().records.find(r => r.id === id)!;
+  for (let d = 0; d < 20; d++) rows.push(day(d, 200));
+  const busy = record('volume').points, steadyThen = record('steady').value;
+  assert.equal(record('volume').value, 4000);
+  assert.equal(record('output').value, 200);
+  assert.equal(steadyThen, 20);
+  // Thirty days without trade: nothing is lost (it used to score only the last tenth of the days)
+  for (let d = 20; d < 50; d++) rows.push(day(d, 0));
+  assert.equal(record('volume').points, busy);
+  assert.equal(record('steady').value, 20);
+  // A day well under a tenth of the best week's pace isn't steady; one at a tenth is
+  rows.push(day(50, 10), day(51, 20));
+  assert.equal(record('steady').value, 21);
+  // Trading on earns more
+  for (let d = 52; d < 120; d++) rows.push(day(d, 200));
+  assert.ok(record('volume').points > busy && record('steady').value === 89);
+});
