@@ -26,9 +26,14 @@ declare const __DECKS__: SampleDeck[];
 const PROGRAMS = __PROGRAMS__;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SPEEDS: { label: string; speed: Speed }[] = [
-  { label: '0.1 day/s', speed: 0.1 }, { label: '1 day/s', speed: 1 }, { label: '10 days/s', speed: 10 }, { label: 'Max', speed: 'max' },
-];
+/**
+ * The speed slider is logarithmic: each of its 30 steps is about a quarter faster than the one before,
+ * from 0.1 to 100 game days a second; its last position runs as fast as the game can
+ */
+const SPEED_STEPS = 30;
+const speedAt = (v: number): Speed => v > SPEED_STEPS ? 'max' : Math.round(10 ** (v / 10 - 1) * 1000) / 1000;
+const speedName = (s: Speed): string => s === 'max' ? 'As fast as it goes'
+  : `${s < 10 ? Number(s.toPrecision(2)) : Math.round(s)} ${s === 1 ? 'day' : 'days'}/s`;
 
 let worker: Worker | null = null;
 let world: WorldView | null = null;
@@ -135,17 +140,14 @@ $('sample-cards').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) =>
   return lessonItem(info.name, info.fields.description ?? info.tagline, 'Add to the deck', () => addCard(file));
 }));
 
-const speeds = $('speeds');
-for (const s of SPEEDS) {
-  const b = document.createElement('button');
-  b.type = 'button'; b.textContent = s.label;
-  b.setAttribute('aria-pressed', String(s.speed === speed));
-  b.onclick = () => {
-    speed = s.speed;
-    for (const x of speeds.children) x.setAttribute('aria-pressed', String(x === b));
+{
+  const box = $<HTMLInputElement>('speed-slider');
+  box.max = String(SPEED_STEPS + 1);
+  box.oninput = () => {
+    speed = speedAt(+box.value);
+    $('speed-label').textContent = speedName(speed);
     send({ type: 'speed', speed });
   };
-  speeds.appendChild(b);
 }
 
 /** One button: Run starts the deck, then pauses the game and runs it on */
@@ -282,14 +284,12 @@ function lookback(): void {
   slider.disabled = ended === 0 || !reviewOpen();
   $<HTMLButtonElement>('day-prev').disabled = ended === 0 || viewing === 0;
   $<HTMLButtonElement>('day-next').disabled = viewing === null;
-  $<HTMLButtonElement>('day-now').disabled = viewing === null;
   $('day-label').textContent = viewing === null ? 'Now' : `End of ${dayName(viewing)}`;
   document.body.classList.toggle('viewing', viewing !== null);
 }
 slider.oninput = () => view(+slider.value);
 $('day-prev').onclick = () => view((viewing ?? last?.daysEnded ?? 0) - 1);
 $('day-next').onclick = () => view(viewing === null ? null : viewing + 1);
-$('day-now').onclick = () => view(null);
 let marketFilter = '';
 /** The market being explored (#25) */
 let exploring: { place: number; good: string } | null = null;
@@ -519,6 +519,7 @@ function render(): void {
   if (t && !paused && $('status').textContent?.startsWith('Starting')) status('Running.');
   if (t && paused && running && !/^(Updated|Launched|Couldn't)/.test($('status').textContent ?? '')) status('Paused. Look back now: the day slider, the explorers and "Why it stalled" are open until you press Run.');
   document.body.classList.toggle('live', !reviewOpen());
+  document.body.classList.toggle('looking-back', reviewOpen());
   const len = setup?.days ?? null;
   $('progress-bar').style.width = len ? `${Math.min(100, day / len * 100)}%` : '0';
   $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(len ? Math.min(Math.floor(day), len - 1) : Math.floor(day))}${len ? ` of ${len}` : ''}`;
