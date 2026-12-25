@@ -3,7 +3,7 @@ import { goodOf } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import { findings, type Finding } from './findings.ts';
-import type { DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
+import type { DaySnapshot, DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
 import type { CompanyGood, CompanyReport, DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
@@ -17,6 +17,24 @@ export function worldView(sim: Sim, fleets: string[] = ['Fleet']): WorldView {
     bodies: world.bodies.map(b => ({ id: b.id, name: b.name, kind: b.kind, x: b.x, y: b.y, parent: b.parent,
       ores: b.deposits.map(d => d.ore) })),
   };
+}
+
+/** Trading totals: by company and good, between companies, by good, by drone, and in all */
+interface TradeTotals {
+  done: number; byFleet: Map<number, Map<string, CompanyGood>>; between: Map<string, number>;
+  byGood: Map<string, { units: number; value: number }>; byDrone: Map<number, { bought: number; spent: number; sold: number; earned: number; trades: number }>; all: number;
+}
+const newTotals = (): TradeTotals => ({ done: 0, byFleet: new Map(), between: new Map(), byGood: new Map(), byDrone: new Map(), all: 0 });
+
+/** How many of each good there were in working drones' holds and fitted as modules, from a day's snapshot */
+function stockOf(drones: DroneDay[]): Record<string, number> {
+  const n: Record<string, number> = {};
+  for (const x of drones) {
+    if (x.hull <= 0) continue;
+    for (const [g, u] of x.cargo) n[g] = (n[g] ?? 0) + u;
+    for (const [g] of x.modules) n[g] = (n[g] ?? 0) + 1;
+  }
+  return n;
 }
 
 /** Builds ticks: what changed since the last one */
@@ -36,7 +54,7 @@ export class LiveView {
   /** The market being explored */
   exploring: { place: number; good: string } | null = null;
   /** Findings, worked out again only when a day ends */
-  private found: { days: number; list: Finding[] } = { days: -1, list: [] };
+  private found: { days: number; upTo: number; list: Finding[] } = { days: -1, upTo: -1, list: [] };
   /** Which drones the activity chart covers */
   activityOf: { fleet?: number; role?: string } = {};
   /** The latency question being asked */
@@ -44,8 +62,9 @@ export class LiveView {
   /** The company whose stats page is open */
   company: number | null = null;
   /** Trading totals, kept up as trades come in: by company and good, between companies, by good, and by drone */
-  private totals = { done: 0, byFleet: new Map<number, Map<string, CompanyGood>>(), between: new Map<string, number>(),
-    byGood: new Map<string, { units: number; value: number }>(), byDrone: new Map<number, { bought: number; spent: number; sold: number; earned: number; trades: number }>(), all: 0 };
+  private totals = newTotals();
+  /** The same up to the end of a past day being looked at */
+  private pastTotals: { end: number; t: TradeTotals } | null = null;
 
   private scorer: Scorer;
   private history: History;
@@ -65,28 +84,63 @@ export class LiveView {
   tick(paused: boolean, review = true): Tick {
     const { sim, stats, history } = this;
     if (!review || (this.viewing !== null && this.viewing >= history.days.length)) this.viewing = null;
-    if (review || !this.lastWaits) this.lastWaits = history.waits(this.waitQuery);
+    // Looking back at a past day (#99): everything is as it stood at that day's end
+    const day = this.viewing, snap = day === null ? null : history.days[day];
+    const upTo = day === null ? history.days.length : day + 1, end = day === null ? Infinity : (day + 1) * 1440;
+    const cut = <T>(list: T[]) => day === null ? list : list.slice(0, upTo);
+    if (review || !this.lastWaits) this.lastWaits = history.waits(this.waitQuery, upTo);
+    const sums = day === null ? null : this.sumsTo(upTo);
     const base = { type: 'tick' as const, time: sim.time, rows: [] as Tick['rows'], current: stats.current(), roles: [...stats.roles],
-      surveyed: [...sim.surveyed], events: [] as GameEvent[], score: this.scorer.card(), paused, review, daysEnded: history.days.length,
-      explorer: review && this.exploring ? { ...this.exploring, days: history.market(this.exploring.place, this.exploring.good),
-        flows: history.flows(this.exploring.place, this.exploring.good) } : null,
-      markets: history.markets(), activity: review ? history.activity(this.activityOf) : [], inaction: review ? history.inaction(this.activityOf) : [],
-      waitOverview: review ? history.overview() : [], waits: this.lastWaits, findings: review ? this.findings() : [],
-      droneHistory: review && this.inspecting !== null && sim.drones[this.inspecting] ? { id: this.inspecting, days: history.drone(this.inspecting) } : null,
-      stock: this.stock(), made: { ...sim.stats.made }, mined: { ...sim.stats.mined },
-      company: this.company !== null && this.company < sim.fleets ? this.companyReport(this.company) : null };
+      surveyed: day === null ? [...sim.surveyed] : [...history.surveyedAt].filter(([, at]) => at < end).map(([b]) => b),
+      events: [] as GameEvent[], score: snap ? this.scorer.cardAt(day!, snap, history.surveyedAt) : this.scorer.card(), paused, review, daysEnded: history.days.length,
+      explorer: review && this.exploring ? { ...this.exploring, days: cut(history.market(this.exploring.place, this.exploring.good)),
+        flows: history.flows(this.exploring.place, this.exploring.good, end) } : null,
+      markets: history.markets(), activity: review ? cut(history.activity(this.activityOf)) : [], inaction: review ? cut(history.inaction(this.activityOf)) : [],
+      waitOverview: review ? history.overview(upTo) : [], waits: this.lastWaits, findings: review ? this.findings(upTo) : [],
+      droneHistory: review && this.inspecting !== null && sim.drones[this.inspecting]
+        ? { id: this.inspecting, days: history.drone(this.inspecting).filter(d => day === null || d.day <= day) } : null,
+      stock: snap ? stockOf(snap.drones) : this.stock(), made: sums ? sums.made : { ...sim.stats.made }, mined: sums ? sums.mined : { ...sim.stats.mined },
+      company: this.company === null || this.company >= sim.fleets ? null : snap ? this.companyReportAt(this.company, day!, snap) : this.companyReport(this.company) };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
     // Only the latest events, if very many came at once
     base.events = sim.events.slice(Math.max(this.sentEvents, sim.events.length - MAX_EVENTS));
     this.sentEvents = sim.events.length;
+    if (day !== null) (base as Partial<Tick>).pastEvents = this.eventsTo(end);
     return this.viewing === null ? { ...base, ...this.now() } : { ...base, ...this.past(this.viewing) };
   }
 
+  /** Goods made and ore mined by the end of the first `upTo` days, from the day rows */
+  private sums: { upTo: number; rows: number; made: Record<string, number>; mined: Record<string, number> } | null = null;
+  private sumsTo(upTo: number): { made: Record<string, number>; mined: Record<string, number> } {
+    if (this.sums?.upTo === upTo && this.sums.rows === this.stats.rows.length) return this.sums;
+    const made: Record<string, number> = {}, mined: Record<string, number> = {};
+    for (const r of this.stats.rows.slice(0, upTo)) {
+      for (const [g, n] of Object.entries(r.made)) made[g] = (made[g] ?? 0) + n;
+      for (const [g, n] of Object.entries(r.mined ?? {})) mined[g] = (mined[g] ?? 0) + n;
+    }
+    this.sums = { upTo, rows: this.stats.rows.length, made, mined };
+    return this.sums;
+  }
+
   /** Adds the trades made since last time to the running totals */
-  private tally(): void {
-    const { sim, history } = this, T = this.totals;
-    for (; T.done < history.trades.length; T.done++) {
+  private tally(): void { this.tallyInto(this.totals, this.history.trades.length); }
+
+  /** Trading totals up to a time: the end of a past day */
+  private totalsTo(end: number): TradeTotals {
+    if (this.pastTotals?.end === end) return this.pastTotals.t;
+    const t = newTotals();
+    let n = 0;
+    while (n < this.history.trades.length && this.history.trades[n].time < end) n++;
+    this.tallyInto(t, n);
+    this.pastTotals = { end, t };
+    return t;
+  }
+
+  /** Adds trades to some totals, up to (not including) trade `limit` */
+  private tallyInto(T: TradeTotals, limit: number): void {
+    const { sim, history } = this;
+    for (; T.done < limit; T.done++) {
       const t = history.trades[T.done];
       const good = t.how === 'survey' ? 'survey' : t.good;
       const value = t.units * t.cents / 100;
@@ -113,6 +167,49 @@ export class LiveView {
     }
   }
 
+  /** A company's stats page as it stood at the end of a past day (#99): from that day's snapshot and the trades up to then */
+  private companyReportAt(f: number, day: number, snap: DaySnapshot): CompanyReport {
+    const { sim } = this, T = this.totalsTo((day + 1) * 1440);
+    const mine = snap.drones.filter(x => sim.drones[x.id].fleet === f);
+    const working = mine.filter(x => x.hull > 0);
+    const cargo: Record<string, number> = {}, modules: Record<string, number> = {};
+    for (const x of working) {
+      for (const [g, n] of x.cargo) if (n > 0) cargo[g] = (cargo[g] ?? 0) + n;
+      for (const [g] of x.modules) modules[g] = (modules[g] ?? 0) + 1;
+    }
+    const orders: CompanyReport['orders'] = [];
+    for (const x of working) for (const [side, good, cents, units, body] of x.orders ?? []) {
+      if (orders.length >= 300) break;
+      const at = body ?? x.place;
+      orders.push({ drone: x.id, side, good: body !== undefined ? `survey of ${sim.world.bodies[body].name}` : good,
+        place: at === null ? 'travelling' : sim.world.bodies[at].name, price: cents / 100, units });
+    }
+    return {
+      ...this.trading(f, T), fleet: f,
+      drones: [...working, ...mine.filter(x => x.hull <= 0)].slice(0, MAX_ROWS).map(x => this.pastRow(x)),
+      working: working.length, launched: mine.length,
+      credits: working.reduce((a, x) => a + x.cents, 0) / 100,
+      cargo, modules, orders,
+    };
+  }
+
+  /** A company's trading in some totals: by good, with each company, and its share of the colony's */
+  private trading(f: number, T: TradeTotals): Pick<CompanyReport, 'goods' | 'partners' | 'share'> {
+    const { sim } = this;
+    const goods = [...(T.byFleet.get(f)?.values() ?? [])].map(r => {
+      const g = T.byGood.get(r.good)!;
+      return { ...r, market: g.units ? g.value / g.units : 0 };
+    }).sort((a, b) => (b.paid + b.earned) - (a.paid + a.earned));
+    const partners: CompanyReport['partners'] = [];
+    for (let o = 0; o < sim.fleets; o++) {
+      const sold = T.between.get(`${f} ${o}`) ?? 0, bought = T.between.get(`${o} ${f}`) ?? 0;
+      if (sold || bought) partners.push({ fleet: o, sold, bought });
+    }
+    const ownTrade = goods.reduce((a, r) => a + r.paid + r.earned, 0) - (T.between.get(`${f} ${f}`) ?? 0);
+    // Its part in the colony's trade: what it bought or sold, counting a trade between its own drones once
+    return { goods, partners, share: T.all ? ownTrade / T.all : 0 };
+  }
+
   /** A company's stats page: its drones, holdings, trading by good and with each company, and its orders now */
   private companyReport(f: number): CompanyReport {
     const { sim } = this, T = this.totals;
@@ -124,15 +221,6 @@ export class LiveView {
       for (const [g, n] of d.cargo) if (n > 0) cargo[g] = (cargo[g] ?? 0) + n;
       for (const m of d.modules) { const g = goodOf(m.type, m.mk); modules[g] = (modules[g] ?? 0) + 1; }
     }
-    const goods = [...(T.byFleet.get(f)?.values() ?? [])].map(r => {
-      const g = T.byGood.get(r.good)!;
-      return { ...r, market: g.units ? g.value / g.units : 0 };
-    }).sort((a, b) => (b.paid + b.earned) - (a.paid + a.earned));
-    const partners: CompanyReport['partners'] = [];
-    for (let o = 0; o < sim.fleets; o++) {
-      const sold = T.between.get(`${f} ${o}`) ?? 0, bought = T.between.get(`${o} ${f}`) ?? 0;
-      if (sold || bought) partners.push({ fleet: o, sold, bought });
-    }
     const orders: CompanyReport['orders'] = [];
     for (const d of working) for (const o of sim.market.ordersOf(d.id)) {
       if (orders.length >= 300) break;
@@ -141,21 +229,20 @@ export class LiveView {
       orders.push({ drone: d.id, side: o.side, good: o.good === 'survey' ? `survey of ${sim.world.bodies[o.place!].name}` : o.good,
         place: at === null ? 'travelling' : sim.world.bodies[at].name, price: o.cents / 100, units });
     }
-    const ownTrade = goods.reduce((a, r) => a + r.paid + r.earned, 0) - (T.between.get(`${f} ${f}`) ?? 0);
     return {
-      fleet: f,
+      ...this.trading(f, T), fleet: f,
       drones: [...working, ...mine.filter(d => d.hull <= 0)].slice(0, MAX_ROWS).map(d => this.row(d)),
       working: working.length, launched: mine.length,
       credits: working.reduce((a, d) => a + d.cents, 0) / 100,
-      cargo, modules, goods, partners, orders,
-      // Its part in the colony's trade: what it bought or sold, counting a trade between its own drones once
-      share: T.all ? ownTrade / T.all : 0,
+      cargo, modules, orders,
     };
   }
 
-  private lifetime(id: number) {
-    this.tally();
-    return { ...(this.totals.byDrone.get(id) ?? { bought: 0, spent: 0, sold: 0, earned: 0, trades: 0 }) };
+  /** A drone's trading over the game, up to now or the end of a past day */
+  private lifetime(id: number, end = Infinity) {
+    let T = this.totals;
+    if (end === Infinity) this.tally(); else T = this.totalsTo(end);
+    return { ...(T.byDrone.get(id) ?? { bought: 0, spent: 0, sold: 0, earned: 0, trades: 0 }) };
   }
 
   /** How many of each good exist now: in working drones' holds, and fitted as modules */
@@ -169,8 +256,11 @@ export class LiveView {
     return n;
   }
 
-  private findings(): Finding[] {
-    if (this.found.days !== this.history.days.length) this.found = { days: this.history.days.length, list: findings(this.sim, this.history, this.stats.rows, this.names) };
+  /** What went wrong, from the first `upTo` days (#99: as it looked at the end of a past day) */
+  private findings(upTo: number): Finding[] {
+    const { history } = this;
+    if (this.found.days !== history.days.length || this.found.upTo !== upTo)
+      this.found = { days: history.days.length, upTo, list: findings(this.sim, history.asOf(upTo), this.stats.rows.slice(0, upTo), this.names) };
     return this.found.list;
   }
 
@@ -268,10 +358,30 @@ export class LiveView {
       modulesList: x.modules.map(([type, condition]) => ({ type, condition })),
       cargo: Object.fromEntries(x.cargo),
       surveys: [...d.knowledge.values()].filter(s => s.time < to).map(s => ({ place: sim.world.bodies[s.place].name, mine: s.maker === d.id })),
-      record: sim.market.record(d.id),
-      lifetime: this.lifetime(d.id),
+      record: this.recordTo(d.id, to),
+      lifetime: this.lifetime(d.id, to),
       ...this.dayOf(d.id, from, to),
     };
+  }
+
+  /** The last few hundred events before a time, trades left out, oldest first */
+  private eventsTo(end: number): GameEvent[] {
+    const { events } = this.sim, out: GameEvent[] = [];
+    let lo = 0, hi = events.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (events[mid].time < end) lo = mid + 1; else hi = mid; }
+    for (let i = lo - 1; i >= 0 && out.length < 300; i--) if (events[i].kind !== 'traded') out.push(events[i]);
+    return out.reverse();
+  }
+
+  /** A drone's record as a seller on contracts, up to a time: from the contract events */
+  private recordTo(id: number, to: number): { kept: number; broken: number } {
+    const r = { kept: 0, broken: 0 };
+    for (const e of this.sim.events) {
+      if (e.time >= to) break;
+      if (e.kind !== 'contract' || e.drone !== id) continue;
+      if (/: kept \(/.test(e.text)) r.kept++; else if (/: broken \(/.test(e.text)) r.broken++;
+    }
+    return r;
   }
 
   /** A drone's log, events, actions and trades over a span of time, newest first */

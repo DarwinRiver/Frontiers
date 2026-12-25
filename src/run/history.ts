@@ -11,7 +11,7 @@
 // - every log line (up to a cap per drone).
 import type { Good } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
-import type { TradeNote } from '../engine/market.ts';
+import type { Side, TradeNote } from '../engine/market.ts';
 import type { Action, Sim } from '../engine/sim.ts';
 import { RECIPES, goodOf } from '../engine/data.ts';
 import { roleOf } from './stats.ts';
@@ -32,6 +32,8 @@ export interface DroneDay {
   holdUsed: number;
   cargo: [string, number][];
   modules: [string, number][];
+  /** Its open orders at the end of the day: [side, good, price in hundredths, units, the surveyed body for a survey] */
+  orders?: [Side, string, number, number, number?][];
 }
 
 /** A good's book at a place at the end of a day */
@@ -343,6 +345,23 @@ export class History {
   }
 
   /** Every wait of a kind, so far */
+  /** Where looking back up to a number of ended days stops: the end of the last of them, or now if that's every day */
+  private cutAt(upTo: number): number {
+    return upTo >= this.days.length ? Math.min(this.sim.time, this.sim.end) : upTo * 1440;
+  }
+
+  /** Waits of a kind as they stood when the first `upTo` days had ended: those begun by then, any that ended later still open */
+  private waitsUntil(kind: WaitKind, upTo: number): Wait[] {
+    const all = this.allWaits(kind);
+    if (upTo >= this.days.length) return all;
+    const t = upTo * 1440, out: Wait[] = [];
+    for (const w of all) {
+      if (w.start >= t) continue;
+      out.push(w.end !== null && w.end > t ? { ...w, end: null, how: null } : w);
+    }
+    return out;
+  }
+
   private allWaits(kind: WaitKind): Wait[] {
     const { sim } = this, home = sim.world.arrival;
     if (kind === 'drone') return this.droneWaits();
@@ -361,13 +380,13 @@ export class History {
    * how many waited at each day's end, and the time lost (amount × time),
    * with what lost the most. Recomputed when a day ends.
    */
-  overview(): WaitRow[] {
-    const key = `${this.days.length}|${this.sim.over}`;
+  overview(upTo = this.days.length): WaitRow[] {
+    const key = `${this.days.length}|${this.sim.over}|${upTo}`;
     if (this.overviewCache?.key === key) return this.overviewCache.rows;
-    const { sim } = this, now = Math.min(sim.time, sim.end);
+    const { sim } = this, now = this.cutAt(upTo);
     const rows = WAIT_KINDS.map(kind => {
-      const a = this.waits({ kind });
-      const all = this.allWaits(kind);
+      const a = this.waits({ kind }, upTo);
+      const all = this.waitsUntil(kind, upTo);
       // Time lost, by what it was lost on: goods by good and place, drones by role, bodies by kind
       const groups = new Map<string, { query: WaitQuery; lost: number }>();
       let lost = 0;
@@ -395,11 +414,11 @@ export class History {
    * Answers a latency question: how long waits of one kind lasted, for some
    * drones, goods, places or kinds of body.
    */
-  waits(q: WaitQuery): WaitAnswer {
-    const key = `${this.days.length}|${this.sim.over}|${JSON.stringify(q)}`;
+  waits(q: WaitQuery, upTo = this.days.length): WaitAnswer {
+    const key = `${this.days.length}|${this.sim.over}|${upTo}|${JSON.stringify(q)}`;
     if (this.waitCache?.key === key) return this.waitCache.answer;
-    const { sim } = this, now = Math.min(sim.time, sim.end), home = sim.world.arrival;
-    const all = this.allWaits(q.kind);
+    const { sim } = this, now = this.cutAt(upTo), home = sim.world.arrival;
+    const all = this.waitsUntil(q.kind, upTo);
     const roleOfDrone = (id: number) => roleOf(sim.drones[id].identity);
     const list = all.filter(w => {
       if (w.kind === 'body') return q.bodyKind === undefined || sim.world.bodies[w.who].kind === q.bodyKind;
@@ -432,7 +451,7 @@ export class History {
       ...(w.good !== undefined ? { good: w.good } : {}), ...(w.place !== undefined ? { place: w.place } : {}),
       ...(w.units !== undefined ? { units: w.units } : {}) }));
     // Over the run: open at each day's end, by age; and how long waits took by the day they started
-    const ended = this.days.length;
+    const ended = Math.min(upTo, this.days.length);
     const byDay = Array.from({ length: ended }, (_, day) => ({ day, bands: AGE_BANDS.map(() => 0) }));
     const started = new Map<number, [number, number][]>();
     for (const w of list) {
@@ -449,8 +468,8 @@ export class History {
       const q = quantiles(l);
       return { day, n: l.reduce((t, [, u]) => t + u, 0), median: q(0.5)!, p90: q(0.9)! };
     });
-    const from = q.kind === 'resource' ? this.resourceWaits : q.kind === 'equipment' ? this.equipmentWaits
-      : q.kind === 'deposit' ? all : this.orderWaits;
+    const from = (q.kind === 'resource' ? this.resourceWaits : q.kind === 'equipment' ? this.equipmentWaits
+      : q.kind === 'deposit' ? all : this.orderWaits).filter(w => w.start < now);
     const answer: WaitAnswer = {
       query: q, now, done: doneN, cancelled, lapsed, open, median: at(0.5), p90: at(0.9), bands, longest, byDay, byStart,
       goods: [...new Set(from.filter(w => w.good !== undefined).map(w => w.good!))].sort(),
@@ -509,11 +528,12 @@ export class History {
    * and buyers run (their identity up to ':'): units, average price and the
    * last day, most units first. Drones never learn this; players can.
    */
-  flows(place: number, good: string): Flow[] {
-    const key = `${place} ${good} ${this.trades.length}`;
+  flows(place: number, good: string, until = Infinity): Flow[] {
+    const key = `${place} ${good} ${this.trades.length} ${until}`;
     if (this.flowCache?.key === key) return this.flowCache.flows;
     const by = new Map<string, Flow>();
     for (const t of this.trades) {
+      if (t.time >= until) break;
       if (t.place !== place || t.good !== good) continue;
       const seller = roleOf(this.sim.drones[t.seller].identity), buyer = roleOf(this.sim.drones[t.buyer].identity);
       const k = `${seller} ${buyer}`;
@@ -579,6 +599,7 @@ export class History {
       hull: d.hull, cents: d.cents + (sim.launching.get(d.id) ?? 0), fuel: d.fuel, hold: d.hold, holdUsed: d.holdUsed,
       cargo: [...d.cargo].filter(([, n]) => n > 0),
       modules: d.modules.map(m => [goodOf(m.type, m.mk), m.condition] as [string, number]),
+      ...this.ordersAtEnd(d),
     }));
     const books: BookDay[] = [];
     const places = new Set<number>();
@@ -591,6 +612,26 @@ export class History {
       for (const x of b.deposits)
         reserves.push([b.id, x.ore, Math.round(Math.min(x.max, x.reserve + x.refillPerDay * Math.max(0, sim.time - x.updated) / 1440))]);
     return { day, drones, books, reserves };
+  }
+
+  /** A working drone's open orders, for its day's snapshot */
+  private ordersAtEnd(d: Drone): { orders?: DroneDay['orders'] } {
+    if (d.hull <= 0) return {};
+    const out: NonNullable<DroneDay['orders']> = [];
+    for (const o of this.sim.market.ordersOf(d.id)) {
+      const units = this.sim.market.available(o);
+      if (units > 0) out.push(o.good === 'survey' ? [o.side, o.good, o.cents, units, o.place!] : [o.side, o.good, o.cents, units]);
+    }
+    return out.length ? { orders: out } : {};
+  }
+
+  /**
+   * The history as it stood when the first `upTo` days had ended, for reading
+   * (what went wrong works on it): its days stop there
+   */
+  asOf(upTo: number): History {
+    if (upTo >= this.days.length) return this;
+    return Object.create(this, { days: { value: this.days.slice(0, upTo) } }) as History;
   }
 
   /** Trades on a day (0-based); the day still running if it hasn't ended */

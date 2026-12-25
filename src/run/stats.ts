@@ -28,6 +28,8 @@ export interface DayRow {
   price: Record<string, number>;
   /** Goods made that day */
   made: Record<string, number>;
+  /** Ore mined that day */
+  mined?: Record<string, number>;
   /** Credits held, by role, at the end of the day */
   money: Record<string, number>;
   /** Ore left in the deposits some drone has surveyed */
@@ -47,7 +49,13 @@ export interface FleetDay {
   volume: number;
   /** Goods its drones made that day, weighted by tier */
   output: number;
+  /** The highest tier of goods it has made by the end of the day */
+  tier?: number;
 }
+
+/** The highest tier among goods made (0 if none) */
+export const tierOf = (made: Record<string, number>): number =>
+  Object.entries(made).reduce((t, [g, k]) => k > 0 ? Math.max(t, GOODS[g as Good]?.tier ?? 1) : t, 0);
 
 /** Goods made, weighted by tier */
 export const weighted = (made: Record<string, number>): number =>
@@ -55,7 +63,7 @@ export const weighted = (made: Record<string, number>): number =>
 
 interface Totals {
   launched: number; trades: number; volume: number; storms: number;
-  traded: Record<string, number>; value: Record<string, number>; made: Record<string, number>;
+  traded: Record<string, number>; value: Record<string, number>; made: Record<string, number>; mined: Record<string, number>;
   /** Each fleet's credits traded (hundredths) and tier-weighted goods made */
   fleetVolume: number[]; fleetOutput: number[];
 }
@@ -84,7 +92,7 @@ export class RunStats {
     const m = sim.market.stats;
     const fleets = [...Array(sim.fleets).keys()];
     return { launched: sim.stats.launched, trades: m.trades, volume: m.volume, storms: sim.stats.storms,
-      traded: { ...m.traded }, value: { ...m.value }, made: { ...sim.stats.made },
+      traded: { ...m.traded }, value: { ...m.value }, made: { ...sim.stats.made }, mined: { ...sim.stats.mined },
       fleetVolume: fleets.map(f => m.byFleet[f] ?? 0), fleetOutput: fleets.map(f => weighted(sim.stats.madeBy[f] ?? {})) };
   }
 
@@ -130,6 +138,11 @@ export class RunStats {
       const n = now.made[g] - (base.made[g] ?? 0);
       if (n > 0) made[g] = n;
     }
+    const mined: Record<string, number> = {};
+    for (const g of Object.keys(now.mined)) {
+      const n = now.mined[g] - (base.mined[g] ?? 0);
+      if (n > 0) mined[g] = n;
+    }
     const reserve: Record<string, number> = {};
     for (const ore of ORES) reserve[ore] = 0;
     for (const id of sim.surveyed) for (const x of sim.world.bodies[id].deposits) {
@@ -139,11 +152,11 @@ export class RunStats {
     for (const ore of ORES) reserve[ore] = Math.round(reserve[ore]);
     const row: DayRow = {
       day, drones, byRole, launched: now.launched - base.launched, trades: now.trades - base.trades,
-      volume: (now.volume - base.volume) / 100, price, made, money, reserve, storms: now.storms - base.storms,
+      volume: (now.volume - base.volume) / 100, price, made, mined, money, reserve, storms: now.storms - base.storms,
     };
     if (sim.fleets > 1) {
       const fleets: FleetDay[] = now.fleetVolume.map((v, f) => ({ drones: 0, money: 0,
-        volume: (v - (base.fleetVolume[f] ?? 0)) / 100, output: now.fleetOutput[f] - (base.fleetOutput[f] ?? 0) }));
+        volume: (v - (base.fleetVolume[f] ?? 0)) / 100, output: now.fleetOutput[f] - (base.fleetOutput[f] ?? 0), tier: tierOf(sim.stats.madeBy[f] ?? {}) }));
       for (const d of sim.drones) {
         const fd = fleets[d.fleet];
         fd.money += (d.cents + (sim.launching.get(d.id) ?? 0)) / 100;

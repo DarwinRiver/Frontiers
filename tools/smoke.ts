@@ -317,6 +317,14 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => !document.body.classList.contains('live'));
     check(await p.textContent('#start') === 'Run', 'pausing turns the button back into Run');
     check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
+    // Looking back at the first day: the score, events and charts are as they stood then (#99)
+    await p.evaluate(() => { const s = document.querySelector('#day-slider') as HTMLInputElement; s.value = '0'; s.dispatchEvent(new Event('input')); });
+    await go(p, 'colony');
+    await p.waitForFunction(() => /^Events to the end of /.test(document.querySelector('#feed-title')?.textContent ?? ''), null, { timeout: 10000 });
+    const scoreThen = await p.textContent('#score-state') ?? '';
+    check(/^at the end of /.test(scoreThen) && await p.isVisible('#feed-past') && !(await p.isVisible('#feed')),
+      `looking back shows the score and events as they stood on that day ("${scoreThen}")`);
+    await p.click('#day-now');
     check(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly) && !(await p.isEnabled('#dice')), 'the star system is locked while the game plays');
     await p.click('#start');
     // Saving a card while the game plays updates its company; a card added to the deck can be launched

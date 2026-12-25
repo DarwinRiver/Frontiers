@@ -33,6 +33,8 @@ const SPEEDS: { label: string; speed: Speed }[] = [
 let worker: Worker | null = null;
 let world: WorldView | null = null;
 let rows: DayRow[] = [];
+/** The day rows the charts show: every day, or up to the day being looked back at (#99) */
+let shown: DayRow[] = [];
 let last: Tick | null = null;
 /** Storms counted so far in the live run, to pulse the map when one strikes */
 let stormsSeen = 0;
@@ -386,7 +388,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   if (currentPage() === 'home' || currentPage() === 'deck') go('colony');
   worker?.terminate();
   shownFindings = '';
-  world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
+  world = null; rows = []; shown = []; feedShown = null; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
   $('feed').replaceChildren();
   $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p>';
@@ -512,7 +514,7 @@ function roleColour(role: string): string {
 function render(): void {
   if (currentPage() === 'production') drawTechMap($('techmap'), last, openMarket);
   if (!world) return;
-  const t = last;
+  let t = last;
   const day = t ? t.time / 1440 : 0;
   if (t && !paused && $('status').textContent?.startsWith('Starting')) status('Running.');
   if (t && paused && running && !/^(Updated|Launched|Couldn't)/.test($('status').textContent ?? '')) status('Paused. Look back now: the day slider, the explorers and "Why it stalled" are open until you press Run.');
@@ -524,6 +526,11 @@ function render(): void {
   drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) go('drones'); });
   if (!t) return;
   lookback();
+  // Looking back (#99): the charts end on the day being looked at, as they were then
+  shown = t.viewing === null ? rows : rows.slice(0, t.viewing + 1);
+  if (t.viewing !== null && rows[t.viewing]) t = { ...t, current: rows[t.viewing] };
+  pastFeed(t);
+  whenWords(t.viewing);
   charts(t);
   scorecard(t.score);
   table(t);
@@ -586,7 +593,7 @@ function companyPage(t: Tick): void {
   }));
 
   // Day by day: its own figures (a lone company's are the colony's)
-  const all = rows.length && t.current.day <= rows[rows.length - 1].day ? rows : [...rows, t.current];
+  const all = shown.length && t.current.day <= shown[shown.length - 1].day ? shown : [...shown, t.current];
   const partial = t.current.partial ? t.current.day : -1;
   const marks: Mark[] = all.filter(x => x.storms > 0).map(x => ({ day: x.day, label: 'Storm', colour: STORM, text: 'a solar storm damaged modules' }));
   const day = (pick: (x: FleetDay) => number) => all.map(x => {
@@ -689,7 +696,7 @@ function busy(id: string): boolean {
 
 function charts(t: Tick): void {
   // The day so far, unless the run is over and it's the last row already
-  const all = rows.length && t.current.day <= rows[rows.length - 1].day ? rows : [...rows, t.current];
+  const all = shown.length && t.current.day <= shown[shown.length - 1].day ? shown : [...shown, t.current];
   const partial = t.current.partial ? t.current.day : -1;
   const first = 0, lastDay = Math.max(t.current.day, 1);
   const marks: Mark[] = all.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM,
@@ -699,12 +706,12 @@ function charts(t: Tick): void {
   const at = (t.viewing !== null ? rows.find(r => r.day === t.viewing) : undefined) ?? t.current;
 
   // Drones by role: the first six roles in their colours, the rest as "other"
-  const shown = t.roles.slice(0, COLOURS.length), more = t.roles.length > COLOURS.length;
-  const roleSeries: Series[] = [...shown.map(r => ({ name: r, colour: roleColour(r) })), ...(more ? [{ name: 'other', colour: GREY }] : [])];
+  const named = t.roles.slice(0, COLOURS.length), more = t.roles.length > COLOURS.length;
+  const roleSeries: Series[] = [...named.map(r => ({ name: r, colour: roleColour(r) })), ...(more ? [{ name: 'other', colour: GREY }] : [])];
   legend($('lg-roles'), roleSeries);
   if (!busy('ch-roles')) stacked($('ch-roles'), all.map(r => ({ day: r.day, values: [
-    ...shown.map(x => r.byRole[x] ?? 0),
-    ...(more ? [Object.entries(r.byRole).filter(([x]) => !shown.includes(x)).reduce((s, [, n]) => s + n, 0)] : []),
+    ...named.map(x => r.byRole[x] ?? 0),
+    ...(more ? [Object.entries(r.byRole).filter(([x]) => !named.includes(x)).reduce((s, [, n]) => s + n, 0)] : []),
   ] })), roleSeries, { partial, marks, unitWord: 'drones', minStep: 1 });
 
   if (!busy('ch-volume')) stacked($('ch-volume'), all.map(r => ({ day: r.day, values: [r.volume] })),
@@ -712,8 +719,8 @@ function charts(t: Tick): void {
 
   const priceSeries = PRICED.map((g, i) => ({ name: g, colour: COLOURS[i] }));
   legend($('lg-prices'), priceSeries.map(s => ({ ...s, kind: 'line' as const })));
-  if (!busy('ch-prices')) lines($('ch-prices'), priceSeries.map(s => ({ ...s, points: rows.map(r => ({ day: r.day, v: r.price[s.name] ?? null })) })),
-    { first, last: Math.max(1, rows.length - 1), marks, empty: 'Prices appear once a day of trading is over.', fmt: v => v.toFixed(2) });
+  if (!busy('ch-prices')) lines($('ch-prices'), priceSeries.map(s => ({ ...s, points: shown.map(r => ({ day: r.day, v: r.price[s.name] ?? null })) })),
+    { first, last: Math.max(1, shown.length - 1), marks, empty: 'Prices appear once a day of trading is over.', fmt: v => v.toFixed(2) });
 
   if (!busy('ch-money')) {
     const money = Object.entries(at.money).filter(([, c]) => c > 0.005).sort((a, b) => b[1] - a[1]);
@@ -758,20 +765,39 @@ function charts(t: Tick): void {
 }
 
 const feed = () => $('feed');
+/** Words that say "now", or name the day being looked back at */
+function whenWords(day: number | null): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-past]'))
+    el.textContent = day === null ? el.dataset.now! : el.dataset.past!.replace('{day}', dayName(day));
+}
+/** Which day's events the look-back feed shows */
+let feedShown: number | null = null;
+/** Looking back: the events up to the end of that day, in place of the live feed */
+function pastFeed(t: Tick): void {
+  const past = t.viewing !== null;
+  $('feed').hidden = past;
+  $('feed-past').hidden = !past;
+  $('feed-title').textContent = past ? `Events to the end of ${dayName(t.viewing!)}` : 'Events';
+  if (!past) { feedShown = null; return; }
+  if (feedShown === t.viewing || !t.pastEvents) return;
+  feedShown = t.viewing;
+  $('feed-past').replaceChildren(...[...t.pastEvents].reverse().map(eventItem));
+}
+function eventItem(e: GameEvent): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = e.kind;
+  const t = document.createElement('time');
+  const d = Math.floor(e.time / 1440), h = Math.floor(e.time % 1440 / 60);
+  t.textContent = `${dayName(d)} ${String(h).padStart(2, '0')}h`;
+  const s = document.createElement('span');
+  s.textContent = e.text;
+  li.append(t, s);
+  return li;
+}
 function addEvents(events: GameEvent[]): void {
   if (!events.length) return;
   const list = feed();
-  const items = events.filter(e => e.kind !== 'traded').map(e => {
-    const li = document.createElement('li');
-    li.className = e.kind;
-    const t = document.createElement('time');
-    const d = Math.floor(e.time / 1440), h = Math.floor(e.time % 1440 / 60);
-    t.textContent = `${dayName(d)} ${String(h).padStart(2, '0')}h`;
-    const s = document.createElement('span');
-    s.textContent = e.text;
-    li.append(t, s);
-    return li;
-  });
+  const items = events.filter(e => e.kind !== 'traded').map(eventItem);
   list.prepend(...items.reverse());
   while (list.children.length > 300) list.lastElementChild!.remove();
 }
@@ -862,7 +888,7 @@ function explorer(t: Tick): void {
   options($('ex-good'), t.markets.filter(m => m.place === ex?.place).map(m => m.good).sort().map(g => [g, g]), ex?.good ?? '');
   const data = t.explorer && ex && t.explorer.place === ex.place && t.explorer.good === ex.good ? t.explorer.days : null;
   if (!data) return;
-  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
   const first = 0, lastDay = Math.max(1, data.length - 1);
   const partial = t.current.partial ? t.current.day : -1;
@@ -991,7 +1017,7 @@ function activityChart(t: Tick): void {
   const kinds = ACTIVITIES.filter(k => days.some(x => (x.drones[k] ?? 0) > 0));
   const series = kinds.map(k => ({ name: k, colour: ACTIVITY_COLOURS[k] }));
   legend($('lg-act'), series);
-  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
   if (!busy('ch-act')) stacked($('ch-act'), days.map(x => ({ day: x.day, values: kinds.map(k => x.drones[k] ?? 0) })), series,
     { partial: t.current.partial ? t.current.day : -1, marks, unitWord: 'drones', fmt: v => v.toFixed(1), empty: 'No actions yet.' });
@@ -1175,7 +1201,7 @@ function waitsCard(t: Tick): void {
   if (a.done + a.cancelled + a.lapsed + a.open === 0) $('ch-waits').replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Nothing has waited yet.' }));
 
   // Over the run: how many were waiting at each day's end, by how long so far
-  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
   const ageSeries: Series[] = AGE_BANDS.map(([name], i) => ({ name, colour: INACTION_COLOURS[i] }));
   legend($('lg-waits-age'), ageSeries);
@@ -1274,7 +1300,7 @@ function inactionChart(t: Tick): void {
   const worn = days.some(x => x.worn > 0);
   if (worn) series.push({ name: 'worn-out hull', colour: GREY });
   legend($('lg-idle'), series);
-  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
   const byDay = new Map(days.map(x => [x.day, x]));
   if (!busy('ch-idle')) stacked($('ch-idle'), days.map(x => ({ day: x.day, values: worn ? [...x.bands, x.worn] : x.bands })), series, {
@@ -1309,7 +1335,7 @@ function droneExplorer(t: Tick): void {
   const d = t.inspect;
   $('dx-title').textContent = `Drone explorer: drone ${h.id}${d ? ` (${d.identity})` : ''}`;
   const days = h.days;
-  const marks: Mark[] = rows.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
+  const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
   const first = days[0].day, lastDay = Math.max(first + 1, days[days.length - 1].day);
   const partial = t.current.partial ? t.current.day : -1;
@@ -1389,7 +1415,7 @@ function inspector(d: DroneDetail | null): void {
 
 function scorecard(card: Scorecard): void {
   $('score-total').textContent = num(card.total);
-  $('score-state').textContent = card.final ? 'final' : 'so far';
+  $('score-state').textContent = viewing !== null ? `at the end of ${dayName(viewing)}` : card.final ? 'final' : 'so far';
   $('milestones-note').textContent = setup && setup.days === null
     ? 'Full points if reached at the start, a quarter after a year (no limit: scored as if 365 days long)'
     : 'Full points if reached at the start, a quarter at the end';
