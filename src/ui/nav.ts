@@ -81,3 +81,9 @@ export function initNav(shown: (page: Page) => void): void {
   window.addEventListener('hashchange', () => { show(pageOf(location.hash)); window.scrollTo(0, 0); });
   show(pageOf(location.hash));
 }
+
+// The menu bar and game controls stay at the top: scrolling to a card leaves room for them
+{
+  const top = document.querySelector<HTMLElement>('.top');
+  if (top) new ResizeObserver(() => { document.documentElement.style.scrollPaddingTop = `${top.offsetHeight + 8}px`; }).observe(top);
+}
