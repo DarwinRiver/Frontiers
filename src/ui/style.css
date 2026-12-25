@@ -18,7 +18,7 @@ input, select { padding: .25em .4em; }
 .skip-link { position: absolute; left: -999px; top: 0; z-index: 2000; background: var(--accent); color: #fff; padding: .4em .8em; }
 .skip-link:focus { left: .5em; }
 a { color: #8ab8f5; }
-.site-nav { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; gap: 1.5em; padding: 0 1em; height: 48px;
+.site-nav { position: relative; display: flex; align-items: center; gap: 1.5em; padding: 0 1em; height: 48px;
   background: #0b0d13; border-bottom: 1px solid var(--line); }
 .site-nav .brand { font-weight: 700; font-size: 18px; color: var(--text); text-decoration: none; letter-spacing: .02em; }
 .site-nav .menu { display: flex; gap: .25em; list-style: none; margin: 0; padding: 0; }
@@ -39,9 +39,13 @@ a { color: #8ab8f5; }
 .nav-run:empty { display: none; }
 
 /* The run bar: run settings, speed and looking back, on the pages about a run */
-.run-bar { padding: .6em 1em .5em; border-bottom: 1px solid var(--line); background: var(--bg); }
-.run-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.5em; margin-bottom: .5em; }
-.run-bar .progress, .run-bar .lookback, .run-bar .status { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+/* The menu bar and the game's controls stay at the top of the page */
+.top { position: sticky; top: 0; z-index: 900; background: var(--bg); }
+.run-bar { padding: .5em 1em .4em; border-bottom: 1px solid var(--line); background: var(--bg); }
+/* One line: the star system, Run and Stop, then the speed or look-back slider */
+.run-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1.5em; }
+.run-row .lookback { flex: 1 1 360px; padding: 0; }
+.run-bar .status { margin: .3em 0 0; font-size: 13px; }
 
 /* Each page opens with a band: a rendered space scene behind its title */
 .page-header, .hero { position: relative; background: var(--bg) var(--scene) right center / auto 100% no-repeat; border-bottom: 1px solid var(--line); }
@@ -79,7 +83,7 @@ a { color: #8ab8f5; }
 .guide th { position: static; }
 .guide img { max-width: 100%; }
 .page[hidden], .run-bar[hidden] { display: none; }
-.setup, .run-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .9em; }
+.setup { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .9em; }
 .setup label { display: flex; align-items: center; gap: .4em; color: var(--muted); }
 .check { display: inline-flex; align-items: center; gap: .35em; color: var(--muted); }
 .speeds { display: inline-flex; gap: .25em; }
@@ -88,8 +92,6 @@ a { color: #8ab8f5; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .6em .8em; }
 .tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tile .k { color: var(--muted); font-size: 13px; }
-.progress { height: 4px; margin: 0 1em; background: var(--line); border-radius: 2px; overflow: hidden; }
-.progress div { height: 100%; width: 0; background: var(--accent); }
 .status { margin: .4em 1em 0; color: var(--muted); font-size: 14px; }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1em; padding: 1em; }

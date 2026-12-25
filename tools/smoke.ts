@@ -160,6 +160,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.textContent('#speed-label') === 'As fast as it goes', 'the speed slider\'s last step runs as fast as it goes');
     await p.click('#start');
     check(await p.textContent('#start') === 'Pause', 'Run turns into Pause while the game plays');
+    const controls = await p.evaluate(() => { window.scrollTo(0, 2000); const r = (id: string) => document.getElementById(id)!.getBoundingClientRect(); return { start: r('start'), speed: r('speed-slider') }; });
+    check(controls.start.top < 120 && Math.abs(controls.speed.top + controls.speed.height / 2 - (controls.start.top + controls.start.height / 2)) < 12,
+      'the game controls stay at the top of the page, with the slider on the line of Run and Stop');
+    await p.evaluate(() => window.scrollTo(0, 0));
     await playDays(p, 20);
     check(await p.textContent('#start') === 'Run', 'Pause turns back into Run when the game stops');
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');

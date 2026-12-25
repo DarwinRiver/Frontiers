@@ -521,7 +521,6 @@ function render(): void {
   document.body.classList.toggle('live', !reviewOpen());
   document.body.classList.toggle('looking-back', reviewOpen());
   const len = setup?.days ?? null;
-  $('progress-bar').style.width = len ? `${Math.min(100, day / len * 100)}%` : '0';
   $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(len ? Math.min(Math.floor(day), len - 1) : Math.floor(day))}${len ? ` of ${len}` : ''}`;
   tiles(t);
   drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) go('drones'); });
