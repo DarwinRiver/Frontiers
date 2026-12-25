@@ -25,7 +25,7 @@
 //   3. the refiner keeps its fuel on offer at FUEL_PRICE.
 // The first fuel earns the "First fuel refined" milestone on the scorecard.
 //
-// The lesson runs 10 days (the Days box). Watch trade stop by day 2 or 3:
+// Play it for about 10 days, then press Stop. Watch trade stop by day 2 or 3:
 // nobody uses fuel yet, so the refiner's hold fills with fuel it can't sell,
 // it stops buying ice, and the miner's hold fills too. "Why it stalled" (on
 // the Economy menu, once you pause or the game ends) says just that. A good

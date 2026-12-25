@@ -36,16 +36,11 @@
   <div class="run-bar" id="run-bar">
     <div class="run-row">
       <form id="setup" class="setup">
-            <label class="system-box" title="The star system's name is its seed: the same name always makes the same system, and the same deck in it always plays the same game. Capitals, spaces and punctuation don't matter. Leave it empty for a new one.">Star system <input id="seed" type="text" spellcheck="false" autocomplete="off" placeholder="a new one" size="20"><button id="dice" type="button" class="dice" title="A new random star system" aria-label="A new random star system"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></label>
-            <label title="Leave it blank to play with no limit, until you stop the game">Days <input id="days" type="number" min="1" max="3650" value="" placeholder="no limit" size="7"></label>
-            <button id="start" type="submit">Run</button>
-            <button id="save-run" type="button" disabled title="Save this run to a file, to replay and look back at it later or share it">Save run</button>
-            <button id="open-run" type="button" title="Open a saved run: it plays again and its history can be explored">Open run</button>
-            <input type="file" id="run-file" accept=".json,application/json" hidden>
+            <label class="system-box" title="The star system's name is its seed: the same name always makes the same system, and the same deck in it always plays the same game. Capitals, spaces and punctuation don't matter. Leave it empty for a new one."><input id="seed" type="text" spellcheck="false" autocomplete="off" placeholder="Star system" aria-label="Star system" size="20"><button id="dice" type="button" class="dice" title="A new random star system" aria-label="A new random star system"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></label>
+            <button id="start" type="submit" title="Run the deck, or pause the game and run it on">Run</button>
           </form>
       <div class="run-controls" role="group" aria-label="Speed">
-            <button id="pause" type="button" disabled>Pause</button>
-            <button id="stop" type="button" disabled title="End the game here: its score is final, and you can look back at it and save it">Stop</button>
+            <button id="stop" type="button" disabled title="End the game here: its score is final, and you can look back at it">Stop</button>
             <span class="speeds" id="speeds"></span>
           </div>
     </div>

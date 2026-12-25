@@ -36,6 +36,13 @@ const statusIs = (p: Page, re: RegExp, timeout = 60000) =>
   p.waitForFunction(s => new RegExp(s).test(document.querySelector('#status')!.textContent ?? ''), re.source, { timeout })
     .catch(async e => { throw new Error(`waited for the status to match ${re}, but it reads "${await p.textContent('#status')}"`, { cause: e }); });
 
+/** Plays on until n days have ended, then stops the game: games have no length */
+async function playDays(p: Page, n: number): Promise<void> {
+  await p.waitForFunction(n => Number((document.querySelector('#day-slider') as HTMLInputElement).max) >= n, n, { timeout: 180000 });
+  await p.click('#stop');
+  await statusIs(p, /You stopped the game/, 60000);
+}
+
 /** Goes to one of the site's pages, as its menu does */
 /** Adds a sample card through the + card at the end of the deck */
 async function addSample(p: Page, label: string): Promise<void> {
@@ -139,11 +146,14 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
 
     // A short run at full speed, from the deck page, in a named system (the checks below expect system "1")
+    check(await p.locator('#days, #save-run, #open-run, #pause').count() === 0 && await p.getAttribute('#seed', 'placeholder') === 'Star system',
+      'the run bar has no days, save run, open run or separate pause, and the star system box reads "Star system"');
     await p.fill('#seed', '1');
-    await p.fill('#days', '20');
     await p.click('text=Max');
     await p.click('#start');
-    await statusIs(p, /The run is over/);
+    check(await p.textContent('#start') === 'Pause', 'Run turns into Pause while the game plays');
+    await playDays(p, 20);
+    check(await p.textContent('#start') === 'Run', 'Pause turns back into Run when the game stops');
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
     // A deck with the workshop's card in it: its card earns the colony's level, written into its code
     const levelled = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[]).filter(c => /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(c.code)).length);
@@ -245,14 +255,6 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => (document.querySelector('#ex-note')!.textContent ?? '').startsWith('plate at'), null, { timeout: 10000 });
     check(plates > 0 && await p.isVisible('#page-market'), `the production page counts goods (${plates} plates) and opens a good's market`);
 
-    // Saving a run and opening it again replays it exactly (#25)
-    const [saved] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
-    const runPath = await saved.path();
-    await p.setInputFiles('#run-file', runPath!);
-    await statusIs(p, /The replay ended/);
-    const replay = (await p.textContent('#status')) ?? '';
-    check(/exactly as the saved run did/.test(replay), `a saved run (${saved.suggestedFilename()}) replays exactly: "${replay.match(/The replay[^.]*/)?.[0]}"`);
-
     // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
     await go(p, 'deck');
     const before = await p.locator('#deck li').count();
@@ -271,7 +273,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(savedDeck.suggestedFilename() === 'smoke-deck.deck.json' && (await p.textContent('#deck-title')) === 'Smoke deck',
       `a deck is saved (${savedDeck.suggestedFilename()}) and opened again with all ${companies} companies`);
     await p.click('#start');
-    await statusIs(p, /The run is over/);
+    await playDays(p, 20);
     const standings = await p.locator('#standings tbody tr').count();
     const swatches = await p.locator('#drones tbody .swatch').count();
     check(standings === companies && !(await p.$eval('#fleets-card', e => (e as HTMLElement).hidden)) && swatches >= companies,
@@ -293,15 +295,6 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Deck page)`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
-    // The first lessons end on their own: opening one puts its length in the Days box (#94)
-    await go(p, 'lessons');
-    await p.click('#lessons li:nth-child(2) button');
-    await p.waitForSelector('#page-deck:not([hidden])');
-    const lessonDays = await p.inputValue('#days');
-    await go(p, 'lessons');
-    await p.click('#lessons li:nth-child(4) button');
-    await p.waitForSelector('#page-deck:not([hidden])');
-    check(lessonDays === '10' && await p.inputValue('#days') === '', `lesson 2 runs 10 days and lesson 4 has no limit ("${lessonDays}", "${await p.inputValue('#days')}")`);
     // A sample deck, from the lessons page
     await go(p, 'lessons');
     await p.click('#sample-decks li:has(h2:text-is("Specialists")) button');
@@ -311,8 +304,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `a sample deck opens on the Deck page (${specialists.length} companies, each named)`);
 
     // A game with no limit: looking back opens only while paused or stopped; code can be updated
-    // and cards launched while it plays; Stop ends it, and its save replays the changes exactly
-    await p.fill('#days', '');
+    // and cards launched while it plays; Stop ends it
     await p.click('#speeds button:has-text("10 days/s")');
     await p.click('#start');
     await p.waitForFunction(() => document.body.classList.contains('live'), null, { timeout: 30000 });
@@ -321,11 +313,12 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       'with no limit, the game plays on and looking back is closed while it does');
     // Once a day has ended, there is something to look back at
     await p.waitForFunction(() => Number((document.querySelector('#day-slider') as HTMLInputElement).max) > 0, null, { timeout: 30000 });
-    await p.click('#pause');
+    await p.click('#start');
     await p.waitForFunction(() => !document.body.classList.contains('live'));
+    check(await p.textContent('#start') === 'Run', 'pausing turns the button back into Run');
     check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
     check(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly) && !(await p.isEnabled('#dice')), 'the star system is locked while the game plays');
-    await p.click('#pause');
+    await p.click('#start');
     // Saving a card while the game plays updates its company; a card added to the deck can be launched
     await go(p, 'deck');
     await p.click('#deck li:nth-child(3) button[aria-label^="Edit"]');
@@ -354,15 +347,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await statusIs(p, /You stopped the game/, 30000);
     // The scorecard is redrawn on the next frame
     const final = await p.waitForFunction(() => document.querySelector('#score-state')?.textContent === 'final', null, { timeout: 10000 }).then(() => true, () => false);
-    check(final && await p.isEnabled('#save-run'), 'Stop ends the game with a final score');
+    check(final, 'Stop ends the game with a final score');
     check(!(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly)) && await p.isEnabled('#dice'), 'the star system unlocks when the game stops');
-    const [liveSave] = await Promise.all([p.waitForEvent('download'), p.click('#save-run')]);
-    const liveFile = join(dir, liveSave.suggestedFilename());
-    await liveSave.saveAs(liveFile);
-    await p.setInputFiles('#run-file', liveFile);
-    await statusIs(p, /replay ended/, 120000);
-    check(/exactly as the saved run did/.test(await p.textContent('#status') ?? ''), 'a saved game with changes made in play replays exactly');
-    await p.fill('#days', '20');
 
     // A new card, written in the workshop and saved into the deck: an endless loop stops its company, naming the drone (this needs shared memory)
     await go(p, 'deck');

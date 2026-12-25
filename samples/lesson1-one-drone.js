@@ -25,9 +25,8 @@
 //   1. the miner mines ice until its hold is nearly full,
 //   2. then offers all its ice for sale at a price, and waits.
 //
-// The lesson runs 5 days (the Days box): with nobody to buy its ice, the
-// miner's hold is full by the end of the first day and there is nothing
-// more to see. Clear the Days box to let it play on.
+// With nobody to buy its ice, the miner's hold is full by the end of the
+// first day and there is nothing more to see: press Stop after a few days.
 //
 // TRY THIS (Edit the card on the Deck page, change it, Save, and press Run; Max speed is fine)
 // - Look: click the miner in the Drones table. Its log shows what
