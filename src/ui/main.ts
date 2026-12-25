@@ -18,11 +18,10 @@ import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, maxOf, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
-import { RUN_FORMAT, parseRunFile, runFileName, type RunFile } from '../run/runfile.ts';
+import type { RunFile } from '../run/runfile.ts';
 import { LEVELS, cardLevel, levelOf, setLevel, withoutLevel } from '../cards/level.ts';
 
 declare const __PROGRAMS__: Record<string, string>;
-declare const __GAME__: string;
 declare const __DECKS__: SampleDeck[];
 const PROGRAMS = __PROGRAMS__;
 
@@ -84,7 +83,7 @@ function fingerprint(text: string): string {
 // ---- Setup ------------------------------------------------------------------
 
 const workshop = initWorkshop(PROGRAMS, __DECKS__,
-  { open: () => running && !replaying, launch: (c, card) => launchCompany(c, card), update: (card, code, name) => updateCard(card, code, name),
+  { open: () => running, launch: (c, card) => launchCompany(c, card), update: (card, code, name) => updateCard(card, code, name),
     hasStats: card => !!world && fromDeck.includes(card), stats: card => { const f = fromDeck.indexOf(card); if (f >= 0) openCompany(f); } });
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
@@ -116,21 +115,14 @@ const addCard = (file: string) => { workshop.addSample(file); go('deck'); };
 const openDeck = (name: string) => { workshop.openSampleDeck(name); go('deck'); };
 // The lessons in order: a lesson of one company is a card, one of several a deck
 const lessonNumber = (name: string) => Number(name.match(/^Lesson (\d+)/)?.[1] ?? 0);
-/** The first lessons end on their own: a lone miner, or a miner and a refinery, have nothing more to show after a few days */
-const LESSON_DAYS: Record<number, number> = { 1: 5, 2: 10 };
-/** Opens a lesson, with its length in the Days box (later lessons play on with no limit) */
-const openLesson = (n: number, open: () => void) => () => {
-  open();
-  $<HTMLInputElement>('days').value = LESSON_DAYS[n] ? String(LESSON_DAYS[n]) : '';
-};
 const lessons = [
   ...Object.entries(PROGRAMS).filter(([file]) => /^lesson\d+$/.test(file)).map(([file, code]) => {
     const info = describe(code);
     const n = lessonNumber(info.name);
-    return { n, li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Deck page', openLesson(n, () => openCard(file))) };
+    return { n, li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Deck page', () => openCard(file)) };
   }),
   ...__DECKS__.filter(d => d.lesson).map(d => ({ n: d.lesson!,
-    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', openLesson(d.lesson!, () => openDeck(d.name))) })),
+    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name)) })),
 ].sort((a, b) => a.n - b.n);
 $('lessons').replaceChildren(...lessons.map(l => l.li));
 $('sample-decks').replaceChildren(...__DECKS__.filter(d => !d.lesson).map(d =>
@@ -154,15 +146,16 @@ for (const s of SPEEDS) {
   speeds.appendChild(b);
 }
 
-$('pause').onclick = () => {
+/** One button: Run starts the deck, then pauses the game and runs it on */
+function togglePause(): void {
   paused = !paused;
-  $('pause').textContent = paused ? 'Resume' : 'Pause';
+  $('start').textContent = paused ? 'Run' : 'Pause';
   send({ type: 'pause', paused });
   // Resuming closes looking back: back to the colony as it is now
   if (!paused) { if (viewing !== null) view(null); else lookback(); }
   if (!paused && running) status('Running.');
   dirty = true;
-};
+}
 $('stop').onclick = () => {
   if (!running) return;
   ($('stop') as HTMLButtonElement).disabled = true;
@@ -184,7 +177,7 @@ function companyName(card: string): string {
 
 /** Launches a deck's card into the game now, as a new company */
 function launchCompany(c: Company, card: number | null): void {
-  if (!running || replaying || !world) return;
+  if (!running || !world) return;
   if ((world.fleets.length + launching.length) >= MAX_FLEETS) { status(`Couldn't launch ${c.name}: a game has at most ${MAX_FLEETS} companies.`); return; }
   const bad = cardErrors(c.code)[0];
   if (bad) { status(`Couldn't launch ${c.name}: ${bad}`); return; }
@@ -195,7 +188,7 @@ function launchCompany(c: Company, card: number | null): void {
 
 /** A deck card was saved while the game plays: every company playing it takes the new code */
 function updateCard(card: number, code: string, name: string): void {
-  if (!running || replaying) return;
+  if (!running) return;
   const targets = fromDeck.flatMap((c, i) => (c === card ? [i] : []));
   if (!targets.length) { status(`Saved ${name}. It isn't playing in this game: press Launch now on the Deck page to play it.`); return; }
   const bad = cardErrors(code)[0];
@@ -228,17 +221,15 @@ function changed(m: Extract<FromSim, { type: 'changed' }>): void {
     const was = world?.fleets[c.fleet] ?? `company ${c.fleet + 1}`;
     const renamed = m.why === undefined && c.name !== undefined && c.name !== was;
     if (renamed) { world!.fleets[c.fleet] = c.name!; listCompanies(); }
-    if (!replaying) {
-      (m.why === undefined ? updating.done : updating.failed).push(renamed ? `${c.name} (which took over ${was}'s drones, credits and goods)` : was);
-      if (--updating.left <= 0) {
-        const { done, failed } = updating;
-        status((done.length ? `Updated ${done.length === 1 ? done[0] : `${done.length} companies`}: their drones start the new code as they next act.` : '') +
-          (failed.length ? ` Couldn't update ${failed.join(', ')}: ${m.why ?? 'see the events'}. ${failed.length === 1 ? 'It carries' : 'They carry'} on with the old code.` : ''));
-      }
+    (m.why === undefined ? updating.done : updating.failed).push(renamed ? `${c.name} (which took over ${was}'s drones, credits and goods)` : was);
+    if (--updating.left <= 0) {
+      const { done, failed } = updating;
+      status((done.length ? `Updated ${done.length === 1 ? done[0] : `${done.length} companies`}: their drones start the new code as they next act.` : '') +
+        (failed.length ? ` Couldn't update ${failed.join(', ')}: ${m.why ?? 'see the events'}. ${failed.length === 1 ? 'It carries' : 'They carry'} on with the old code.` : ''));
     }
     if (m.why !== undefined) return;
   }
-  if (!replaying) changes.push(c);
+  changes.push(c);
   workshop.showDeck();
   dirty = true;
 }
@@ -268,47 +259,6 @@ function openDrone(id: number): void {
 function showCompany(fleet: number | null): void {
   $<HTMLSelectElement>('drone-company').value = fleet === null ? '' : String(fleet);
   send({ type: 'filter', text: $<HTMLInputElement>('filter').value, fleet });
-}
-
-// ---- Saving and opening runs (#25) ------------------------------------------------
-
-$('save-run').onclick = () => {
-  if (!recipe || !ended || !last) return;
-  const file: RunFile = { format: RUN_FORMAT, version: 1, game: __GAME__, saved: new Date().toISOString(), ...recipe,
-    result: { points: last.score.total, ended: ended.ended, drones: last.totals.drones, trades: last.totals.trades } };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = runFileName(file);
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  status(`Saved the run as ${a.download}. Open it with "Open run" to replay it and look back at it.`);
-};
-$('open-run').onclick = () => $<HTMLInputElement>('run-file').click();
-$<HTMLInputElement>('run-file').onchange = async e => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (file) openRun(await file.text(), file.name);
-};
-// A saved run dropped anywhere outside the workshop opens it too
-document.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files') && !(e.target as Element).closest('#drop')) e.preventDefault(); });
-document.addEventListener('drop', async e => {
-  if ((e.target as Element).closest('#drop')) return;
-  const file = e.dataTransfer?.files[0];
-  if (!file || !/\.json$/i.test(file.name)) return;
-  e.preventDefault();
-  openRun(await file.text(), file.name);
-});
-
-function openRun(text: string, name: string): void {
-  const r = parseRunFile(text);
-  if ('why' in r) { status(`Couldn't open ${name}: ${r.why}.`); return; }
-  replaying = r;
-  // Show the run's settings in the header; the workshop's code is left as it is
-  $<HTMLInputElement>('seed').value = r.seed;
-  shareSystem(r.seed);
-  $<HTMLInputElement>('days').value = r.days === null ? '' : String(r.days);
-  launch({ scenario: r.scenario, seed: r.seed, days: r.days, storms: r.storms, fleets: r.fleets, changes: r.changes, stopRound: r.stopRound });
 }
 
 // ---- Looking back (#25) -------------------------------------------------------
@@ -372,33 +322,29 @@ $<HTMLSelectElement>('ex-place').onchange = e => {
 $<HTMLSelectElement>('ex-good').onchange = e => { if (exploring) explore(exploring.place, (e.target as HTMLSelectElement).value); };
 $<HTMLInputElement>('market-filter').oninput = e => { marketFilter = (e.target as HTMLInputElement).value.trim().toLowerCase(); dirty = true; };
 
-$('setup').onsubmit = e => { e.preventDefault(); start(); };
+$('setup').onsubmit = e => { e.preventDefault(); if (running) togglePause(); else start(); };
 
 function send(m: ToSim): void { worker?.postMessage(m); }
 
-/** The run being played: its recipe, kept to save it */
+/** The game being played: its recipe */
 let recipe: Omit<RunFile, 'result' | 'saved' | 'game' | 'format' | 'version'> | null = null;
-/** A saved run being replayed, to compare its result */
-let replaying: RunFile | null = null;
 let ended: { ended: string } | null = null;
 
 function start(): void {
-  // Blank: no limit, until the player stops the game
-  const given = $<HTMLInputElement>('days').value.trim();
-  const days = given === '' ? null : Math.max(1, Math.min(3650, Math.round(Number(given)) || 90));
+  // No limit: the game plays on until the player stops it
+  const days = null;
   // The deck's companies (#62): each card is one company, named by its card, and all arrive at the start
   const deckErrors = workshop.deckErrors();
   if (deckErrors.length) { status(`Fix the deck first: ${deckErrors[0]}`); go('deck'); return; }
   const fleets = workshop.deck().map(c => ({ name: c.name, source: c.code, start: c.start, day: 0 }));
   const bad = fleets.find(f => !hasCompany(f.source));
   if (bad) { status(`Fix the deck first: ${bad.name} has no company function (async function company(me) { ... }).`); go('deck'); return; }
-  replaying = null;
   // The star system: the name typed, or a new random one (#90); it stays in the box, so Run again plays it again
   const box = $<HTMLInputElement>('seed');
   const system = box.value.trim() || randomSystemName();
   box.value = system;
   shareSystem(system);
-  // One scenario, storms always on (a saved run replays with its own settings)
+  // One scenario, storms always on
   launch({ scenario: 'first-landing', seed: system, days, storms: true, fleets });
 }
 
@@ -426,29 +372,26 @@ function shareSystem(system: string): void {
   $('dice').onclick = () => { $<HTMLInputElement>('seed').value = randomSystemName(); };
 }
 
-/** Plays a run: one from the workshop, or a saved one again */
+/** Plays the deck */
 function launch(r: NonNullable<typeof recipe>): void {
   recipe = r;
   ended = null;
   running = true;
   lockSystem(true);
-  fromDeck = replaying ? r.fleets.map(() => null) : workshop.deck().map(c => c.card).slice(0, r.fleets.length);
+  fromDeck = workshop.deck().map(c => c.card).slice(0, r.fleets.length);
   launching = []; changes = [];
   companyShown = null;
   if (currentPage() === 'company') go('deck');
   ($('stop') as HTMLButtonElement).disabled = false;
-  $<HTMLButtonElement>('save-run').disabled = true;
   if (currentPage() === 'home' || currentPage() === 'deck') go('colony');
   worker?.terminate();
   shownFindings = '';
   world = null; rows = []; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
-  $('pause').textContent = 'Pause';
-  ($('pause') as HTMLButtonElement).disabled = false;
   $('feed').replaceChildren();
   $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p>';
   $<HTMLInputElement>('filter').value = '';
-  $('start').textContent = 'Run again';
+  $('start').textContent = 'Pause';
   status('Starting…');
   worker = new Worker(new URL('./sim.js', import.meta.url), { type: 'module', name: 'simulation' });
   worker.onmessage = e => receive(e.data as FromSim);
@@ -456,14 +399,12 @@ function launch(r: NonNullable<typeof recipe>): void {
   const { days, fleets } = r;
   setup = { seed: r.seed, days, storms: r.storms,
     fleet: fleets.map(f => f.name).join(' vs '), code: fingerprint(fleets.map(f => withoutLevel(f.source)).join('\u0000')), fleets: fleets.length,
-    deck: replaying ? 'A saved run' : workshop.deckName(), deckKey: deckKey(fleets.map(f => ({ code: f.source, start: f.start ?? '', day: f.day ?? 0 }))) };
-  // A replayed run's result was kept when it was first played
-  kept = replaying !== null;
+    deck: workshop.deckName(), deckKey: deckKey(fleets.map(f => ({ code: f.source, start: f.start ?? '', day: f.day ?? 0 }))) };
+  kept = false;
   const several = fleets.length > 1;
   for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = !several;
-  send({ type: 'start', seed: setup.seed, days, fleets, speed: replaying ? 'max' : speed, storms: setup.storms,
+  send({ type: 'start', seed: setup.seed, days, fleets, speed, storms: setup.storms,
     ...(r.changes ? { changes: r.changes } : {}), ...(r.stopRound !== undefined ? { stopRound: r.stopRound } : {}) });
-  if (replaying) status(`Replaying a saved run: ${setup.fleet}, in ${r.seed}, ${days === null ? 'no limit' : `${days} days`}…`);
   showResults(null);
   workshop.showDeck();
 }
@@ -478,7 +419,7 @@ function status(text: string): void { $('status').textContent = text; }
  * since. Says what happened, for the status line.
  */
 function earnLevel(score: Scorecard): string {
-  if (!recipe || replaying || !recipe.storms || recipe.changes?.length) return '';
+  if (!recipe || !recipe.storms || recipe.changes?.length) return '';
   const reached = new Map<string, number>();
   for (const ms of score.milestones) if (ms.time !== undefined) reached.set(ms.id, ms.time);
   const { level, day } = levelOf(reached);
@@ -520,7 +461,7 @@ function receive(m: FromSim): void {
     last = m;
     addEvents(m.events);
     // A company's program was stopped while the game plays: say so now, as the game may wait for a fix
-    if (running && !replaying) for (const e of m.events) {
+    if (running) for (const e of m.events) {
       const stop = e.kind === 'stopped' && e.drone === -1 && e.text.match(/^company (\d+) stopped: (.*)$/s);
       if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card (Edit on the Deck page) and press Save to start it again, or press Stop.`);
     }
@@ -529,10 +470,11 @@ function receive(m: FromSim): void {
   else if (m.type === 'done') {
     running = false;
     lockSystem(false);
-    ($('pause') as HTMLButtonElement).disabled = true;
     ($('stop') as HTMLButtonElement).disabled = true;
-    // What the player changed while it played, and where they stopped it, so a replay does the same
-    if (recipe && !replaying) {
+    paused = false;
+    $('start').textContent = 'Run';
+    // What the player changed while it played, and where they stopped it
+    if (recipe) {
       if (changes.length) recipe.changes = changes;
       if (m.ended === 'player') recipe.stopRound = m.rounds;
     }
@@ -546,18 +488,9 @@ function receive(m: FromSim): void {
     if ((m.ended === 'time' || m.ended === 'player') && last) keep(last.score);
     const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };
-    $<HTMLButtonElement>('save-run').disabled = false;
-    // A replay should end as the run did when it was saved
-    let again = '';
-    if (replaying?.result && last) {
-      const same = replaying.result.points === last.score.total && replaying.result.drones === last.totals.drones;
-      again = same ? ' The replay ended exactly as the saved run did.'
-        : ` The replay ended differently from the saved run (${num(replaying.result.points)} points then, ${num(last.score.total)} now)` +
-          (replaying.game !== __GAME__ ? `: it was saved with an earlier build of the game (${replaying.game}).` : '.');
-    }
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
-      (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' + again +
-      ' Look back with the slider, or save the run to replay it later.' + levelled);
+      (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' +
+      ' Look back with the slider, or press Run to play the deck again.' + levelled);
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
 }
 
@@ -582,7 +515,7 @@ function render(): void {
   const t = last;
   const day = t ? t.time / 1440 : 0;
   if (t && !paused && $('status').textContent?.startsWith('Starting')) status('Running.');
-  if (t && paused && running && !/^(Updated|Launched|Couldn't)/.test($('status').textContent ?? '')) status('Paused. Look back now: the day slider, the explorers and "Why it stalled" are open until you resume.');
+  if (t && paused && running && !/^(Updated|Launched|Couldn't)/.test($('status').textContent ?? '')) status('Paused. Look back now: the day slider, the explorers and "Why it stalled" are open until you press Run.');
   document.body.classList.toggle('live', !reviewOpen());
   const len = setup?.days ?? null;
   $('progress-bar').style.width = len ? `${Math.min(100, day / len * 100)}%` : '0';
