@@ -379,8 +379,8 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 /* While the game plays, looking back is closed: pause or stop it to look back */
 body.live .review-only { display: none; }
 body.live .review-note[hidden] { display: block; }
-body.live .lookback .review-note[hidden] { display: inline; }
-body.live .lookback > :not(label):not(.review-note) { display: none; }
+/* The speed slider while the game plays; the look-back slider in its place while it's paused or over */
+body.looking-back #speed-row, body:not(.looking-back) #lookback { display: none; }
 /* The workshop is left by saving or cancelling: no menu while a card is open */
 body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidden; }
 #start { min-width: 5.2em; }   /* Run and Pause take the same room, so the buttons beside it stay put */

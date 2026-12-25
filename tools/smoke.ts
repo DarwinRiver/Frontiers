@@ -43,6 +43,11 @@ async function playDays(p: Page, n: number): Promise<void> {
   await statusIs(p, /You stopped the game/, 60000);
 }
 
+/** Sets the speed slider: 0 is 0.1 days a second, 10 one, 20 ten, 31 as fast as it goes */
+const setSpeed = (p: Page, v: number) => p.evaluate(v => { const s = document.querySelector('#speed-slider') as HTMLInputElement; s.value = String(v); s.dispatchEvent(new Event('input')); }, v);
+/** Moves the look-back slider all the way right: back to now */
+const backToNow = (p: Page) => p.evaluate(() => { const s = document.querySelector('#day-slider') as HTMLInputElement; s.value = s.max; s.dispatchEvent(new Event('input')); });
+
 /** Goes to one of the site's pages, as its menu does */
 /** Adds a sample card through the + card at the end of the deck */
 async function addSample(p: Page, label: string): Promise<void> {
@@ -149,7 +154,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.locator('#days, #save-run, #open-run, #pause').count() === 0 && await p.getAttribute('#seed', 'placeholder') === 'Star system',
       'the run bar has no days, save run, open run or separate pause, and the star system box reads "Star system"');
     await p.fill('#seed', '1');
-    await p.click('text=Max');
+    check(await p.isVisible('#speed-slider') && !(await p.isVisible('#day-slider')) && await p.locator('#day-now, #speeds').count() === 0,
+      'the speed slider shows before a game, in place of the look-back slider, and there is no Back to now button');
+    await setSpeed(p, 31);
+    check(await p.textContent('#speed-label') === 'As fast as it goes', 'the speed slider\'s last step runs as fast as it goes');
     await p.click('#start');
     check(await p.textContent('#start') === 'Pause', 'Run turns into Pause while the game plays');
     await playDays(p, 20);
@@ -190,7 +198,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       check(await p.locator('#ch-idle svg').count() === 1 && /Longest: drone/.test(tipText ?? '') && /^Drone \d+/.test((await p.textContent('#inspect h2')) ?? ''),
         'the inactive-drones chart names the longest and follows one');
       check(await p.isVisible('#page-drones'), 'following a drone goes to the drones page');
-      await p.click('#day-now');
+      await backToNow(p);
       await go(p, 'diagnostics');
     }
     // How long things wait: ask about bodies, then offers; each gets an answer and a chart
@@ -245,7 +253,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(g => (document.querySelector('#ex-note')!.textContent ?? '').startsWith(`${g} at`), good, { timeout: 10000 });
     check(await p.locator('#ch-ex-units svg, #ch-ex-price svg').count() >= 1 && await p.locator('#ex-flows tbody tr').count() >= 1,
       `the market explorer follows ${good} over the run, with who traded it by function`);
-    await p.click('#day-now');
+    await backToNow(p);
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
     // The production page: every good, how many exist, and a click opens its market
     await go(p, 'production');
@@ -305,7 +313,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
 
     // A game with no limit: looking back opens only while paused or stopped; code can be updated
     // and cards launched while it plays; Stop ends it
-    await p.click('#speeds button:has-text("10 days/s")');
+    await setSpeed(p, 20);
+    check(await p.textContent('#speed-label') === '10 days/s', `the speed slider is logarithmic ("${await p.textContent('#speed-label')}")`);
     await p.click('#start');
     await p.waitForFunction(() => document.body.classList.contains('live'), null, { timeout: 30000 });
     await go(p, 'diagnostics');
@@ -316,6 +325,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#start');
     await p.waitForFunction(() => !document.body.classList.contains('live'));
     check(await p.textContent('#start') === 'Run', 'pausing turns the button back into Run');
+    check(await p.isVisible('#day-slider') && !(await p.isVisible('#speed-slider')), 'pausing swaps the speed slider for the look-back slider');
     check(await p.isVisible('#findings-card') && await p.isEnabled('#day-slider'), 'pausing opens looking back');
     // Looking back at the first day: the score, events and charts are as they stood then (#99)
     await p.evaluate(() => { const s = document.querySelector('#day-slider') as HTMLInputElement; s.value = '0'; s.dispatchEvent(new Event('input')); });
@@ -324,7 +334,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const scoreThen = await p.textContent('#score-state') ?? '';
     check(/^at the end of /.test(scoreThen) && await p.isVisible('#feed-past') && !(await p.isVisible('#feed')),
       `looking back shows the score and events as they stood on that day ("${scoreThen}")`);
-    await p.click('#day-now');
+    await backToNow(p);
     check(await p.evaluate(() => (document.querySelector('#seed') as HTMLInputElement).readOnly) && !(await p.isEnabled('#dice')), 'the star system is locked while the game plays');
     await p.click('#start');
     // Saving a card while the game plays updates its company; a card added to the deck can be launched

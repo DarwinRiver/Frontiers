@@ -41,18 +41,20 @@
           </form>
       <div class="run-controls" role="group" aria-label="Speed">
             <button id="stop" type="button" disabled title="End the game here: its score is final, and you can look back at it">Stop</button>
-            <span class="speeds" id="speeds"></span>
           </div>
     </div>
     <div class="progress"><div id="progress-bar"></div></div>
+    <div class="lookback speed-row" id="speed-row">
+        <label for="speed-slider">Speed</label>
+        <input id="speed-slider" type="range" min="0" max="31" step="1" value="10" aria-describedby="speed-label" title="Slow on the left, fast on the right; all the way right runs as fast as it can">
+        <span id="speed-label" class="day-label">1 day/s</span>
+      </div>
     <div class="lookback" id="lookback">
         <label for="day-slider">Look back</label>
-        <span class="review-note note" hidden>Pause or stop the game to look back.</span>
         <button id="day-prev" type="button" aria-label="The day before" disabled>‹</button>
         <input id="day-slider" type="range" min="0" max="0" step="1" value="0" disabled aria-describedby="day-label">
         <button id="day-next" type="button" aria-label="The day after" disabled>›</button>
         <span id="day-label" class="day-label">Now</span>
-        <button id="day-now" type="button" disabled>Back to now</button>
       </div>
     <p id="status" class="status" role="status">Write a card in the workshop, build a deck, then press Run.</p>
   </div>
