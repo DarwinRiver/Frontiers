@@ -144,6 +144,8 @@ export interface Tick {
   score: Scorecard;
   /** The past day being looked at, or null for now: the map, tiles, table, inspector and market show that day */
   viewing: number | null;
+  /** Looking back: the events up to the end of the day being looked at, oldest first (at most a few hundred, trades left out) */
+  pastEvents?: GameEvent[];
   /** Days that have ended, which can be looked at */
   daysEnded: number;
   market: MarketRow[];

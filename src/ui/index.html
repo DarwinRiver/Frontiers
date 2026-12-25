@@ -161,15 +161,16 @@
           <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones.</p>
         </section>
     <section class="card feed-card">
-          <h2>Events</h2>
+          <h2 id="feed-title">Events</h2>
           <ol id="feed" class="feed" aria-live="off"></ol>
+          <ol id="feed-past" class="feed" hidden></ol>
         </section>
     <section class="card score-card" id="score-card">
           <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
           <div class="score-cols">
             <div><h3>Milestones</h3><p class="note" id="milestones-note">Full points if reached at the start, a quarter at the end</p><ol id="milestones" class="milestones"></ol></div>
-            <div><h3>Records</h3><p class="note">As the colony stands now; most score 100 points a doubling</p>
-              <table id="records" class="records"><thead><tr><th>Record</th><th>Now</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
+            <div><h3>Records</h3><p class="note">As the colony stands <span data-now="now" data-past="at the end of {day}">now</span>; most score 100 points a doubling</p>
+              <table id="records" class="records"><thead><tr><th>Record</th><th><span data-now="Now" data-past="{day}">Now</span></th><th class="n">Points</th></tr></thead><tbody></tbody></table>
               <h3>Earlier runs</h3><p class="note" id="results-note">Runs in the same star system and of the same length, kept in this browser.</p>
               <table id="results" class="records"><thead><tr><th>When</th><th>Deck</th><th>Best company</th><th class="n">Points</th></tr></thead><tbody></tbody></table>
             </div>
@@ -195,11 +196,11 @@
           <div class="ex-legend" id="lg-fleet-trade"></div><div class="ex-chart" id="ch-fleet-trade" aria-label="Credits traded by company, a day"></div></section>
     <section class="card" id="fleet-output-card" hidden><h2>Output by company</h2><p class="note">Goods each company's drones made each day, weighted by tier</p>
           <div class="ex-legend" id="lg-fleet-output"></div><div class="ex-chart" id="ch-fleet-output" aria-label="Goods made by company, a day"></div></section>
-    <section class="card" id="fleet-money-card" hidden><h2>Money by company</h2><p class="note">Credits each company holds now (only arrivals add to the total)</p>
+    <section class="card" id="fleet-money-card" hidden><h2>Money by company</h2><p class="note">Credits each company holds <span data-now="now" data-past="at the end of {day}">now</span> (only arrivals add to the total)</p>
           <div class="ex-chart" id="ch-fleet-money" aria-label="Credits held by company"></div></section>
     <section class="card"><h2>Drones by function</h2><p class="note">Working drones at the end of each day</p>
           <div class="ex-legend" id="lg-roles"></div><div class="ex-chart" id="ch-roles" aria-label="Working drones by function, a day"></div></section>
-    <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by the function each drone runs, now (the total never changes)</p>
+    <section class="card"><h2>Where the money is</h2><p class="note">Credits held, by the function each drone runs, <span data-now="now" data-past="at the end of {day}">now</span> (the total never changes)</p>
           <div class="ex-chart" id="ch-money" aria-label="Credits held by function"></div></section>
     <section class="card"><h2>Market volume</h2><p class="note">Credits traded a day: how fast money goes round</p>
           <div class="ex-chart" id="ch-volume" aria-label="Credits traded a day"></div></section>
@@ -215,7 +216,7 @@
   <section class="page" id="page-production" data-title="Production">
     <header class="page-header" style="--scene: url('img/headers/economy.webp')">
       <div class="page-head-in"><h1 class="page-title">Production</h1>
-        <p class="page-subtitle">Every pathway from ore to equipment, left to right. The number on each item is how many exist now, in drones' holds or fitted. Hover an item to trace it, click it to open its market.</p></div>
+        <p class="page-subtitle">Every pathway from ore to equipment, left to right. The number on each item is how many exist <span data-now="now" data-past="at the end of {day}">now</span>, in drones' holds or fitted. Hover an item to trace it, click it to open its market.</p></div>
     </header>
     <div class="page-body">
       <p class="tm-legend"><span class="k-ore">Ore</span><span class="k-refined">Refined</span><span class="k-part">Part</span><span class="k-equipment">Equipment</span></p>
@@ -288,7 +289,7 @@
           <table id="co-partners" class="records"><thead><tr><th>Company</th><th class="n">Sold to it</th><th class="n">Bought from it</th></tr></thead><tbody></tbody></table></section>
     <section class="card"><h2>Holdings</h2><p class="note">What its working drones hold, and the modules fitted to them</p>
           <div id="co-holdings"></div></section>
-    <section class="card wide"><h2>Standing orders now</h2><p class="note">Click an order for its drone's page</p>
+    <section class="card wide"><h2>Standing orders <span data-now="now" data-past="at the end of {day}">now</span></h2><p class="note">Click an order for its drone's page</p>
           <div class="table-scroll"><table id="co-orders" class="records"><thead><tr><th class="n">Drone</th><th>Side</th><th>Good</th><th>Where</th><th class="n">Price</th><th class="n" title="How many it would trade now, if a counterpart came: an offer's units for sale, a bid's units it has room and credits for">Units now</th></tr></thead><tbody></tbody></table></div>
           <p class="note" id="co-orders-note"></p></section>
     <section class="card wide"><h2>Drones</h2><p class="note">Click a drone for its own page: inside it, its trades, and its whole run.</p>
@@ -356,7 +357,7 @@
     <section class="card waits-card review-only" id="waits-card">
           <h2>How long things wait</h2>
           <p class="note">Every kind of wait at a glance. Time lost is how many waited times how long, so 10 units waiting 3 days is 30 unit-days; compare it within a row's kind. Ask about one to see it in detail below</p>
-          <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th>Waiting now</th><th>Half within</th><th>1 in 10 over</th>
+          <div class="table-wrap overview-wrap"><table id="wq-overview"><thead><tr><th>What waits</th><th><span data-now="Waiting now" data-past="Waiting at the end of {day}">Waiting now</span></th><th>Half within</th><th>1 in 10 over</th>
             <th>Waiting at each day's end</th><th>Time lost</th><th>Lost most on</th><th></th></tr></thead><tbody></tbody></table></div>
           <h3 id="wq-ask">Ask about one</h3>
           <p class="question">How long do <select id="wq-kind" aria-label="What waits">

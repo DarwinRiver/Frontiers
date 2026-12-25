@@ -3,7 +3,8 @@
 // runs in the simulation worker, the balance tool and tests.
 import { GOODS, type Good } from '../engine/data.ts';
 import type { Sim } from '../engine/sim.ts';
-import { weighted, type RunStats } from './stats.ts';
+import type { DaySnapshot, DroneDay } from './history.ts';
+import { tierOf, weighted, type DayRow, type RunStats } from './stats.ts';
 
 /** A milestone reached at the very end of a run is still worth this share of its points */
 export const LATE_SHARE = 0.25;
@@ -107,6 +108,28 @@ export const STEADY_SHARE = 0.1;
 /** Days in a month, for the units of the records over the whole game */
 const MONTH = 30;
 
+/** A company's figures for its standing */
+interface Standing { f: number; working: number; credits: number; volume: number; output: number; tier: number }
+
+/** Credits traded, goods made (weighted by tier) and days of steady trade over some day rows, the colony's and each company's (#94) */
+export function totals(rows: DayRow[]): { volume: number; output: number; steady: number; fleetVolume: number[]; fleetOutput: number[] } {
+  const s = { volume: 0, output: 0, steady: 0, fleetVolume: [] as number[], fleetOutput: [] as number[] };
+  let bestWeek = 0;
+  rows.forEach((r, i) => {
+    s.volume += r.volume;
+    s.output += weighted(r.made);
+    let week = 0;
+    for (let k = Math.max(0, i - 6); k <= i; k++) week += rows[k].volume;
+    bestWeek = Math.max(bestWeek, week / Math.min(7, i + 1));
+    if (r.volume > 0 && r.volume >= bestWeek * STEADY_SHARE) s.steady++;
+    r.fleets?.forEach((fd, f) => {
+      s.fleetVolume[f] = (s.fleetVolume[f] ?? 0) + fd.volume;
+      s.fleetOutput[f] = (s.fleetOutput[f] ?? 0) + fd.output;
+    });
+  });
+  return s;
+}
+
 export class Scorer {
   private sim: Sim;
   private stats: RunStats;
@@ -160,23 +183,64 @@ export class Scorer {
   /** The scorecard as it stands (final once the run is over) */
   card(): Scorecard {
     const { sim } = this;
+    // Market volume, output and steady trade: over the whole game's finished days
+    this.tally();
+    const places = new Set<number>();
+    for (const d of sim.drones) if (d.hull > 0 && d.place !== null) places.add(d.place);
+    const fleets: Standing[] = [];
+    for (let f = 0; f < sim.fleets; f++) {
+      let working = 0, cents = 0;
+      for (const d of sim.drones) if (d.fleet === f) { if (isWorking(d)) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
+      fleets.push({ f, working, credits: cents / 100, volume: this.sum.fleetVolume[f] ?? 0, output: this.sum.fleetOutput[f] ?? 0,
+        tier: tierOf(sim.stats.madeBy[f] ?? {}) });
+    }
+    return this.compose({ time: Infinity, working: this.countWorking(), volume: this.sum.volume, output: this.sum.output, steady: this.sum.steady,
+      surveyed: sim.surveyed, reach: places.size, made: sim.stats.made, fleets, final: sim.over });
+  }
+
+  /**
+   * The scorecard as it stood at the end of a past day (#99), from that day's
+   * snapshot, the day rows up to it and when each body was first surveyed
+   */
+  cardAt(day: number, snap: DaySnapshot, surveyedAt: Map<number, number>): Scorecard {
+    const { sim } = this, end = (day + 1) * 1440;
+    const rows = this.stats.rows.slice(0, day + 1);
+    const t = totals(rows);
+    const made: Record<string, number> = {};
+    for (const r of rows) for (const [g, n] of Object.entries(r.made)) made[g] = (made[g] ?? 0) + n;
+    const working = (x: DroneDay) => x.hull > 0 && x.modules.some(([g]) => !g.startsWith('engine'));
+    const places = new Set<number>();
+    for (const x of snap.drones) if (x.hull > 0 && x.place !== null) places.add(x.place);
+    const surveyed = new Set([...surveyedAt].filter(([, at]) => at < end).map(([b]) => b));
+    const last = rows[rows.length - 1];
+    const fleets: Standing[] = [];
+    for (let f = 0; f < sim.fleets; f++) {
+      if ((sim.companies[f].day ?? 0) > day) continue;       // not yet arrived
+      let n = 0, cents = 0;
+      for (const x of snap.drones) if (sim.drones[x.id].fleet === f) { if (working(x)) n++; cents += x.cents; }
+      fleets.push({ f, working: n, credits: cents / 100, volume: t.fleetVolume[f] ?? 0, output: t.fleetOutput[f] ?? 0,
+        tier: last?.fleets?.[f]?.tier ?? (sim.fleets === 1 ? tierOf(made) : 0) });
+    }
+    return this.compose({ time: end, working: snap.drones.filter(working).length, volume: t.volume, output: t.output, steady: t.steady,
+      surveyed, reach: places.size, made, fleets, final: false });
+  }
+
+  /** A scorecard from the colony's figures: milestones reached before `time` count */
+  private compose(v: { time: number; working: number; volume: number; output: number; steady: number; surveyed: Set<number>;
+    reach: number; made: Record<string, number>; fleets: Standing[]; final: boolean }): Scorecard {
+    const { sim } = this;
     const milestones: MilestoneScore[] = MILESTONES.map(m => {
-      const time = this.reached.get(m.id);
+      const at = this.reached.get(m.id);
+      const time = at !== undefined && at < v.time ? at : undefined;
       return { id: m.id, name: m.name, max: m.points, points: time === undefined ? 0 : this.worth(m.points, time),
         ...(time === undefined ? {} : { time }), ...(m.locked ? { locked: m.locked } : {}) };
     });
-
-    // Market volume, output and steady trade: over the whole game's finished days
-    this.tally();
-    const { volume, output, steady } = this.sum;
-
-    const working = this.countWorking();
-    const places = new Set<number>();
-    for (const d of sim.drones) if (d.hull > 0 && d.place !== null) places.add(d.place);
-    const others = sim.surveyed.size - (sim.surveyed.has(sim.world.arrival) ? 1 : 0);
-    const variety = Object.values(sim.stats.made).filter(k => k > 0).length;
+    const { working, volume, output, steady } = v;
+    const others = v.surveyed.size - (v.surveyed.has(sim.world.arrival) ? 1 : 0);
+    const variety = Object.values(v.made).filter(k => k > 0).length;
     // Highest tier of goods made
-    const tier = Math.max(0, ...Object.keys(sim.stats.made).filter(g => sim.stats.made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
+    const tier = tierOf(v.made);
+    const places = { size: v.reach };
 
     const records: RecordScore[] = [
       { id: 'population', name: 'Population', how: 'working drones now; 100 points each time the starting six double',
@@ -197,8 +261,8 @@ export class Scorer {
         value: tier, shown: `tier ${tier}`, points: 100 * tier },
     ];
     const total = milestones.reduce((a, m) => a + m.points, 0) + records.reduce((a, r) => a + r.points, 0);
-    const card: Scorecard = { total, milestones, records, final: sim.over };
-    card.fleets = this.standings();
+    const card: Scorecard = { total, milestones, records, final: v.final };
+    card.fleets = this.standings(v.fleets);
     return card;
   }
 
@@ -227,17 +291,11 @@ export class Scorer {
    * traded and the goods it has made over the whole game, and the highest
    * tier it has made, each scored as the colony's records are
    */
-  private standings(): FleetStanding[] {
+  private standings(list: Standing[]): FleetStanding[] {
     const { sim } = this;
     const out: FleetStanding[] = [];
-    for (let f = 0; f < sim.fleets; f++) {
-      let working = 0, cents = 0;
-      for (const d of sim.drones) if (d.fleet === f) { if (isWorking(d)) working++; cents += d.cents + (sim.launching.get(d.id) ?? 0); }
-      const credits = cents / 100;
+    for (const { f, working, credits, volume, output, tier } of list) {
       const started = sim.companies[f].start === undefined ? sim.scenario.fleet.length : 1;
-      const volume = this.sum.fleetVolume[f] ?? 0, output = this.sum.fleetOutput[f] ?? 0;
-      const made = sim.stats.madeBy[f] ?? {};
-      const tier = Math.max(0, ...Object.keys(made).filter(g => made[g] > 0).map(g => GOODS[g as Good]?.tier ?? 1));
       const records: RecordScore[] = [
         { id: 'population', name: 'Population', how: `its working drones; 100 points each time the ${started === 1 ? 'drone it started with doubles' : `${started} drones it started with double`}`,
           value: working, shown: `${n(working)} drones`, points: doubling(working, started) },

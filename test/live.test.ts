@@ -151,3 +151,40 @@ test('a saved game with no limit keeps the changes made in play and where it was
   // A replaced card's new name must be text
   assert.match((parseRunFile(JSON.stringify({ ...base, changes: [{ round: 1, type: 'code', fleet: 0, source: fixed, name: 7 }] })) as { why: string }).why, /changes made during play/);
 });
+
+test('looking back at a past day shows everything as it stood at the end of that day (#99)', async () => {
+  const { programs } = loadSamples();
+  const sim = new Sim({ seed: 'past', scenario: FIRST_LANDING, days: 20, companies: [{ start: 'miner' }, { start: 'refiner' }] });
+  const stats = new RunStats(sim), scorer = new Scorer(sim, stats), history = new History(sim);
+  const view = new LiveView(sim, stats, scorer, history);
+  view.company = 0;
+  // What the page showed live as each day ended
+  const seen: { day: number; records: unknown; standings: unknown; stock: unknown; made: Record<string, number>; mined: unknown; surveyed: number[]; company: unknown }[] = [];
+  const brief = (c: NonNullable<ReturnType<LiveView['tick']>['company']>) => ({ working: c.working, launched: c.launched, cargo: c.cargo, modules: c.modules,
+    orders: c.orders.filter(o => o.units > 0).length, goods: c.goods.map(g => [g.good, g.bought, g.sold]) });
+  await runFleets(sim, [programs['deep-vein'], programs['crucible']], { newWorker: nodeWorker, onRound: () => {
+    const before = history.days.length;
+    stats.update(); history.update(); scorer.update();
+    if (history.days.length === before || sim.over) return;
+    const t = view.tick(false, false);
+    seen.push({ day: history.days.length - 1, records: t.score.records, standings: t.score.fleets!.map(f => f.records), stock: t.stock, made: t.made, mined: t.mined,
+      surveyed: [...t.surveyed].sort((a, b) => a - b), company: brief(t.company!) });
+  } });
+  assert.ok(seen.length >= 15, `${seen.length} days seen`);
+  assert.ok(history.trades.length > 0 && Object.keys(seen[seen.length - 1].made).length > 0, 'the colony traded and made goods');
+  view.inspecting = 0; view.exploring = { place: sim.world.arrival, good: 'ice' };
+  for (const s of seen) {
+    view.viewing = s.day;
+    const t = view.tick(true, true);
+    assert.equal(t.viewing, s.day);
+    assert.deepEqual(t.score.records, s.records, `the colony's records on day ${s.day}`);
+    assert.deepEqual(t.score.fleets!.map(f => f.records), s.standings, `the standings on day ${s.day}`);
+    assert.deepEqual([t.stock, t.made, t.mined], [s.stock, s.made, s.mined], `the goods that existed, were made and were mined by day ${s.day}`);
+    assert.deepEqual([...t.surveyed].sort((a, b) => a - b), s.surveyed, `the bodies surveyed by day ${s.day}`);
+    assert.deepEqual(brief(t.company!), s.company, `the company page on day ${s.day}`);
+    // The time series stop at the day
+    assert.ok(t.activity.length === s.day + 1 && t.inaction.length <= s.day + 1 && t.explorer!.days.length === s.day + 1, `the charts stop at day ${s.day}`);
+    assert.ok(t.droneHistory!.days.every(d => d.day <= s.day) && t.waits.byDay.length <= s.day + 1);
+    assert.ok((t.pastEvents ?? []).every(e => e.time < (s.day + 1) * 1440) && t.score.milestones.every(m => m.time === undefined || m.time < (s.day + 1) * 1440));
+  }
+});
