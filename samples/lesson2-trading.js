@@ -31,7 +31,7 @@
 // the Economy menu, once you pause or the game ends) says just that. A good
 // only sells if someone needs it: the first TRY THIS below gives fuel a buyer.
 //
-// TRY THIS (Edit a card on the Deck page, change it, Save, and press Run)
+// TRY THIS (Edit a card on the Colony page, change it, Save, and press Run)
 // - Look: the Where the money is chart shows credits moving from the
 //   refiner to the miner. Click each in the Drones table to see their logs.
 // - Prices: raise ICE_PRICE to 8. The refiner can now afford much less ice:

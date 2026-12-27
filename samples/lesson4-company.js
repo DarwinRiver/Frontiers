@@ -40,7 +40,7 @@
 // (WORN_RICH), and drops its markup.
 //
 // TRY THIS
-// - Play it in a deck: on the Deck page pick "Specialists" under Sample
+// - Play it in a deck: on the Colony page pick "Specialists" under Sample
 //   deck, Remove Deep Vein Mining, then press the + card at the end of the
 //   deck and add the sample "Lesson 4: Ore Company". Press Run. The Companies table under the score shows how your company does
 //   against the others, and Trade by company (on the Trends page) shows

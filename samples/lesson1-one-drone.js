@@ -28,7 +28,7 @@
 // With nobody to buy its ice, the miner's hold is full by the end of the
 // first day and there is nothing more to see: press Stop after a few days.
 //
-// TRY THIS (Edit the card on the Deck page, change it, Save, and press Run; Max speed is fine)
+// TRY THIS (Edit the card on the Colony page, change it, Save, and press Run; Max speed is fine)
 // - Look: click the miner in the Drones table. Its log shows what
 //   console.log printed, and its hold fills with ice.
 // - Variables: change 'ice' to 'ferrite'. The Ore left chart shows which

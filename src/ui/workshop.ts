@@ -245,7 +245,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
 
   /**
    * A card's whole image, both sides, as the PNG that carries its program (drawn once per program):
-   * shown full size on the Deck page, so copying or saving it from the browser gives a card that loads
+   * shown full size on the Colony page, so copying or saving it from the browser gives a card that loads
    */
   const images = new Map<string, Promise<{ blob: Blob; url: string } | null>>();
   function cardImage(code: string): Promise<{ blob: Blob; url: string } | null> {
@@ -272,7 +272,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     try {
       const image = cardImage(code).then(i => { if (!i) throw new Error('the card could not be drawn'); return i.blob; });
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
-      tell(`Copied the card ${nameOf(code)}: paste it into a message or document. Its code is in the picture, so anyone can load it on the Deck page.`);
+      tell(`Copied the card ${nameOf(code)}: paste it into a message or document. Its code is in the picture, so anyone can load it on the Colony page.`);
     } catch (e) {
       tell(`Couldn't copy ${nameOf(code)} (${e instanceof Error ? e.message : String(e)}): right-click the card and choose Copy image, or Save card.`, 'error');
     }
@@ -547,7 +547,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     if (clash) { fail(`The deck already has a card named ${n}. Every card in a deck is a different company: give this one a name of its own in its "// @name" line.`); return; }
     let message: string;
     if (editingId === null) {
-      if (deck.length >= MAX_DECK) { fail(`The deck already holds ${MAX_DECK} cards: remove one on the Deck page first.`); return; }
+      if (deck.length >= MAX_DECK) { fail(`The deck already holds ${MAX_DECK} cards: remove one on the Colony page first.`); return; }
       deck.push(entry(code));
       message = `Added ${n} to the deck.`;
     } else {
