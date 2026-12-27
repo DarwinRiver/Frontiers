@@ -51,7 +51,7 @@ async function company(me) {
 - **Looking is free.** Reading `me.cargo`, `me.market()` or `world.bodies` takes no time.
 - **Each drone runs its own copy of your program.** Variables outside its function belong to that drone alone, like a sample card's price list: drones learn about each other only through the market (orders, bids, contracts, recent trades and surveys for sale). A new drone gets its identity from the drone that launched it, so the identity can say what job it's for. `Math.random()` gives each drone its own numbers, and the world and everything the market shows are read-only.
 - **Mistakes stop only the drone that made them.** Its log and the event feed say why, with the line number. An endless loop (more than a second of thinking without an action) stops that company's program and names the drone.
-- `console.log(...)` writes to the drone's log, which the inspector shows (click the drone in the Drones table). `Math.random()` is seeded, so the same star system and program always play the same game.
+- `console.log(...)` writes to the drone's log, which the drone's page shows (open it from its company's page, or from the drone table on the Overview page). `Math.random()` is seeded, so the same star system and program always play the same game.
 
 ### Card fields
 
@@ -247,7 +247,7 @@ A game is played by a **deck** of up to 20 cards, built on the **Deck** page. Ea
 - **A mistake stops only its own company.** If one company's program loops forever, its drones wait out the run and the others play on.
 - **Money comes in with companies:** 1,000 credits each, when it arrives. Otherwise it's fixed. A company that sells well ends up with credits the others no longer have.
 - **The score** counts the whole colony; the Companies table under the score gives each company its own line.
-- **Looking at one company:** the Trends page (in the Economy menu) charts each company's drones, trade and output a day (past six companies, the rest share one grey band), and the Drones page can show one company's drones. *Why it stalled* names companies that never traded, stopped trading, never grew, have no working drones left or hold most of the money, with a button to their drones.
+- **Looking at one company:** the Trends page (in the Economy menu) charts each company's drones, trade and output a day (past six companies, the rest share one grey band), and the drone table on the Overview page can show one company's drones. *Why it stalled* names companies that never traded, stopped trading, never grew, have no working drones left or hold most of the money, with a button to their drones.
 - **Keep money moving.** Every company sells to the next one down the chain, so credits pile up with whoever is at the start of it, usually the miners. A company that only earns leaves the others too poor to buy, and the colony stalls. A rich company should spend: grow, replace worn modules early, upgrade, or sell for less. In play tests, spending cut the Specialists deck's early stalls from half of its runs to one in six.
 - **Results are kept in this browser.** The Colony page lists the deck's earlier runs, best first, whatever their star system; the scorecard lists every deck's runs in the same star system and of the same length (games with no limit are compared with each other, however long each played), so you can compare decks.
 - **A card's level** (shown on it) is the colony's level in a game it played in.

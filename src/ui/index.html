@@ -23,7 +23,6 @@
           <a href="#economy" data-page="economy">Trends <small>drones, money, output over time</small></a>
           <a href="#production" data-page="production">Production <small>what makes what, and how many exist</small></a>
           <a href="#market" data-page="market">Market <small>order books and price history</small></a>
-          <a href="#drones" data-page="drones">Drones <small>every drone, and inside each one</small></a>
           <a href="#diagnostics" data-page="diagnostics">Why it stalled <small>idle drones and wait times</small></a>
         </div></li>
       <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Learn</button>
@@ -73,7 +72,7 @@
       <ol class="steps">
         <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>On the <a href="#deck">Colony</a> page, add a new card or edit one: it opens in the workshop. A card is one company, whose drones all run your <code>company(me)</code>. Save it back to the deck, or download it as an image you can share.</p></li>
         <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose, for as long as you like. Update a card's code or launch a new one while it plays. Storms damage modules; drones wear out and must build their replacements.</p></li>
-        <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>Pause or stop the game to look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
+        <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>Pause or stop the game to look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#colony">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
       </ol>
       <p>New to programming the game? Begin with <a href="#lessons">Lesson 1</a>, and keep the <a href="#guide">players' guide</a> open beside you.</p>
     </div>
@@ -165,12 +164,23 @@
             <label class="check"><input id="whole" type="checkbox"> Whole system</label>
           </div>
           <div id="map" class="map"></div>
-          <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones.</p>
+          <p class="note">Dots are drones; dim bodies haven't been surveyed. Click a body to list its drones in the drone table.</p>
         </section>
     <section class="card feed-card">
           <h2 id="feed-title">Events</h2>
           <ol id="feed" class="feed" aria-live="off"></ol>
           <ol id="feed-past" class="feed" hidden></ol>
+        </section>
+    <section class="card drones-card">
+          <div class="card-head">
+            <h2>Drones</h2>
+            <select id="drone-company" aria-label="Which company's drones" hidden></select>
+            <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
+          </div>
+          <div class="table-wrap"><table id="drones"><thead><tr>
+            <th>#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th>
+          </tr></thead><tbody></tbody></table></div>
+          <p class="note" id="table-note"></p>
         </section>
     <section class="card score-card" id="score-card">
           <div class="card-head"><h2>Score</h2><div class="total"><span id="score-total">0</span> points <span id="score-state" class="note"></span></div></div>
@@ -308,25 +318,14 @@
   <section class="page" id="page-drones" data-title="Drones">
     <header class="page-header" style="--scene: url('img/headers/drones.webp')">
       <div class="page-head-in"><h1 class="page-title">Drones</h1>
-        <p class="page-subtitle">Every drone in the colony. Click one to see inside it and follow it over the run.</p></div>
+        <p class="page-subtitle">One drone: what it holds and does, and how it fared over the run. Open a drone from its company's page (Stats on its card) or from the drone table on the Overview page.</p></div>
     </header>
     <div class="page-body grid">
-    <section class="card drones-card">
-          <div class="card-head">
-            <h2>Drones</h2>
-            <select id="drone-company" aria-label="Which company's drones" hidden></select>
-            <input id="filter" type="search" placeholder="Filter: id, identity, place or doing" aria-label="Filter drones">
-          </div>
-          <div class="table-wrap"><table id="drones"><thead><tr>
-            <th>#</th><th>Identity</th><th>Where</th><th>Doing</th><th class="n">Hull</th><th class="n">Modules</th><th class="n">Credits</th>
-          </tr></thead><tbody></tbody></table></div>
-          <p class="note" id="table-note"></p>
-        </section>
-    <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p></section>
+    <section class="card inspect-card" id="inspect"><h2>Drone</h2><p class="note">Open a drone from its company's page (Stats on its card) or from the drone table on the Overview page.</p></section>
     <p class="review-note note" hidden>Pause or stop the game to look back: past days, the explorers and what went wrong open then.</p>
     <section class="card explorer-card review-only" id="drone-explorer">
           <div class="card-head"><h2 id="dx-title">Drone explorer</h2></div>
-          <p class="note" id="dx-note">Click a drone in the table to follow it over the whole run.</p>
+          <p class="note" id="dx-note">Open a drone to follow it over the whole run.</p>
           <div class="ex-cols" id="dx-charts" hidden>
             <div><h3>How it spent each day</h3><p class="note">Hours a day. Stuck: an action failed, or it waited with its hold full</p>
               <div class="ex-legend" id="lg-dx-act"></div><div class="ex-chart" id="ch-dx-act" aria-label="How the drone spent each day"></div></div>
