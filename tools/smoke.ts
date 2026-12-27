@@ -72,8 +72,13 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await context.addInitScript(() => { try { localStorage.setItem('dr-optout', '1'); } catch { /* storage off */ } });
     const p = await context.newPage();
     const errors: string[] = [];
-    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-    p.on('pageerror', e => errors.push(e.message));
+    let ignored = 0;
+    // Errors from Darwin River's feedback script (dr-feedback.js) and the service it reports to don't count:
+    // it isn't part of the game, it fails where its host is blocked, and the game runs without it
+    const feedback = (where = '') => /\/feedback\/|supabase\.co/.test(where);
+    p.on('console', m => { if (m.type() === 'error' && !feedback(m.location().url) && !feedback(m.text())) errors.push(m.text()); });
+    p.on('requestfailed', r => { if (feedback(r.url())) ignored++; });
+    p.on('pageerror', e => { if (!feedback(e.stack)) errors.push(e.message); });
     // "Discard your changes?" when cancelling an edited card: yes
     p.on('dialog', d => void d.accept());
     console.log(url ? `\nThe published site, ${url}:` : `\n${pages ? 'As GitHub Pages serves it (no headers; the service worker isolates the page)' : 'With the isolation headers'}:`);
@@ -428,7 +433,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       && /Replaced Loop with Pioneer Mining/.test(await p.textContent('#deck-note') ?? ''), 'Replace can put a sample card in a card\'s place');
     check(await p.locator('#scenario, #storms').count() === 0, 'the menu has no scenario or storms options');
 
-    check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+    check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}${ignored ? ` (ignored ${ignored} failed requests of the feedback script)` : ''}`);
   } finally {
     await browser.close();
     server?.close();
