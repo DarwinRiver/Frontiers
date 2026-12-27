@@ -160,7 +160,7 @@ test('looking back at a past day shows everything as it stood at the end of that
   view.company = 0;
   // What the page showed live as each day ended
   const seen: { day: number; records: unknown; standings: unknown; stock: unknown; made: Record<string, number>; mined: unknown; surveyed: number[]; company: unknown }[] = [];
-  const brief = (c: NonNullable<ReturnType<LiveView['tick']>['company']>) => ({ working: c.working, launched: c.launched, cargo: c.cargo, modules: c.modules,
+  const brief = (c: NonNullable<ReturnType<LiveView['tick']>['company']>) => ({ working: c.working, launched: c.launched, holdings: c.holdings,
     orders: c.orders.filter(o => o.units > 0).length, goods: c.goods.map(g => [g.good, g.bought, g.sold]) });
   await runFleets(sim, [programs['deep-vein'], programs['crucible']], { newWorker: nodeWorker, onRound: () => {
     const before = history.days.length;

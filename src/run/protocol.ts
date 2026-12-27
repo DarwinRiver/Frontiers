@@ -94,8 +94,8 @@ export interface CompanyReport {
   drones: DroneRow[];
   working: number; launched: number;
   credits: number;
-  /** What its working drones hold, and the modules fitted to them */
-  cargo: Record<string, number>; modules: Record<string, number>;
+  /** What its working drones held at the end of each day: units of each good (a drone's fitted modules are on its own page) */
+  holdings: { day: number; cargo: [string, number][] }[];
   goods: CompanyGood[];
   /** Credits it got from and paid to each company (its own: trades between its drones) */
   partners: { fleet: number; sold: number; bought: number }[];

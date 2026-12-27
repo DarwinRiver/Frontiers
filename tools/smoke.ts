@@ -195,6 +195,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => document.querySelectorAll('#co-drones tbody tr').length > 0, null, { timeout: 15000 });
     const coName = await p.textContent('#co-name');
     const goodsRows = await p.locator('#co-goods tbody tr').count();
+    check(await p.locator('#lg-co-hold').count() === 1 && !/Fitted modules/.test(await p.textContent('#page-company') ?? ''),
+      'the company page charts its holdings over time, without a list of fitted modules');
     check(coName === 'Deep Vein Mining' && goodsRows > 0 && await p.locator('#co-tiles .tile').count() === 6 && await p.locator('#ch-co-drones svg').count() === 1,
       `Stats on a card opens its company's page, with its market stats (${coName}, ${goodsRows} goods)`);
     const droneId = (await p.textContent('#co-drones tbody tr:first-child td:first-child'))!.trim();
@@ -269,7 +271,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
     // The drone page names its company, linking to the company's page, and charts what its hold carried
-    const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /empty at the end of every day/.test(await p.textContent('#ch-dx-hold') ?? '');
+    const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /held nothing at the end/.test(await p.textContent('#ch-dx-hold') ?? '');
     const company = (await p.textContent('#inspect .company-link'))?.trim();
     check(holdChart && /<dt>Company<\/dt>/.test(await p.innerHTML('#inspect')) && !/<dt>Fleet<\/dt>/.test(await p.innerHTML('#inspect')),
       `the drone page names its company (${company}) and charts its hold good by good`);

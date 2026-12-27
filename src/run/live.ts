@@ -172,11 +172,6 @@ export class LiveView {
     const { sim } = this, T = this.totalsTo((day + 1) * 1440);
     const mine = snap.drones.filter(x => sim.drones[x.id].fleet === f);
     const working = mine.filter(x => x.hull > 0);
-    const cargo: Record<string, number> = {}, modules: Record<string, number> = {};
-    for (const x of working) {
-      for (const [g, n] of x.cargo) if (n > 0) cargo[g] = (cargo[g] ?? 0) + n;
-      for (const [g] of x.modules) modules[g] = (modules[g] ?? 0) + 1;
-    }
     const orders: CompanyReport['orders'] = [];
     for (const x of working) for (const [side, good, cents, units, body] of x.orders ?? []) {
       if (orders.length >= 300) break;
@@ -189,8 +184,25 @@ export class LiveView {
       drones: [...working, ...mine.filter(x => x.hull <= 0)].slice(0, MAX_ROWS).map(x => this.pastRow(x)),
       working: working.length, launched: mine.length,
       credits: working.reduce((a, x) => a + x.cents, 0) / 100,
-      cargo, modules, orders,
+      holdings: this.holdingsTo(f, day + 1), orders,
     };
+  }
+
+  /** What a company's working drones held at the end of each of the first `upTo` days (ended days don't change, so they're kept) */
+  private held = new Map<number, CompanyReport['holdings']>();
+  private holdingsTo(f: number, upTo: number): CompanyReport['holdings'] {
+    let rows = this.held.get(f);
+    if (!rows) this.held.set(f, rows = []);
+    const { sim, history } = this;
+    for (let day = rows.length; day < history.days.length; day++) {
+      const n = new Map<string, number>();
+      for (const x of history.days[day].drones) {
+        if (x.hull <= 0 || sim.drones[x.id].fleet !== f) continue;
+        for (const [g, u] of x.cargo) n.set(g, (n.get(g) ?? 0) + u);
+      }
+      rows.push({ day, cargo: [...n] });
+    }
+    return rows.slice(0, upTo);
   }
 
   /** A company's trading in some totals: by good, with each company, and its share of the colony's */
@@ -216,11 +228,6 @@ export class LiveView {
     this.tally();
     const mine = sim.drones.filter(d => d.fleet === f);
     const working = mine.filter(d => d.hull > 0);
-    const cargo: Record<string, number> = {}, modules: Record<string, number> = {};
-    for (const d of working) {
-      for (const [g, n] of d.cargo) if (n > 0) cargo[g] = (cargo[g] ?? 0) + n;
-      for (const m of d.modules) { const g = goodOf(m.type, m.mk); modules[g] = (modules[g] ?? 0) + 1; }
-    }
     const orders: CompanyReport['orders'] = [];
     for (const d of working) for (const o of sim.market.ordersOf(d.id)) {
       if (orders.length >= 300) break;
@@ -234,7 +241,7 @@ export class LiveView {
       drones: [...working, ...mine.filter(d => d.hull <= 0)].slice(0, MAX_ROWS).map(d => this.row(d)),
       working: working.length, launched: mine.length,
       credits: working.reduce((a, d) => a + d.cents, 0) / 100,
-      cargo, modules, orders,
+      holdings: this.holdingsTo(f, this.history.days.length), orders,
     };
   }
 
