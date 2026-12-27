@@ -264,6 +264,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const traded = await p.locator('#market tbody tr').count();
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
+    // The drone page names its company, linking to the company's page, and charts what its hold carried
+    const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /empty at the end of every day/.test(await p.textContent('#ch-dx-hold') ?? '');
+    const company = (await p.textContent('#inspect .company-link'))?.trim();
+    check(holdChart && /<dt>Company<\/dt>/.test(await p.innerHTML('#inspect')) && !/<dt>Fleet<\/dt>/.test(await p.innerHTML('#inspect')),
+      `the drone page names its company (${company}) and charts its hold good by good`);
+    await p.click('#inspect .company-link');
+    await p.waitForSelector('#page-company:not([hidden])');
+    await p.waitForFunction(n => document.querySelector('#co-name')?.textContent === n, company, { timeout: 15000 });
+    check(true, 'the company on a drone page links to the company\'s page');
     // The market explorer follows a good chosen from the market panel
     await go(p, 'market');
     const good = (await p.locator('#market tbody tr').first().locator('td').nth(1).textContent())!;
