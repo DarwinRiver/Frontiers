@@ -659,8 +659,7 @@ function companyPage(t: Tick): void {
     return tr;
   }));
 
-  const list = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ');
-  $('co-holdings').innerHTML = `<h3>In its holds</h3><p>${list(r.cargo) || 'nothing'}</p><h3>Fitted modules</h3><p>${list(r.modules) || 'none'}</p>`;
+  holdChart('co-hold', r.holdings, marks, 'What its drones held');
 
   $('co-orders').querySelector('tbody')!.replaceChildren(...r.orders.map(o => {
     const tr = document.createElement('tr');
@@ -1344,6 +1343,28 @@ function inactionChart(t: Tick): void {
   $('idle-note').textContent = note;
 }
 
+/**
+ * What was held, day by day: stacked bars of the units of each good at the end of each day, the goods
+ * held most in colours of their own and the rest as other goods (`id`: the chart is ch-id, its legend lg-id)
+ */
+function holdChart(id: string, days: { day: number; cargo: [string, number][] }[], marks: Mark[], whose: string): void {
+  const held = new Map<string, number>();
+  for (const x of days) for (const [g, n] of x.cargo) held.set(g, (held.get(g) ?? 0) + n);
+  const goods = [...held].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+  const named = goods.length > COLOURS.length ? goods.slice(0, COLOURS.length - 1) : goods;
+  const rest = goods.length > named.length;
+  const series = [...named.map((g, i) => ({ name: g, colour: COLOURS[i] })), ...(rest ? [{ name: 'other goods', colour: GREY }] : [])];
+  legend($(`lg-${id}`), series);
+  if (busy(`ch-${id}`)) return;
+  stacked($(`ch-${id}`), days.map(x => {
+    const c = new Map(x.cargo);
+    const values = named.map(g => c.get(g) ?? 0);
+    if (rest) values.push([...c].filter(([g]) => !named.includes(g)).reduce((a, [, n]) => a + n, 0));
+    return { day: x.day, values };
+  }), series, { partial: -1, marks, unitWord: 'units', minStep: 1,
+    empty: days.length ? `${whose} held nothing at the end of any day.` : `${whose} appears once a day is over.` });
+}
+
 function droneExplorer(t: Tick): void {
   const h = t.droneHistory;
   $('dx-charts').hidden = !h;
@@ -1374,20 +1395,7 @@ function droneExplorer(t: Tick): void {
     { ...wearSeries[0], points: ended.map(x => ({ day: x.day, v: x.hull! * 100 })) },
     { ...wearSeries[1], points: ended.map(x => ({ day: x.day, v: x.modules === null || x.modules === undefined ? null : x.modules * 100 })) },
   ], { first, last: lastDay, marks, fmt: v => `${Math.round(v)}%`, empty: 'Its condition appears once a day is over.' });
-  // What it held: units of each good at the end of each day, the goods it held most in colours of their own, the rest as other
-  const held = new Map<string, number>();
-  for (const x of ended) for (const [g, n] of x.cargo ?? []) held.set(g, (held.get(g) ?? 0) + n);
-  const goods = [...held].sort((a, b) => b[1] - a[1]).map(([g]) => g);
-  const named = goods.length > COLOURS.length ? goods.slice(0, COLOURS.length - 1) : goods;
-  const rest = goods.length > named.length;
-  const holdSeries = [...named.map((g, i) => ({ name: g, colour: COLOURS[i] })), ...(rest ? [{ name: 'other goods', colour: GREY }] : [])];
-  legend($('lg-dx-hold'), holdSeries);
-  if (!busy('ch-dx-hold')) stacked($('ch-dx-hold'), ended.map(x => {
-    const c = new Map(x.cargo ?? []);
-    const values = named.map(g => c.get(g) ?? 0);
-    if (rest) values.push([...c].filter(([g]) => !named.includes(g)).reduce((a, [, n]) => a + n, 0));
-    return { day: x.day, values };
-  }), holdSeries, { partial: -1, marks, unitWord: 'units', minStep: 1, empty: ended.length ? 'Its hold has been empty at the end of every day.' : 'Its hold appears once a day is over.' });
+  holdChart('dx-hold', ended.map(x => ({ day: x.day, cargo: x.cargo ?? [] })), marks, 'Its hold');
   // In words: where its time and money went
   const total: Record<string, number> = {};
   for (const x of days) for (const [k, m] of Object.entries(x.activity)) total[k] = (total[k] ?? 0) + m!;
