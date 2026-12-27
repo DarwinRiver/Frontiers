@@ -326,7 +326,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-bar { flex-wrap: wrap; padding: 1em 0 .2em; }
 .deck-bar input[type=text] { width: 14em; }
 #deck-note.error { color: #e66; }
-.deck-grid { margin: .6em 0 1em; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1em; }
+.deck-grid { margin: .6em 0 1em; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1em; }
 #deck { display: contents; list-style: none; }
 .deck-add { display: flex; flex-direction: column; justify-content: center; min-height: 280px; padding: .6em; border: 2px dashed var(--line); border-radius: 6px; }
 .deck-add[hidden] { display: none; }
@@ -340,8 +340,12 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .deck-card { display: flex; flex-direction: column; gap: .35em; padding: .6em; border: 1px solid var(--line); border-top: 4px solid var(--company); border-radius: 6px; background: var(--panel, rgba(255,255,255,.03)); }
 .deck-card.error { border-color: #e66; }
-/* Both sides of the card, the picture that carries its program: copy or save it to share the company */
-.deck-image { width: 100%; aspect-ratio: 1500 / 1050; border-radius: 4px; background: #000; }
+/* A card shows one side at a time; the picture holds both, and touching it pans to the back */
+.card-view { display: block; width: 100%; aspect-ratio: 750 / 1050; overflow: hidden; border-radius: 6px; padding: 0; border: 0; background: #000; cursor: pointer; }
+.card-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.deck-image { display: block; width: 200%; height: auto; transition: transform .35s; }
+.card-view.back .deck-image { transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) { .deck-image { transition: none; } }
 .deck-head { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
 .deck-head .name { font-weight: 600; }
 .deck-head small { color: var(--muted); }

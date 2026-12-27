@@ -286,6 +286,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) tell(`Couldn't share ${nameOf(code)}: right-click the card and choose Copy image instead.`, 'error'); }
   }
 
+  /** The cards turned to their backs, kept when the deck is drawn again */
+  const turned = new Set<number>();
   function showDeck(): void {
     keepDeck();
     forgetImages();
@@ -294,10 +296,28 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       const li = document.createElement('li');
       li.className = 'deck-card';
       li.style.setProperty('--company', FLEET_COLOURS[i]);
+      // The card shows one side at a time: touching the front pans to the back (its code strip)
+      // and downloads the card, the picture that carries its program; touching again turns it back
+      const view = document.createElement('button');
+      view.type = 'button'; view.className = 'card-view';
+      view.title = 'Turn the card over (turning it to the back also downloads the card)';
       const img = document.createElement('img');
       img.className = 'deck-image'; img.alt = `The card ${nameOf(code)}, front and back`;
-      img.title = 'Both sides of the card, with its program in the code strip: copy or save the picture to share the company';
       void cardImage(code).then(i => { if (i) img.src = i.url; });
+      view.append(img);
+      const label = (back: boolean) => view.setAttribute('aria-label', back ? `Turn the card ${nameOf(code)} back to its front` : `Turn over the card ${nameOf(code)} and download it`);
+      if (turned.has(e.id)) { view.classList.add('back'); label(true); }
+      view.onclick = () => {
+        const back = view.classList.toggle('back');
+        if (back) turned.add(e.id); else turned.delete(e.id);
+        label(back);
+        if (back) void cardImage(code).then(i => {
+          if (!i) return;
+          const link = document.createElement('a');
+          link.href = i.url; link.download = cardFile(code); link.click();
+          tell(`Downloaded the card ${nameOf(code)} as ${cardFile(code)}: share the picture itself, and anyone can load it as the card.`);
+        });
+      };
       const head = document.createElement('div');
       head.className = 'deck-head';
       const sw = document.createElement('span');
@@ -328,12 +348,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       share.className = 'deck-tools deck-share';
       share.append(button('Copy card', `Copy the card ${nameOf(code)} to paste it elsewhere`, () => void copyCard(code)));
       if (canShareFiles()) share.append(button('Share…', `Share the card ${nameOf(code)}`, () => void shareCard(code)));
-      const save = document.createElement('a');
-      save.className = 'button'; save.textContent = 'Save card'; save.setAttribute('aria-label', `Save the card ${nameOf(code)} as a picture`);
-      save.download = cardFile(code);
-      void cardImage(code).then(i => { if (i) save.href = i.url; });
-      share.append(save);
-      li.append(img, head, tools, share);
+      li.append(view, head, tools, share);
       // Replace's choices: a card from the player's computer, or a sample
       if (choosing === e.id) {
         const box = document.createElement('div');

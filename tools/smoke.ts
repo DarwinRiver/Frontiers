@@ -281,15 +281,18 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(before >= 1 && companies === before + 1, `a card is added to the deck, each shown as its card (${before} → ${companies} companies)`);
     // Each card shows both sides as one full-size picture: saved (or copied) from the page, it loads as that card again
     const size = await p.$eval('#deck li:last-child img.deck-image', i => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight]);
-    const [shared] = await Promise.all([p.waitForEvent('download'), p.click('#deck li:last-child a[aria-label^="Save the card"]')]);
+    const [shared] = await Promise.all([p.waitForEvent('download'), p.click('#deck li:last-child .card-view')]);
+    const turned = await p.$eval('#deck li:last-child .card-view', v => v.classList.contains('back'));
+    await p.click('#deck li:last-child .card-view');
+    const front = await p.$eval('#deck li:last-child .card-view', v => !v.classList.contains('back'));
     if (await p.isVisible('#deck-plus')) await p.click('#deck-plus');
     const sharedFile = join(dir, shared.suggestedFilename());
     await shared.saveAs(sharedFile);
     await p.setInputFiles('#deck-file', sharedFile);
     await p.waitForFunction(() => /already has|Added|Couldn/.test(document.querySelector('#deck-note')?.textContent ?? ''), null, { timeout: 30000 });
-    check(size[0] === 1500 && size[1] === 1050 && /already has Gap Runners Trading/.test(await p.textContent('#deck-note') ?? '')
+    check(turned && front && size[0] === 1500 && size[1] === 1050 && /already has Gap Runners Trading/.test(await p.textContent('#deck-note') ?? '')
       && await p.locator('#deck li:last-child button[aria-label^="Copy the card"]').count() === 1,
-      `each card shows both sides as one picture (${size.join(' × ')}) with Copy card, and the picture saved from the page loads as the card: "${(await p.textContent('#deck-note'))?.slice(0, 200)}" (${shared.suggestedFilename()})`);
+      `each card shows its front (${front}), pans to the back (${turned}) and downloads when touched (picture ${size.join(' × ')}), has Copy card, and the downloaded card loads as the card: "${(await p.textContent('#deck-note'))?.slice(0, 200)}" (${shared.suggestedFilename()})`);
     await p.fill('#deck-name', 'Smoke deck');
     const [savedDeck] = await Promise.all([p.waitForEvent('download'), p.click('#save-deck')]);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
