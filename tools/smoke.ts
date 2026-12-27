@@ -68,6 +68,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
   const dir = mkdtempSync(join(tmpdir(), 'frontiers-smoke-'));
   try {
     const context = await browser.newContext({ acceptDownloads: true });
+    // Darwin River's gameplay counts (dr-feedback.js): opted out, so tests never send any
+    await context.addInitScript(() => { try { localStorage.setItem('dr-optout', '1'); } catch { /* storage off */ } });
     const p = await context.newPage();
     const errors: string[] = [];
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

@@ -12,6 +12,7 @@ import { FIRST_LANDING } from '../engine/scenario.ts';
 import { MAX_FLEETS } from '../engine/sim.ts';
 import { deckFileName, readDeck, writeDeck } from '../cards/deckfile.ts';
 import { currentPage, go } from './nav.ts';
+import * as Stats from './stats.ts';
 
 const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
 /** The most cards a deck can hold (#62) */
@@ -229,7 +230,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   plus.onclick = () => openAdd(true);
   $('deck-add-close').onclick = () => openAdd(false);
   $('deck-import').onclick = () => deckFile.click();
-  $('deck-new').onclick = () => { openAdd(false); edit(null); };
+  $('deck-new').onclick = () => { Stats.track('card_new'); openAdd(false); edit(null); };
 
   const deckName = $<HTMLInputElement>('deck-name');
   deckName.value = localStorage.getItem(DECK_NAME) ?? '';
@@ -446,6 +447,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   for (const d of sampleDecks) sampleDeck.add(new Option(d.name, d.name));
   sampleDeck.onchange = () => { const v = sampleDeck.value; sampleDeck.value = ''; if (v) openSampleDeck(v); };
   $('save-deck').onclick = () => {
+    Stats.track('deck_save', { cards: deck.length });
     const text = writeDeck(nameOfDeck(), deck.map(e => ({ name: nameOf(e.code), code: e.code })));
     download(new Blob([text], { type: 'application/json' }), deckFileName(nameOfDeck()));
     tell(`Saved ${deckFileName(nameOfDeck())}.`);
@@ -524,6 +526,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   };
   $('save-edit').onclick = () => {
     if (editingId === undefined) return;
+    Stats.track('card_save', { new: editingId === null });
     const code = textarea.value, n = nameOf(code);
     const clash = deck.find(e => e.id !== editingId && nameOf(e.code) === n);
     if (clash) { fail(`The deck already has a card named ${n}. Every card in a deck is a different company: give this one a name of its own in its "// @name" line.`); return; }
@@ -598,6 +601,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   input.onchange = () => { if (input.files?.[0]) void loadFile(input.files[0]); input.value = ''; };
   $('save-js').onclick = () => download(new Blob([textarea.value], { type: 'text/javascript' }), `${fileName()}.js`);
   $('save-card').onclick = async () => {
+    Stats.track('card_download');
     const c = document.createElement('canvas');
     try { await Cards.draw(c, textarea.value); } catch (e) { fail(e instanceof Error ? e.message : String(e)); return; }
     c.toBlob(blob => {

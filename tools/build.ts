@@ -31,7 +31,9 @@ const options: BuildOptions = {
 for (const f of ['style.css', 'coi.js']) copyFileSync(root + 'src/ui/' + f, out + f);
 // The page, with the players' guide rendered into its Guide page (its first heading is the page's own title)
 const guide = marked.parse(readFileSync(root + 'docs/guide.md', 'utf8').replace(/^# .*\n/, ''), { async: false });
-writeFileSync(out + 'index.html', readFileSync(root + 'src/ui/index.html', 'utf8').replace('<!-- GUIDE -->', guide));
+writeFileSync(out + 'index.html', readFileSync(root + 'src/ui/index.html', 'utf8').replace('<!-- GUIDE -->', guide)
+  // The build, sent with the feedback counts
+  .replace('data-version="GAME_VERSION"', `data-version="${game.replace(/[^\w .()-]/g, '')}"`));
 // The rendered pictures (tools/render/frontiers.py)
 cpSync(root + 'src/ui/img', out + 'img', { recursive: true });
 if (process.argv.includes('--watch')) await (await context(options)).watch();

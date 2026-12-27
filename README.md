@@ -33,4 +33,6 @@ npm run smoke    # drives the built game in Chromium both ways (needs Playwright
 
 GitHub Actions runs the type check, the tests, the build and the smoke test on every push and pull request (`.github/workflows/ci.yml`), and publishes `main` to GitHub Pages (`pages.yml`). Pages can't send the headers the game needs to share memory between its threads, so `src/ui/coi.js` adds them with a service worker.
 
+The page loads Darwin River's gameplay counts and feedback panel (`https://darwinriver.github.io/feedback/dr-feedback.js`, called through `src/ui/stats.ts`): a few counts such as games started and ended, never code or a player's own card names. What is recorded, and the opt-out, are at https://darwinriver.github.io/privacy.html. The smoke test opts out, so tests send nothing.
+
 The page has the workshop (write, load and save fleets as cards) and the run screen. The page, the simulation and the fleet's program each run on their own thread (`src/ui/`, `src/run/`, `src/fleet/`); cards are in `src/cards/`.

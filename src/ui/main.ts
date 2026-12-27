@@ -18,6 +18,7 @@ import { GOODS } from '../engine/data.ts';
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, maxOf, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
+import * as Stats from './stats.ts';
 import type { RunFile } from '../run/runfile.ts';
 import { LEVELS, cardLevel, levelOf, setLevel, withoutLevel } from '../cards/level.ts';
 
@@ -95,6 +96,7 @@ const workshop = initWorkshop(PROGRAMS, __DECKS__,
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => {
+  Stats.track('screen', { name: page });
   // The workshop opens only from the deck, with a card to edit (#78)
   if (page === 'workshop' && !workshop.editing()) { redirect('deck'); return; }
   // A company's stats page opens from its card or the standings, in a game
@@ -116,10 +118,12 @@ function lessonItem(title: string, text: string, label: string, act: () => void)
   return li;
 }
 /** A lesson of one company: its card as a deck of its own */
-const openCard = (file: string) => { workshop.openSampleCard(file); go('deck'); };
+const openCard = (file: string) => { Stats.track('lesson_open', { card: file }); workshop.openSampleCard(file); go('deck'); };
 /** A sample company: added to the deck */
-const addCard = (file: string) => { workshop.addSample(file); go('deck'); };
-const openDeck = (name: string) => { workshop.openSampleDeck(name); go('deck'); };
+const addCard = (file: string) => { Stats.track('sample_add', { card: file }); workshop.addSample(file); go('deck'); };
+const openDeck = (name: string) => { Stats.track('lesson_open', { deck: name }); workshop.openSampleDeck(name); go('deck'); };
+/** The sample cards' names: the only card names sent with the counts */
+const SAMPLE_NAMES = new Set(Object.values(PROGRAMS).map(code => describe(code).name));
 // The lessons in order: a lesson of one company is a card, one of several a deck
 const lessonNumber = (name: string) => Number(name.match(/^Lesson (\d+)/)?.[1] ?? 0);
 const lessons = [
@@ -331,6 +335,7 @@ function send(m: ToSim): void { worker?.postMessage(m); }
 /** The game being played: its recipe */
 let recipe: Omit<RunFile, 'result' | 'saved' | 'game' | 'format' | 'version'> | null = null;
 let ended: { ended: string } | null = null;
+let runStarted = 0;   // performance.now() when the game began (for the counts)
 
 function start(): void {
   // No limit: the game plays on until the player stops it
@@ -405,6 +410,10 @@ function launch(r: NonNullable<typeof recipe>): void {
   kept = false;
   const several = fleets.length > 1;
   for (const id of ['fleets-card', 'fleet-trade-card', 'fleet-output-card', 'fleet-money-card']) $(id).hidden = !several;
+  const samples = fleets.filter(f => SAMPLE_NAMES.has(f.name)).map(f => f.name);
+  runStarted = performance.now();
+  Stats.track('run_start', { companies: fleets.length, samples: samples.length, sample_names: samples,
+    own: fleets.length - samples.length, again: !!r.changes || r.stopRound !== undefined });
   send({ type: 'start', seed: setup.seed, days, fleets, speed, storms: setup.storms,
     ...(r.changes ? { changes: r.changes } : {}), ...(r.stopRound !== undefined ? { stopRound: r.stopRound } : {}) });
   showResults(null);
@@ -490,6 +499,13 @@ function receive(m: FromSim): void {
     if ((m.ended === 'time' || m.ended === 'player') && last) keep(last.score);
     const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };
+    const score = last?.score;
+    Stats.track('run_end', { ended: m.ended, companies: names.length, day: Math.floor((last?.time ?? 0) / 1440),
+      drones: last?.totals.drones ?? 0, launched: last?.totals.launched ?? 0, trades: last?.totals.trades ?? 0,
+      score: score?.total ?? 0, milestones: score?.milestones.filter(ms => ms.time !== undefined).length ?? 0,
+      stopped_drones: m.stopped.length, stopped_companies: m.fleets.filter(f => f.why).length,
+      seconds: Math.round((performance.now() - runStarted) / 1000) });
+    if (m.ended !== 'error') Stats.askFeedback('run_end', 'How was that game?');
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
       (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' +
       ' Look back with the slider, or press Run to play the deck again.' + levelled);
