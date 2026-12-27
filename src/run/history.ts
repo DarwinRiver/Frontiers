@@ -178,6 +178,8 @@ export interface DroneHistoryDay {
   activity: Partial<Record<Activity, number>>;
   /** At the end of the day (absent for the day still running) */
   credits?: number; hull?: number; modules?: number | null; holdUsed?: number; hold?: number; fuel?: number;
+  /** Units of each good in its hold at the end of the day */
+  cargo?: [string, number][];
   /** Credits it got from selling and paid for buying that day */
   earned: number; spent: number;
 }
@@ -689,7 +691,7 @@ export class History {
       const x = this.days[row.day]?.drones[id];
       if (!x) continue;
       const worn = x.modules.filter(([t]) => !t.startsWith('cargo pod'));
-      Object.assign(row, { credits: x.cents / 100, hull: x.hull, holdUsed: x.holdUsed, hold: x.hold, fuel: x.fuel,
+      Object.assign(row, { credits: x.cents / 100, hull: x.hull, holdUsed: x.holdUsed, hold: x.hold, fuel: x.fuel, cargo: x.cargo,
         modules: worn.length ? worn.reduce((a, [, c]) => a + c, 0) / worn.length : null });
     }
     // Days before it was launched are left out

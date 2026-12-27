@@ -257,7 +257,7 @@ function openCompany(fleet: number): void {
   if (currentPage() === 'company') dirty = true; else go('company');
 }
 
-/** Opens a drone's own page (not in the menu: reached from its company's page or the drone table on the Overview page) */
+/** Opens a drone's own page (not in the menu: reached from its company's page or the drone table on the Star System page) */
 function openDrone(id: number): void {
   inspecting = id;
   send({ type: 'inspect', drone: id });
@@ -396,7 +396,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   world = null; rows = []; shown = []; feedShown = null; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
   $('feed').replaceChildren();
-  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Overview page.</p>';
+  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Star System page.</p>';
   $<HTMLInputElement>('filter').value = '';
   $('start').textContent = 'Pause';
   status('Starting…');
@@ -1374,12 +1374,20 @@ function droneExplorer(t: Tick): void {
     { ...wearSeries[0], points: ended.map(x => ({ day: x.day, v: x.hull! * 100 })) },
     { ...wearSeries[1], points: ended.map(x => ({ day: x.day, v: x.modules === null || x.modules === undefined ? null : x.modules * 100 })) },
   ], { first, last: lastDay, marks, fmt: v => `${Math.round(v)}%`, empty: 'Its condition appears once a day is over.' });
-  const holdSeries = [{ name: 'used', colour: COLOURS[0] }, { name: 'size', colour: GREY }];
-  legend($('lg-dx-hold'), holdSeries.map(x => ({ ...x, kind: 'line' as const })));
-  if (!busy('ch-dx-hold')) lines($('ch-dx-hold'), [
-    { ...holdSeries[0], points: ended.map(x => ({ day: x.day, v: x.holdUsed! })) },
-    { ...holdSeries[1], points: ended.map(x => ({ day: x.day, v: x.hold! })) },
-  ], { first, last: lastDay, marks, empty: 'Its hold appears once a day is over.' });
+  // What it held: units of each good at the end of each day, the goods it held most in colours of their own, the rest as other
+  const held = new Map<string, number>();
+  for (const x of ended) for (const [g, n] of x.cargo ?? []) held.set(g, (held.get(g) ?? 0) + n);
+  const goods = [...held].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+  const named = goods.length > COLOURS.length ? goods.slice(0, COLOURS.length - 1) : goods;
+  const rest = goods.length > named.length;
+  const holdSeries = [...named.map((g, i) => ({ name: g, colour: COLOURS[i] })), ...(rest ? [{ name: 'other goods', colour: GREY }] : [])];
+  legend($('lg-dx-hold'), holdSeries);
+  if (!busy('ch-dx-hold')) stacked($('ch-dx-hold'), ended.map(x => {
+    const c = new Map(x.cargo ?? []);
+    const values = named.map(g => c.get(g) ?? 0);
+    if (rest) values.push([...c].filter(([g]) => !named.includes(g)).reduce((a, [, n]) => a + n, 0));
+    return { day: x.day, values };
+  }), holdSeries, { partial: -1, marks, unitWord: 'units', minStep: 1, empty: ended.length ? 'Its hold has been empty at the end of every day.' : 'Its hold appears once a day is over.' });
   // In words: where its time and money went
   const total: Record<string, number> = {};
   for (const x of days) for (const [k, m] of Object.entries(x.activity)) total[k] = (total[k] ?? 0) + m!;
@@ -1402,7 +1410,7 @@ function inspector(d: DroneDetail | null): void {
   if (!d) return;
   const box = $('inspect');
   const cargo = Object.entries(d.cargo).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ') || 'empty';
-  const fleet = world && world.fleets.length > 1 ? `<dt>Fleet</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span>${esc(world.fleets[d.fleet])}</dd>` : '';
+  const fleet = world ? `<dt>Company</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span><a href="#company" class="company-link" title="Open ${esc(world.fleets[d.fleet])}'s page">${esc(world.fleets[d.fleet])}</a></dd>` : '';
   const when = viewing === null ? 'today' : `on ${dayName(viewing)}`;
   const clock = (time: number) => `${dayName(Math.floor(time / 1440))} ${String(Math.floor(time % 1440 / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
   const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${a.why ? `${esc(a.doing)} failed: ${esc(a.why)}` : esc(a.doing)}</li>`).join('');
@@ -1425,6 +1433,8 @@ function inspector(d: DroneDetail | null): void {
     <h3>Its trades ${when}</h3><ol class="acts">${trades || '<li>none</li>'}</ol>
     <h3>Its log</h3><div class="logs">${d.logs.map(l => `${dayName(Math.floor(l.time / 1440))}: ${esc(l.text)}`).join('<br>') || 'Nothing logged (console.log in its program).'}</div>
     <h3>Its events</h3><ul>${d.events.map(e => `<li>${dayName(Math.floor(e.time / 1440))}: ${esc(e.text)}</li>`).join('') || '<li>none yet</li>'}</ul>`;
+  const link = box.querySelector<HTMLAnchorElement>('.company-link');
+  if (link) link.onclick = e => { e.preventDefault(); openCompany(d.fleet); };
 }
 
 // ---- Score ------------------------------------------------------------------

@@ -158,9 +158,13 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
 
     // A short run at full speed, from the deck page, in a named system (the checks below expect system "1")
-    check(await p.locator('#page-deck #seed, #page-deck #dice').count() === 2 && await p.locator('#run-bar #seed').count() === 0
-      && await p.textContent('.site-nav a[data-page="deck"]') === 'Colony' && /^Colony:/.test(await p.textContent('#page-deck .page-title') ?? ''),
-      'the Deck page is called Colony, and the star system is chosen on it, not in the header');
+    check(await p.textContent('.site-nav a[data-page="deck"]') === 'Colony' && /^Colony:/.test(await p.textContent('#page-deck .page-title') ?? ''),
+      'the Deck page is called Colony');
+    check(await p.locator('.site-nav .menu > li > a[data-page="colony"]').textContent() === 'Star System' && await p.locator('.drop-menu a[data-page="colony"]').count() === 0
+      && await p.locator('#page-colony #seed, #page-colony #dice').count() === 2 && await p.locator('#run-bar #seed, #page-deck #seed').count() === 0,
+      'Star System is in the top menu, not under Economy, and the star system is chosen at the top of its page');
+    await go(p, 'colony');
+    check(await p.textContent('#page-colony .page-title') === 'Star System', 'the page is called Star System');
     check(await p.locator('#days, #save-run, #open-run, #pause').count() === 0 && await p.getAttribute('#seed', 'placeholder') === 'Star system',
       'the run bar has no days, save run, open run or separate pause, and the star system box reads "Star system"');
     await p.fill('#seed', '1');
@@ -254,7 +258,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => /Market on Day 6/.test(document.querySelector('#market-title')!.textContent ?? ''), null, { timeout: 10000 });
     await go(p, 'colony');
     check(await p.isVisible('#page-colony #drones') && await p.locator('.site-nav a[data-page="drones"]').count() === 0,
-      'the drone table is on the Overview page, by the map, and Drones is no longer in the menu');
+      'the drone table is on the Star System page, by the map, and Drones is no longer in the menu');
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForSelector('#page-drones:not([hidden])');
     check(!(await p.isVisible('#page-drones #drones')), 'clicking a drone in the table opens its own page, which has no table of every drone');
@@ -264,6 +268,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const traded = await p.locator('#market tbody tr').count();
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
+    // The drone page names its company, linking to the company's page, and charts what its hold carried
+    const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /empty at the end of every day/.test(await p.textContent('#ch-dx-hold') ?? '');
+    const company = (await p.textContent('#inspect .company-link'))?.trim();
+    check(holdChart && /<dt>Company<\/dt>/.test(await p.innerHTML('#inspect')) && !/<dt>Fleet<\/dt>/.test(await p.innerHTML('#inspect')),
+      `the drone page names its company (${company}) and charts its hold good by good`);
+    await p.click('#inspect .company-link');
+    await p.waitForSelector('#page-company:not([hidden])');
+    await p.waitForFunction(n => document.querySelector('#co-name')?.textContent === n, company, { timeout: 15000 });
+    check(true, 'the company on a drone page links to the company\'s page');
     // The market explorer follows a good chosen from the market panel
     await go(p, 'market');
     const good = (await p.locator('#market tbody tr').first().locator('td').nth(1).textContent())!;
@@ -410,6 +423,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForSelector('#page-deck:not([hidden])');
     check(await p.locator('#deck li:has-text("Loop")').count() === 1, 'a new card is saved into the deck');
     // The star system: the dice names a new one; an empty box plays a new random one, kept in the box and the page's address
+    await go(p, 'colony');
     await p.fill('#seed', 'x');
     await p.click('#dice');
     const rolled = await p.inputValue('#seed');
