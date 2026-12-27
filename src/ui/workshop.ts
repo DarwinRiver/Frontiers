@@ -261,10 +261,20 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     }
     return image;
   }
-  /** Lets go of the images of cards no longer in the deck */
+  /**
+   * Lets go of the images of cards no longer in the deck, a minute later: a picture of the
+   * card drawn just before may still be loading from it, and the card may come straight back
+   */
+  const forgetting = new Set<string>();
   function forgetImages(): void {
     const kept = new Set(deck.map(e => e.code));
-    for (const [code, image] of images) if (!kept.has(code)) { images.delete(code); void image.then(i => i && URL.revokeObjectURL(i.url)); }
+    for (const code of images.keys()) if (!kept.has(code) && !forgetting.has(code)) forgetting.add(code), setTimeout(() => {
+      forgetting.delete(code);
+      const image = images.get(code);
+      if (!image || deck.some(e => e.code === code)) return;
+      images.delete(code);
+      void image.then(i => i && URL.revokeObjectURL(i.url));
+    }, 60_000);
   }
   const cardFile = (code: string) => `${nameOf(code).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'company'}.png`;
   /** Copies a card's image to the clipboard, to paste into a message or document */
