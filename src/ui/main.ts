@@ -257,7 +257,7 @@ function openCompany(fleet: number): void {
   if (currentPage() === 'company') dirty = true; else go('company');
 }
 
-/** Opens a drone's own page (not in the menu: reached from its company's page or the drone table on the Overview page) */
+/** Opens a drone's own page (not in the menu: reached from its company's page or the drone table on the Star System page) */
 function openDrone(id: number): void {
   inspecting = id;
   send({ type: 'inspect', drone: id });
@@ -396,7 +396,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   world = null; rows = []; shown = []; feedShown = null; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
   $('feed').replaceChildren();
-  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Overview page.</p>';
+  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Star System page.</p>';
   $<HTMLInputElement>('filter').value = '';
   $('start').textContent = 'Pause';
   status('Starting…');

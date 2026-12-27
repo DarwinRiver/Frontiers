@@ -395,3 +395,4 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 .system-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; margin: 0 0 .8em; }
 .system-row .system-label { font-weight: 600; }
 .system-row .note { margin: 0; flex: 1 1 18em; }
+.system-row.page-pad { padding: 1em 1em 0; margin: 0; }
