@@ -391,3 +391,7 @@ body.looking-back #speed-row, body:not(.looking-back) #lookback { display: none;
 /* The workshop is left by saving or cancelling: no menu while a card is open */
 body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidden; }
 #start { min-width: 5.2em; }   /* Run and Pause take the same room, so the buttons beside it stay put */
+/* The colony's star system, chosen on the Colony page */
+.system-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; margin: 0 0 .8em; }
+.system-row .system-label { font-weight: 600; }
+.system-row .note { margin: 0; flex: 1 1 18em; }

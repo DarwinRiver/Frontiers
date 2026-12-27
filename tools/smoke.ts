@@ -158,6 +158,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
 
     // A short run at full speed, from the deck page, in a named system (the checks below expect system "1")
+    check(await p.locator('#page-deck #seed, #page-deck #dice').count() === 2 && await p.locator('#run-bar #seed').count() === 0
+      && await p.textContent('.site-nav a[data-page="deck"]') === 'Colony' && /^Colony:/.test(await p.textContent('#page-deck .page-title') ?? ''),
+      'the Deck page is called Colony, and the star system is chosen on it, not in the header');
     check(await p.locator('#days, #save-run, #open-run, #pause').count() === 0 && await p.getAttribute('#seed', 'placeholder') === 'Star system',
       'the run bar has no days, save run, open run or separate pause, and the star system box reads "Star system"');
     await p.fill('#seed', '1');
@@ -325,7 +328,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'deck');
     const deckRuns = await p.locator('#deck-results tbody tr').count();
     check(columns === 9 && deckRuns >= 1 && /Smoke deck/.test((await p.textContent('#results tbody')) ?? ''),
-      `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Deck page)`);
+      `each company's line has every record (${columns} columns), and the deck's result is kept (${deckRuns} on the Colony page)`);
     await p.click('#deck li:last-child button[aria-label^="Remove"]');
     check(await p.locator('#deck li').count() === before, 'the card is removed from the deck');
     // A sample deck, from the lessons page
@@ -334,7 +337,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForSelector('#page-deck:not([hidden])');
     const specialists = await p.locator('#deck li').allTextContents();
     check(specialists.length === 6 && new Set(specialists).size === 6 && specialists.some(t => t.includes('Keel Yard Assembly')) && (await p.textContent('#deck-title')) === 'Specialists',
-      `a sample deck opens on the Deck page (${specialists.length} companies, each named)`);
+      `a sample deck opens on the Colony page (${specialists.length} companies, each named)`);
 
     // A game with no limit: looking back opens only while paused or stopped; code can be updated
     // and cards launched while it plays; Stop ends it

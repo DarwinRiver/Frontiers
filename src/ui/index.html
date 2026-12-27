@@ -16,7 +16,7 @@
   <nav class="site-nav" aria-label="Site">
     <a class="brand" href="#home">Frontiers</a>
     <ul class="menu">
-      <li><a href="#deck" data-page="deck">Deck</a></li>
+      <li><a href="#deck" data-page="deck">Colony</a></li>
       <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Economy</button>
         <div class="drop-menu">
           <a href="#colony" data-page="colony">Overview <small>map, events, score</small></a>
@@ -39,7 +39,6 @@
   <div class="run-bar" id="run-bar">
     <div class="run-row">
       <form id="setup" class="setup">
-            <label class="system-box" title="The star system's name is its seed: the same name always makes the same system, and the same deck in it always plays the same game. Capitals, spaces and punctuation don't matter. Leave it empty for a new one."><input id="seed" type="text" spellcheck="false" autocomplete="off" placeholder="Star system" aria-label="Star system" size="20"><button id="dice" type="button" class="dice" title="A new random star system" aria-label="A new random star system"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></label>
             <button id="start" type="submit" title="Run the deck, or pause the game and run it on">Run</button>
             <button id="stop" type="button" disabled title="End the game here: its score is final, and you can look back at it">Stop</button>
           </form>
@@ -72,7 +71,7 @@
     <div class="page-body narrow">
       <p class="lead">A handful of companies arrive at an asteroid, each with one drone, a little equipment and 1,000 credits. Every company is a card: a JavaScript program with a name of its own and a short description of how it behaves. Write, collect and change cards, combine them in a deck, and watch their drones mine, refine, make parts, build new drones and trade with each other. Nothing else reaches the colony from outside. How big and lasting an economy can your deck grow?</p>
       <ol class="steps">
-        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>On the <a href="#deck">Deck</a> page, add a new card or edit one: it opens in the workshop. A card is one company, whose drones all run your <code>company(me)</code>. Save it back to the deck, or download it as an image you can share.</p></li>
+        <li><img src="img/drones/assembler.webp" alt=""><h2>Write a company</h2><p>On the <a href="#deck">Colony</a> page, add a new card or edit one: it opens in the workshop. A card is one company, whose drones all run your <code>company(me)</code>. Save it back to the deck, or download it as an image you can share.</p></li>
         <li><img src="img/drones/miner.webp" alt=""><h2>Run it</h2><p>Press Run and watch the <a href="#colony">colony</a> grow at the speed you choose, for as long as you like. Update a card's code or launch a new one while it plays. Storms damage modules; drones wear out and must build their replacements.</p></li>
         <li><img src="img/bodies/gas-giant-0.webp" alt=""><h2>Look back</h2><p>Pause or stop the game to look back day by day: the <a href="#economy">economy</a>, the <a href="#market">market</a>, every <a href="#drones">drone</a>, and <a href="#diagnostics">why it stalled</a>. Then improve your code.</p></li>
       </ol>
@@ -110,12 +109,17 @@
     </div>
   </section>
 
-  <section class="page" id="page-deck" data-title="Deck" hidden>
+  <section class="page" id="page-deck" data-title="Colony" hidden>
     <header class="page-header" style="--scene: url('img/headers/deck.webp')">
-      <div class="page-head-in"><h1 class="page-title">Deck: <span id="deck-title">your deck</span></h1>
+      <div class="page-head-in"><h1 class="page-title">Colony: <span id="deck-title">your deck</span></h1>
         <p class="page-subtitle">Every card is a company with a name of its own. All of them arrive together at the start, each with one drone (the kind its card names) and 1,000 credits. Add, edit and combine cards so that together they build an economy.</p></div>
     </header>
     <div class="page-body">
+      <div class="system-row">
+        <span class="system-label" id="system-label">Star system</span>
+        <label class="system-box" title="The star system's name is its seed: the same name always makes the same system, and the same deck in it always plays the same game. Capitals, spaces and punctuation don't matter. Leave it empty for a new one."><input id="seed" form="setup" type="text" spellcheck="false" autocomplete="off" placeholder="Star system" aria-label="Star system" size="20"><button id="dice" form="setup" type="button" class="dice" title="A new random star system" aria-label="A new random star system"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg></button></label>
+        <span class="note">The colony's star system: the same name always makes the same system. Type one, roll the dice for a random one, or leave it empty for a new one each game.</span>
+      </div>
       <div class="deck-bar toolbar">
         <label>Name <input type="text" id="deck-name" maxlength="60" placeholder="My deck"></label>
         <label>Sample deck <select id="sample-deck"><option value="">Open a sample deck…</option></select></label>
@@ -389,10 +393,10 @@
     </header>
     <div class="page-body narrow"><ol class="lessons" id="lessons"></ol>
       <h2 class="lessons-head">Sample decks</h2>
-      <p class="note">Decks of companies to open on the Deck page, play, and add your own cards to.</p>
+      <p class="note">Decks of companies to open on the Colony page, play, and add your own cards to.</p>
       <ol class="lessons" id="sample-decks"></ol>
       <h2 class="lessons-head">Sample companies</h2>
-      <p class="note">Each card is one company. Open one in the workshop to read how it works, or add it to a deck on the Deck page.</p>
+      <p class="note">Each card is one company. Open one in the workshop to read how it works, or add it to a deck on the Colony page.</p>
       <ol class="lessons" id="sample-cards"></ol></div>
   </section>
 

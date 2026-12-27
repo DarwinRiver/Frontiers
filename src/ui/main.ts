@@ -130,14 +130,14 @@ const lessons = [
   ...Object.entries(PROGRAMS).filter(([file]) => /^lesson\d+$/.test(file)).map(([file, code]) => {
     const info = describe(code);
     const n = lessonNumber(info.name);
-    return { n, li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Deck page', () => openCard(file)) };
+    return { n, li: lessonItem(info.name, info.fields.description ?? info.tagline, 'Open on the Colony page', () => openCard(file)) };
   }),
   ...__DECKS__.filter(d => d.lesson).map(d => ({ n: d.lesson!,
-    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name)) })),
+    li: lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Colony page', () => openDeck(d.name)) })),
 ].sort((a, b) => a.n - b.n);
 $('lessons').replaceChildren(...lessons.map(l => l.li));
 $('sample-decks').replaceChildren(...__DECKS__.filter(d => !d.lesson).map(d =>
-  lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Deck page', () => openDeck(d.name))));
+  lessonItem(d.name, `${d.description} ${d.cards.length} companies.`, 'Open on the Colony page', () => openDeck(d.name))));
 // Every other sample card: a company to add to a deck, or to read and change
 $('sample-cards').replaceChildren(...Object.entries(PROGRAMS).filter(([file]) => !/^lesson/.test(file) && file !== 'bootstrap').map(([file, code]) => {
   const info = describe(code);
@@ -198,7 +198,7 @@ function launchCompany(c: Company, card: number | null): void {
 function updateCard(card: number, code: string, name: string): void {
   if (!running) return;
   const targets = fromDeck.flatMap((c, i) => (c === card ? [i] : []));
-  if (!targets.length) { status(`Saved ${name}. It isn't playing in this game: press Launch now on the Deck page to play it.`); return; }
+  if (!targets.length) { status(`Saved ${name}. It isn't playing in this game: press Launch now on the Colony page to play it.`); return; }
   const bad = cardErrors(code)[0];
   if (bad) { status(`Saved ${name}, but its companies in the game carry on with the old code: ${bad}`); return; }
   updating = { left: targets.length, done: [], failed: [] };
@@ -448,7 +448,7 @@ function earnLevel(score: Scorecard): string {
   });
   if (!raised.length) return '';
   const who = raised.length === 1 ? raised[0] : `${raised.length} cards`;
-  return ` ${who} reached level ${level} (${LEVELS[level - 1].name.toLowerCase()} by day ${day}): see ${raised.length === 1 ? 'its card' : 'their cards'} on the Deck page.`;
+  return ` ${who} reached level ${level} (${LEVELS[level - 1].name.toLowerCase()} by day ${day}): see ${raised.length === 1 ? 'its card' : 'their cards'} on the Colony page.`;
 }
 
 // ---- Messages ---------------------------------------------------------------
@@ -474,7 +474,7 @@ function receive(m: FromSim): void {
     // A company's program was stopped while the game plays: say so now, as the game may wait for a fix
     if (running) for (const e of m.events) {
       const stop = e.kind === 'stopped' && e.drone === -1 && e.text.match(/^company (\d+) stopped: (.*)$/s);
-      if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card (Edit on the Deck page) and press Save to start it again, or press Stop.`);
+      if (stop) status(`${world?.fleets[Number(stop[1]) - 1] ?? `Company ${stop[1]}`} was stopped: ${stop[2]}. Fix its card (Edit on the Colony page) and press Save to start it again, or press Stop.`);
     }
     dirty = true;
   } else if (m.type === 'changed') changed(m);
@@ -1518,7 +1518,7 @@ function deckKey(deck: { code: string; start: string; day: number }[]): string {
   return fingerprint(deck.map(c => `${withoutLevel(c.code)}\u0001${c.start}\u0001${c.day}`).join('\u0000'));
 }
 
-/** On the Deck page: this deck's earlier runs, best first, whatever their seed */
+/** On the Colony page: this deck's earlier runs, best first, whatever their seed */
 function showDeckResults(): void {
   const key = deckKey(workshop.deck());
   const mine = results().filter(r => r.deckKey === key).sort((a, b) => b.total - a.total);
