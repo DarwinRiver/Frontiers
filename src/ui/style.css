@@ -98,7 +98,7 @@ a { color: #8ab8f5; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .9em 1em; min-width: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; }
 .note { color: var(--muted); font-size: 13px; margin: .25em 0 .6em; }
-.drones-card { grid-column: span 1; }
+.drones-card { grid-column: 1 / -1; }
 .score-card, .waits-card, .activity-card { grid-column: 1 / -1; }
 .score-card .total { font-size: 15px; }
 .score-card #score-total { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }

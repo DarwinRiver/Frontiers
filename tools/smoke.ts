@@ -252,8 +252,12 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // Looking back at a past day (#25): the tiles, market and inspector show that day
     await p.$eval('#day-slider', e => { (e as HTMLInputElement).value = '5'; e.dispatchEvent(new Event('input')); });
     await p.waitForFunction(() => /Market on Day 6/.test(document.querySelector('#market-title')!.textContent ?? ''), null, { timeout: 10000 });
-    await go(p, 'drones');
+    await go(p, 'colony');
+    check(await p.isVisible('#page-colony #drones') && await p.locator('.site-nav a[data-page="drones"]').count() === 0,
+      'the drone table is on the Overview page, by the map, and Drones is no longer in the menu');
     await p.click('#drones tbody tr:nth-child(2)');
+    await p.waitForSelector('#page-drones:not([hidden])');
+    check(!(await p.isVisible('#page-drones #drones')), 'clicking a drone in the table opens its own page, which has no table of every drone');
     await p.waitForFunction(() => /at the end of Day 6/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 });
     check(await p.locator('#ch-dx-act svg').count() === 1 && /^Since Day/.test((await p.textContent('#dx-note')) ?? ''),
       'the drone explorer follows the inspected drone over the run');
@@ -318,7 +322,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // By company (#62): trade and output charts, and the drone table filtered to one company
     await go(p, 'economy');
     const companyCharts = await p.locator('#ch-fleet-trade svg, #ch-fleet-output svg').count();
-    await go(p, 'drones');
+    await go(p, 'colony');
     const everyone = await p.locator('#drones tbody tr').count();
     await p.selectOption('#drone-company', '0');
     await p.waitForFunction(n => document.querySelectorAll('#drones tbody tr').length < n, everyone, { timeout: 10000 });

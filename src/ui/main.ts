@@ -257,7 +257,7 @@ function openCompany(fleet: number): void {
   if (currentPage() === 'company') dirty = true; else go('company');
 }
 
-/** Opens a drone's own page: the Drones page, inside it */
+/** Opens a drone's own page (not in the menu: reached from its company's page or the drone table on the Overview page) */
 function openDrone(id: number): void {
   inspecting = id;
   send({ type: 'inspect', drone: id });
@@ -396,7 +396,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   world = null; rows = []; shown = []; feedShown = null; last = null; stormsSeen = 0; clearPulses(); paused = false; inspecting = null; viewing = null; exploring = null; activityFilter = {}; waitQuery = { kind: 'drone' }; mapState.picked = null;
   lookback();
   $('feed').replaceChildren();
-  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Click a drone in the table to see inside it.</p>';
+  $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Overview page.</p>';
   $<HTMLInputElement>('filter').value = '';
   $('start').textContent = 'Pause';
   status('Starting…');
@@ -539,7 +539,7 @@ function render(): void {
   const len = setup?.days ?? null;
   $('nav-run').textContent = `${ended ? 'Run over' : paused ? 'Paused' : 'Running'}: ${dayName(len ? Math.min(Math.floor(day), len - 1) : Math.floor(day))}${len ? ` of ${len}` : ''}`;
   tiles(t);
-  drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) go('drones'); });
+  drawMap($('map'), world, t, mapState, id => { pickBody(id); if (id !== null) reveal($('drones').closest('.card')!, 'nearest'); });
   if (!t) return;
   lookback();
   // Looking back (#99): the charts end on the day being looked at, as they were then
@@ -839,7 +839,7 @@ function table(t: Tick): void {
       sw.title = world.fleets[r.fleet];
       tr.children[1].prepend(sw);
     }
-    tr.onclick = () => { inspecting = r.id; send({ type: 'inspect', drone: r.id }); };
+    tr.onclick = () => openDrone(r.id);
     return tr;
   }));
   $('table-note').textContent = t.tableTotal > t.table.length ? `Showing ${t.table.length} of ${num(t.tableTotal)} drones: filter to find others.`
