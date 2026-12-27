@@ -65,6 +65,13 @@ export function showTip(lines: TipLine[], x: number, y: number): void {
   t.style.top = (y + 14 + h > window.innerHeight ? y - h - 10 : y + 14) + 'px';
 }
 export function hideTip(): void { if (tipBox) tipBox.hidden = true; }
+// A tip goes when the page moves under it or a click acts (clicking a body on the map scrolls to the drone
+// table, so the pointer never leaves the body): the next pointer move shows it again. A tap keeps its tip.
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', hideTip, { capture: true, passive: true });
+  window.addEventListener('hashchange', hideTip);
+  window.addEventListener('click', ev => { if ((ev as PointerEvent).pointerType !== 'touch') hideTip(); }, true);
+}
 /** A mark's tooltip on hover and on touch */
 export function tip<T extends Element>(node: T, lines: TipLine[] | (() => TipLine[])): T {
   node.addEventListener('pointermove', ev => { const e = ev as PointerEvent; showTip(typeof lines === 'function' ? lines() : lines, e.clientX, e.clientY); });
