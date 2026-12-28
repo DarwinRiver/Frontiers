@@ -20,7 +20,7 @@ import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
 import * as Stats from './stats.ts';
 import type { RunFile } from '../run/runfile.ts';
-import { LEVELS, cardLevel, levelOf, setLevel, withoutLevel } from '../cards/level.ts';
+import { withoutLevel } from '../cards/level.ts';
 
 declare const __PROGRAMS__: Record<string, string>;
 declare const __DECKS__: SampleDeck[];
@@ -423,35 +423,6 @@ function launch(r: NonNullable<typeof recipe>): void {
 
 function status(text: string): void { $('status').textContent = text; }
 
-/**
- * Cards' levels (#75): after a game with storms on and nothing changed while
- * it played, each deck card that played earns the level its colony reached
- * in the first LEVEL_DAYS days, written into its code (and so onto the card),
- * if it beats the level the code already holds and the code hasn't changed
- * since. Says what happened, for the status line.
- */
-function earnLevel(score: Scorecard): string {
-  if (!recipe || !recipe.storms || recipe.changes?.length) return '';
-  const reached = new Map<string, number>();
-  for (const ms of score.milestones) if (ms.time !== undefined) reached.set(ms.id, ms.time);
-  const { level, day } = levelOf(reached);
-  if (level < 1) return '';
-  const raised: string[] = [];
-  recipe.fleets.forEach((f, i) => {
-    const card = fromDeck[i];
-    const now = card === null || card === undefined ? undefined : workshop.cardCode(card);
-    // Only for the code that ran, unchanged since
-    if (now === undefined || withoutLevel(now) !== withoutLevel(f.source)) return;
-    const held = cardLevel(now);
-    if (held?.valid && held.level >= level) return;
-    workshop.setCard(card!, setLevel(now, level, day, recipe!.seed));
-    raised.push(f.name);
-  });
-  if (!raised.length) return '';
-  const who = raised.length === 1 ? raised[0] : `${raised.length} cards`;
-  return ` ${who} reached level ${level} (${LEVELS[level - 1].name.toLowerCase()} by day ${day}): see ${raised.length === 1 ? 'its card' : 'their cards'} on the Colony page.`;
-}
-
 // ---- Messages ---------------------------------------------------------------
 
 function receive(m: FromSim): void {
@@ -498,7 +469,6 @@ function receive(m: FromSim): void {
       : m.ended === 'player' ? `You stopped the game on ${dayName(Math.floor((last?.time ?? 0) / 1440))}.`
       : m.ended === 'time' ? 'The run is over.' : m.ended === 'idle' ? 'Every drone stopped: nothing has anything to do.' : `The company was stopped: ${m.why}`;
     if ((m.ended === 'time' || m.ended === 'player') && last) keep(last.score);
-    const levelled = last ? earnLevel(last.score) : '';
     ended = { ended: m.ended };
     const score = last?.score;
     Stats.track('run_end', { ended: m.ended, companies: names.length, day: Math.floor((last?.time ?? 0) / 1440),
@@ -509,7 +479,7 @@ function receive(m: FromSim): void {
     if (m.ended !== 'error') Stats.askFeedback('run_end', 'How was that game?');
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
       (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' +
-      ' Look back with the slider, or press Run to play the deck again.' + levelled);
+      ' Look back with the slider, or press Run to play the deck again.');
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
 }
 
