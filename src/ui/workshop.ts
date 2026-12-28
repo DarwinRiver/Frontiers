@@ -13,6 +13,7 @@ import { MAX_FLEETS } from '../engine/sim.ts';
 import { deckFileName, readDeck, writeDeck } from '../cards/deckfile.ts';
 import { currentPage, go } from './nav.ts';
 import * as Stats from './stats.ts';
+import { withoutLevel } from '../cards/level.ts';
 
 const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
 /** The most cards a deck can hold (#62) */
@@ -185,7 +186,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   // ---- The deck ---------------------------------------------------------------
 
   let nextId = 1;
-  const entry = (code: string): DeckEntry => ({ id: nextId++, code });
+  // An old card's @level line goes (levels are gone)
+  const entry = (code: string): DeckEntry => ({ id: nextId++, code: withoutLevel(code) });
   /** Cards as a deck, each company once (a deck kept by an older version could hold one card several times) */
   const asDeck = (codes: string[]): DeckEntry[] => {
     const seen = new Set<string>(), out: DeckEntry[] = [];
@@ -590,12 +592,12 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       const result = await Cards.read(image);
       if (!result.ok) { fail(`${file.name}: ${result.reason}`); return null; }
       lastRepaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
-      return result.code;
+      return withoutLevel(result.code);
     }
     const text = await file.text();
     if (!/\basync\s+function\b|=\s*async\b/.test(text)) { fail(`${file.name} doesn't look like a company's program: it should have an async function company(me).`); return null; }
     lastRepaired = '';
-    return text;
+    return withoutLevel(text);
   }
   let lastRepaired = '';
 

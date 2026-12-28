@@ -181,9 +181,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await playDays(p, 20);
     check(await p.textContent('#start') === 'Run', 'Pause turns back into Run when the game stops');
     check(await p.isVisible('#page-colony'), 'a run opens the colony overview');
-    // A deck with the workshop's card in it: its card earns the colony's level, written into its code
-    const levelled = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[]).filter(c => /^\/\/ @level \d+ #[0-9a-f]{8} /m.test(c.code)).length);
-    check(/reached level \d+/.test((await p.textContent('#status')) ?? '') && levelled === 6, `the run earns the deck's cards a level (${levelled} cards)`);
+    // Cards carry no level: a game writes nothing into the deck's cards
+    const levelled = await p.evaluate(() => (JSON.parse(localStorage.getItem('frontiers:deck')!) as { code: string }[]).filter(c => /@level/.test(c.code)).length);
+    check(!/level/.test((await p.textContent('#status')) ?? '') && levelled === 0, 'a game gives the deck\'s cards no level');
     const total = Number((await p.textContent('#score-total'))!.replace(/,/g, ''));
     const milestones = await p.locator('#milestones li.done').count();
     check(await p.locator('#findings li').count() > 0 || /Nothing looks wrong/.test((await p.textContent('#findings-note')) ?? ''), 'the "what went wrong" panel has its say');
