@@ -298,6 +298,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) tell(`Couldn't share ${nameOf(code)}: right-click the card and choose Copy image instead.`, 'error'); }
   }
 
+  /** A mouse (or other fine pointer that can hover): the card's back shows on hover, as in the robot game's gallery */
+  const MOUSE = matchMedia('(hover: hover) and (pointer: fine)');
   /** The cards turned to their backs, kept when the deck is drawn again */
   const turned = new Set<number>();
   function showDeck(): void {
@@ -312,17 +314,19 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       // and downloads the card, the picture that carries its program; touching again turns it back
       const view = document.createElement('button');
       view.type = 'button'; view.className = 'card-view';
-      view.title = 'Turn the card over (turning it to the back also downloads the card)';
+      view.title = MOUSE.matches ? 'The back holds the card\'s program: click to download the card' : 'Turn the card over (turning it to the back also downloads the card)';
       const img = document.createElement('img');
       img.className = 'deck-image'; img.alt = `The card ${nameOf(code)}, front and back`;
       void cardImage(code).then(i => { if (i) img.src = i.url; });
       view.append(img);
-      const label = (back: boolean) => view.setAttribute('aria-label', back ? `Turn the card ${nameOf(code)} back to its front` : `Turn over the card ${nameOf(code)} and download it`);
-      if (turned.has(e.id)) { view.classList.add('back'); label(true); }
+      const label = (back: boolean) => view.setAttribute('aria-label', MOUSE.matches ? `Download the card ${nameOf(code)} (its back shows its program)`
+        : back ? `Turn the card ${nameOf(code)} back to its front` : `Turn over the card ${nameOf(code)} and download it`);
+      if (turned.has(e.id)) view.classList.add('back');
+      label(turned.has(e.id));
       view.onclick = () => {
-        const back = view.classList.toggle('back');
-        if (back) turned.add(e.id); else turned.delete(e.id);
-        label(back);
+        // With a mouse the back already shows on hover, so a click just downloads; a tap turns the card, and turning it to the back downloads it
+        const back = MOUSE.matches || view.classList.toggle('back');
+        if (!MOUSE.matches) { if (back) turned.add(e.id); else turned.delete(e.id); label(back); }
         if (back) void cardImage(code).then(i => {
           if (!i) return;
           const link = document.createElement('a');

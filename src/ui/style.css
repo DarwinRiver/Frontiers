@@ -341,11 +341,16 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-card { display: flex; flex-direction: column; gap: .35em; padding: .6em; border: 1px solid var(--line); border-top: 4px solid var(--company); border-radius: 6px; background: var(--panel, rgba(255,255,255,.03)); }
 .deck-card.error { border-color: #e66; }
 /* A card shows one side at a time; the picture holds both, and touching it pans to the back */
-.card-view { display: block; width: 100%; aspect-ratio: 750 / 1050; overflow: hidden; border-radius: 6px; padding: 0; border: 0; background: #000; cursor: pointer; }
+.card-view { display: block; width: 100%; aspect-ratio: 750 / 1050; overflow: hidden; border-radius: 6px; padding: 0; border: 0; background: #000; cursor: pointer; transition: transform .15s; }
 .card-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .deck-image { display: block; width: 200%; height: auto; transition: transform .35s; }
 .card-view.back .deck-image { transform: translateX(-50%); }
-@media (prefers-reduced-motion: reduce) { .deck-image { transition: none; } }
+/* With a mouse, the card slides to its back while the pointer is over it (or it has the keyboard's focus); a tap turns it on a touch screen */
+@media (hover: hover) and (pointer: fine) {
+  .card-view:hover .deck-image, .card-view:focus-visible .deck-image { transform: translateX(-50%); }
+  .card-view:hover, .card-view:focus-visible { transform: scale(1.02); }
+}
+@media (prefers-reduced-motion: reduce) { .deck-image, .card-view { transition: none; } .card-view:hover, .card-view:focus-visible { transform: none; } }
 .deck-head { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
 .deck-head .name { font-weight: 600; }
 .deck-head small { color: var(--muted); }
