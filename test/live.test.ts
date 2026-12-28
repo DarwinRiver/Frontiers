@@ -96,7 +96,7 @@ test('the same changes at the same rounds play the same game', async () => {
   assert.equal(sig(a.sim), sig(b.sim));
 });
 
-test('looking back is worked out only while the game is paused or over', async () => {
+test('looking back is worked out only while the game is paused or over (a drone\'s own run shows either way)', async () => {
   const sim = new Sim({ seed: 'look', scenario: FIRST_LANDING, days: 6, companies: [{ start: 'miner' }, { start: 'refiner' }] });
   const stats = new RunStats(sim), scorer = new Scorer(sim, stats), history = new History(sim);
   await runFleets(sim, [fixed, fixed], { newWorker: nodeWorker, onRound: () => { stats.update(); history.update(); scorer.update(); } });
@@ -106,7 +106,7 @@ test('looking back is worked out only while the game is paused or over', async (
   assert.equal(live.review, false);
   assert.equal(live.viewing, null, 'no past day while it plays');
   assert.equal(live.explorer, null);
-  assert.equal(live.droneHistory, null);
+  assert.ok(live.droneHistory && live.droneHistory.days.length > 0, "a drone's page shows its run while the game plays too");
   assert.deepEqual([live.findings, live.activity, live.inaction, live.waitOverview], [[], [], [], []]);
   view.viewing = 2;
   const paused = view.tick(true, true);

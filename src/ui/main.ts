@@ -397,6 +397,7 @@ function launch(r: NonNullable<typeof recipe>): void {
   lookback();
   $('feed').replaceChildren();
   $('inspect').innerHTML = '<h2>Drone</h2><p class="note">Open a drone from its company\'s page (Stats on its card) or from the drone table on the Star System page.</p>';
+  droneTitle('Drone');
   $<HTMLInputElement>('filter').value = '';
   $('start').textContent = 'Pause';
   status('Starting…');
@@ -557,7 +558,7 @@ function render(): void {
   waitsCard(t);
   findingsPanel(t);
   inspector(t.inspect);
-  droneExplorer(t);
+  if (currentPage() === 'drones') droneExplorer(t);
   if (currentPage() === 'company') companyPage(t);
 }
 
@@ -1369,8 +1370,7 @@ function droneExplorer(t: Tick): void {
   const h = t.droneHistory;
   $('dx-charts').hidden = !h;
   if (!h || !h.days.length) return;
-  const d = t.inspect;
-  $('dx-title').textContent = `Drone explorer: drone ${h.id}${d ? ` (${d.identity})` : ''}`;
+  $('dx-title').textContent = 'Over the run';
   const days = h.days;
   const marks: Mark[] = shown.filter(r => r.storms > 0).map(r => ({ day: r.day, label: 'Storm', colour: STORM, text: 'solar storm' }));
   if (t.viewing !== null) marks.push({ day: t.viewing, label: 'Viewing', colour: VIEWING, text: 'the day you are looking back at' });
@@ -1414,9 +1414,17 @@ function meter(v: number): string {
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+/** The drone page's title, and the browser tab's while it shows: the drone's name */
+function droneTitle(name: string): void {
+  $('drone-title').textContent = name;
+  $('page-drones').dataset.title = name;
+  if (currentPage() === 'drones') document.title = `${name} · Frontiers`;
+}
+
 function inspector(d: DroneDetail | null): void {
   if (!d) return;
   const box = $('inspect');
+  droneTitle(`Drone ${d.id}: ${d.identity}`);
   const cargo = Object.entries(d.cargo).map(([g, n]) => `${esc(g)} ${num(n)}`).join(', ') || 'empty';
   const fleet = world ? `<dt>Company</dt><dd><span class="swatch" style="background:${FLEET_COLOURS[d.fleet]}"></span><a href="#company" class="company-link" title="Open ${esc(world.fleets[d.fleet])}'s page">${esc(world.fleets[d.fleet])}</a></dd>` : '';
   const when = viewing === null ? 'today' : `on ${dayName(viewing)}`;
@@ -1424,7 +1432,7 @@ function inspector(d: DroneDetail | null): void {
   const acts = d.actions.map(a => `<li${a.why ? ' class="failed"' : ''}>${clock(a.time)} ${a.why ? `${esc(a.doing)} failed: ${esc(a.why)}` : esc(a.doing)}</li>`).join('');
   const trades = d.trades.map(x => `<li>${clock(x.time)} ${x.side} ${x.units > 1 || !x.good.startsWith('survey') ? `${num(x.units)} ` : ''}${esc(x.good)} at ${x.price.toFixed(2)} ${x.side === 'bought' ? 'from' : 'to'} drone ${x.with}${x.how === 'contract' ? ' (contract)' : ''}</li>`).join('');
   box.innerHTML = `<img class="portrait" src="${dronePicture(d.identity)}" alt="">
-    <h2>Drone ${d.id}: ${esc(d.identity)}${viewing === null ? '' : ` <span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
+    <h2>Inside it ${viewing === null ? 'now' : `<span class="note">at the end of ${dayName(viewing)}</span>`}</h2>
     <dl>${fleet}
       <dt>Where</dt><dd>${esc(d.where)}</dd>
       <dt>Doing</dt><dd>${esc(d.doing)}</dd>

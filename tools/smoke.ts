@@ -202,7 +202,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const droneId = (await p.textContent('#co-drones tbody tr:first-child td:first-child'))!.trim();
     await p.click('#co-drones tbody tr:first-child');
     await p.waitForSelector('#page-drones:not([hidden])');
-    await p.waitForFunction(id => new RegExp(`^Drone ${id}:`).test(document.querySelector('#inspect h2')?.textContent ?? ''), droneId, { timeout: 15000 });
+    await p.waitForFunction(id => new RegExp(`^Drone ${id}:`).test(document.querySelector('#drone-title')?.textContent ?? ''), droneId, { timeout: 15000 });
     check(/Traded so far/.test(await p.textContent('#inspect') ?? ''), `a drone in the company's list opens its own page (drone ${droneId}), with what it has traded so far`);
     await go(p, 'diagnostics');
     // Inactive drones: hovering a day names the drones inactive longest, and clicking it looks back and follows one
@@ -214,8 +214,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       const tipText = await p.textContent('.ex-tip');
       await p.mouse.click(x, y);
       await p.waitForFunction(() => /^End of Day/.test(document.querySelector('#day-label')!.textContent ?? '')
-        && /^Drone \d+/.test(document.querySelector('#inspect h2')!.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined);
-      check(await p.locator('#ch-idle svg').count() === 1 && /Longest: drone/.test(tipText ?? '') && /^Drone \d+/.test((await p.textContent('#inspect h2')) ?? ''),
+        && /^Drone \d+/.test(document.querySelector('#drone-title')!.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined);
+      check(await p.locator('#ch-idle svg').count() === 1 && /Longest: drone/.test(tipText ?? '') && /^Drone \d+/.test((await p.textContent('#drone-title')) ?? ''),
         'the inactive-drones chart names the longest and follows one');
       check(await p.isVisible('#page-drones'), 'following a drone goes to the drones page');
       await backToNow(p);
@@ -364,6 +364,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.textContent('#speed-label') === '10 days/s', `the speed slider is logarithmic ("${await p.textContent('#speed-label')}")`);
     await p.click('#start');
     await p.waitForFunction(() => document.body.classList.contains('live'), null, { timeout: 30000 });
+    // While the game plays, a drone's page shows what it does when paused: inside it and its charts over the run, titled with its name
+    await go(p, 'colony');
+    await p.waitForFunction(() => document.querySelectorAll('#drones tbody tr').length > 0, null, { timeout: 30000 });
+    await p.click('#drones tbody tr:first-child');
+    await p.waitForSelector('#page-drones:not([hidden])');
+    await p.waitForFunction(() => document.querySelector('#ch-dx-act svg') && /^Drone \d+: \S/.test(document.querySelector('#drone-title')?.textContent ?? ''), null, { timeout: 30000 });
+    check(await p.evaluate(() => document.body.classList.contains('live')) && await p.isVisible('#drone-explorer') && await p.locator('#ch-dx-hold').count() === 1
+      && /^Drone \d+: .* · Frontiers$/.test(await p.title()),
+      `while the game plays, a drone's page shows its charts over the run, titled "${await p.textContent('#drone-title')}"`);
     await go(p, 'diagnostics');
     check(await p.isVisible('#page-diagnostics .review-note') && !(await p.isVisible('#findings-card')) && /no limit|Running: Day \d+$/.test(await p.textContent('#nav-run') ?? ''),
       'with no limit, the game plays on and looking back is closed while it does');

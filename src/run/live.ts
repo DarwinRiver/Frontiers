@@ -97,7 +97,7 @@ export class LiveView {
         flows: history.flows(this.exploring.place, this.exploring.good, end) } : null,
       markets: history.markets(), activity: review ? cut(history.activity(this.activityOf)) : [], inaction: review ? cut(history.inaction(this.activityOf)) : [],
       waitOverview: review ? history.overview(upTo) : [], waits: this.lastWaits, findings: review ? this.findings(upTo) : [],
-      droneHistory: review && this.inspecting !== null && sim.drones[this.inspecting]
+      droneHistory: this.inspecting !== null && sim.drones[this.inspecting]
         ? { id: this.inspecting, days: history.drone(this.inspecting).filter(d => day === null || d.day <= day) } : null,
       stock: snap ? stockOf(snap.drones) : this.stock(), made: sums ? sums.made : { ...sim.stats.made }, mined: sums ? sums.mined : { ...sim.stats.mined },
       company: this.company === null || this.company >= sim.fleets ? null : snap ? this.companyReportAt(this.company, day!, snap) : this.companyReport(this.company) };
