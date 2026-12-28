@@ -1,8 +1,7 @@
 // The system map (#7):
 // the star, orbits, every body, the drones at each as dots around it, and
 // flights under way as bowed dashed lines with the drone partway along.
-// Bodies nobody has surveyed are drawn dim. It zooms to the colony or shows
-// the whole system.
+// Bodies nobody has surveyed are drawn dim. It always shows the whole system.
 import type { BodyInfo, Tick, WorldView } from '../run/protocol.ts';
 import { FLEET_COLOURS, el, tip, type TipLine } from './charts.ts';
 import { bodyPicture, dronePicture } from './pictures.ts';
@@ -12,7 +11,7 @@ const KIND_COLOUR: Record<string, string> = {
   'metallic asteroid': '#8a93ad', 'carbonaceous asteroid': '#7d7268', comet: '#a8e0ff',
 };
 
-export interface MapState { whole: boolean; picked: number | null }
+export interface MapState { picked: number | null }
 
 // Solar storms: a faint ring of light that spreads out from the star. The map
 // is redrawn several times a second, so each pulse is drawn again with its
@@ -46,13 +45,9 @@ const radius = (b: BodyInfo) => b.kind === 'gas giant' ? 1.6 : b.kind === 'rocky
 export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, state: MapState, onPick: (id: number | null) => void): void {
   const here = new Map(t?.here ?? []), stations = new Map(t?.stations ?? []);
   const surveyed = new Set(t?.surveyed ?? [world.arrival]);
-  // The view: the whole system, or the places the colony uses (with drones, or surveyed), padded
-  const focus = state.whole ? world.bodies
-    : world.bodies.filter(b => here.has(b.id) || stations.has(b.id) || surveyed.has(b.id) || b.id === world.arrival
-      || (t?.flights ?? []).some(f => f.to === b.id || f.from === b.id));
-  const xs = focus.map(b => b.x), ys = focus.map(b => b.y);
-  if (state.whole) { xs.push(0); ys.push(0); }
-  const pad = state.whole ? 0.6 : 0.5;
+  // The view: the whole system, star and every body, padded
+  const xs = [0, ...world.bodies.map(b => b.x)], ys = [0, ...world.bodies.map(b => b.y)];
+  const pad = 0.6;
   let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
   const side = Math.max(x1 - x0, y1 - y0, 2);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -100,7 +95,6 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
   // Bodies, each with its drones as dots around it
   for (const b of world.bodies) {
     const p = at.get(b.id)!, r = radius(b) * k, n = here.get(b.id) ?? 0, known = surveyed.has(b.id);
-    if (!state.whole && !focus.includes(b) && Math.abs(p.x - cx) > side / 2 + r) continue;
     const g = el('g', { class: 'body' + (state.picked === b.id ? ' picked' : '') }, svg);
     el('circle', { cx: p.x, cy: p.y, r, fill: KIND_COLOUR[b.kind] ?? '#8a93ad', 'fill-opacity': known ? 1 : 0.3,
       stroke: known ? 'none' : (KIND_COLOUR[b.kind] ?? '#8a93ad'), 'stroke-width': 0.2 * k }, g);
@@ -114,8 +108,8 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       const s = 1.3 * k;
       el('rect', { class: 'station', x: p.x - (Math.min(st, 8) * 1.8 * k) / 2 + i * 1.8 * k, y: p.y + r + 1.4 * k, width: s, height: s, rx: 0.2 * k }, g);
     }
-    // Labels where something is going on, or every planet when showing the whole system
-    if (n > 0 || st > 0 || b.id === world.arrival || known || (state.whole && b.parent === undefined)) {
+    // Labels where something is going on, and on every planet
+    if (n > 0 || st > 0 || b.id === world.arrival || known || b.parent === undefined) {
       const text = el('text', { x: p.x + r + 1.2 * k, y: p.y - r - 0.6 * k, 'font-size': 2.8 * k }, g);
       text.textContent = b.name;
       if (n > 0) { const c = el('tspan', { class: 'count' }, text); c.textContent = ' ' + n.toLocaleString('en'); }

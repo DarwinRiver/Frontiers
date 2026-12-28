@@ -47,7 +47,7 @@ let stormsSeen = 0;
 let speed: Speed = 1;
 let paused = false;
 let dirty = false;
-const mapState: MapState = { whole: false, picked: null };
+const mapState: MapState = { picked: null };
 let inspecting: number | null = null;
 /** The company whose stats page shows (#company), in the game being played */
 let companyShown: number | null = null;
@@ -241,7 +241,6 @@ function changed(m: Extract<FromSim, { type: 'changed' }>): void {
   workshop.showDeck();
   dirty = true;
 }
-$<HTMLInputElement>('whole').onchange = e => { mapState.whole = (e.target as HTMLInputElement).checked; dirty = true; };
 let filterTimer = 0;
 $<HTMLInputElement>('filter').oninput = e => {
   clearTimeout(filterTimer);
