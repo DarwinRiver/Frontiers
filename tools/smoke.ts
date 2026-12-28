@@ -165,6 +165,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       'Star System is in the top menu, not under Economy, and the star system is chosen at the top of its page');
     await go(p, 'colony');
     check(await p.textContent('#page-colony .page-title') === 'Star System', 'the page is called Star System');
+
     check(await p.locator('#days, #save-run, #open-run, #pause').count() === 0 && await p.getAttribute('#seed', 'placeholder') === 'Star system',
       'the run bar has no days, save run, open run or separate pause, and the star system box reads "Star system"');
     await p.fill('#seed', '1');
@@ -261,6 +262,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'colony');
     check(await p.isVisible('#page-colony #drones') && await p.locator('.site-nav a[data-page="drones"]').count() === 0,
       'the drone table is on the Star System page, by the map, and Drones is no longer in the menu');
+    check(await p.locator('#whole').count() === 0 && await p.locator('#map g.body').count() > 3, `the map always shows the whole system, with no checkbox (${await p.locator('#map g.body').count()} bodies)`);
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForSelector('#page-drones:not([hidden])');
     check(!(await p.isVisible('#page-drones #drones')), 'clicking a drone in the table opens its own page, which has no table of every drone');
