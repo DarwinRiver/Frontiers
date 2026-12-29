@@ -157,6 +157,8 @@ export interface Tick {
   /** Goods made, and ores mined, over the whole run */
   made: Record<string, number>;
   mined: Record<string, number>;
+  /** Goods made or mined in the last 3 days (to the viewed day's end, or now) */
+  active: string[];
   /** The inspected drone over the run, day by day (#25) */
   droneHistory: { id: number; days: DroneHistoryDay[] } | null;
   /** What the drones did each day: the average number at each activity */

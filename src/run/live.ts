@@ -38,6 +38,9 @@ function stockOf(drones: DroneDay[]): Record<string, number> {
 }
 
 /** Builds ticks: what changed since the last one */
+/** How many days back a good counts as being made or mined lately */
+const ACTIVE_DAYS = 3;
+
 export class LiveView {
   private sim: Sim;
   private stats: RunStats;
@@ -100,6 +103,7 @@ export class LiveView {
       droneHistory: this.inspecting !== null && sim.drones[this.inspecting]
         ? { id: this.inspecting, days: history.drone(this.inspecting).filter(d => day === null || d.day <= day) } : null,
       stock: snap ? stockOf(snap.drones) : this.stock(), made: sums ? sums.made : { ...sim.stats.made }, mined: sums ? sums.mined : { ...sim.stats.mined },
+      active: this.activeTo(upTo, day === null),
       company: this.company === null || this.company >= sim.fleets ? null : snap ? this.companyReportAt(this.company, day!, snap) : this.companyReport(this.company) };
     base.rows = stats.rows.slice(this.sentRows);
     this.sentRows = stats.rows.length;
@@ -121,6 +125,24 @@ export class LiveView {
     }
     this.sums = { upTo, rows: this.stats.rows.length, made, mined };
     return this.sums;
+  }
+
+  /**
+   * Goods made or mined lately (the Industry page lights them up): over the
+   * last ACTIVE_DAYS days that ended by `upTo`, and the day under way when live
+   */
+  private activeTo(upTo: number, live: boolean): string[] {
+    const on = new Set<string>();
+    for (const r of this.stats.rows.slice(Math.max(0, upTo - ACTIVE_DAYS), upTo)) {
+      for (const [g, n] of Object.entries(r.made)) if (n > 0) on.add(g);
+      for (const [g, n] of Object.entries(r.mined ?? {})) if (n > 0) on.add(g);
+    }
+    if (live) {
+      const sums = this.sumsTo(this.stats.rows.length), stats = this.sim.stats;
+      for (const [g, n] of Object.entries(stats.made)) if (n > (sums.made[g] ?? 0)) on.add(g);
+      for (const [g, n] of Object.entries(stats.mined)) if (n > (sums.mined[g] ?? 0)) on.add(g);
+    }
+    return [...on];
   }
 
   /** Adds the trades made since last time to the running totals */
