@@ -302,7 +302,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 @media (max-width: 600px) { .nav-run { display: none; } .site-nav { gap: .6em; } .site-nav .menu > li > a, .site-nav .drop > button { padding: .35em .5em; } .hero-title { font-size: 34px; } }
 
 /* The Industry page (src/ui/techmap.ts): columns of goods, lines from inputs to what they make */
-.techmap { overflow-x: auto; padding-bottom: 1em; }
+.techmap { overflow-x: auto; padding: 1em 0 1em; }
 .tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
 .tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 /* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
@@ -339,10 +339,6 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .tracing .tm-item.on, .tracing .tm-item.up, .tracing .tm-item.down { opacity: 1; }
 .tm-item.on { box-shadow: 0 0 0 2px var(--kc); }
 .k-ore { --kc: #9a8f86; } .k-refined { --kc: #3987e5; } .k-part { --kc: #3fb27f; } .k-equipment { --kc: #e0a63a; }
-.tm-legend { display: flex; gap: 1.2em; margin: 0 0 .8em; color: var(--muted); font-size: 13px; }
-.tm-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--kc); margin-right: .4em; }
-.tm-info { min-height: 2.9em; margin: 0 0 .6em; color: var(--muted); }
-.tm-info strong { color: var(--text); }
 /* The deck page (#62): one card per company */
 .deck-bar { flex-wrap: wrap; padding: 1em 0 .2em; }
 .deck-bar input[type=text] { width: 14em; }
