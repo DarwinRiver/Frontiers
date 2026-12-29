@@ -5,8 +5,9 @@
 // shows how many exist now; hovering one traces what it's made from and what
 // it goes into, and clicking one opens its market. Each line is as thick and
 // bright as the amount that has gone along it: the units of the input used up
-// making the output, over the run so far. Dots run along the lines that have
-// been used, from input to output, faster on the busier ones.
+// making the output, over the run so far. Goods made or mined in the last
+// three days light up, and dots run from input to output along the lines into
+// them, faster on the busier ones.
 import { GOODS, ORES, RECIPES, type Good, type Recipe } from '../engine/data.ts';
 import type { Tick } from '../run/protocol.ts';
 import { el, num } from './charts.ts';
@@ -151,13 +152,16 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
   };
   const flows = b.paths.map(p => flow(p.from, p.to));
   const top = Math.max(1, ...flows);
+  const active = new Set(t?.active ?? []);
   b.paths.forEach(({ path, dots }, i) => {
     const f = flows[i] > 0 ? Math.log1p(flows[i]) / Math.log1p(top) : 0;
     path.style.strokeWidth = String(flows[i] > 0 ? 1.2 + 5.3 * f : 1);
     path.style.setProperty('--f', f.toFixed(3));
     path.classList.toggle('unused', flows[i] === 0);
-    // Dots sized to the line, quicker the more has flowed (a whole second faster at the busiest)
-    dots.style.display = flows[i] > 0 ? '' : 'none';
+    // Dots on the lines into goods made lately, sized to the line, quicker the more has flowed
+    const live = flows[i] > 0 && active.has(b.paths[i].to);
+    path.classList.toggle('active', live);
+    dots.style.display = live ? '' : 'none';
     dots.style.strokeWidth = (1.4 + 2.6 * f).toFixed(2);
     const secs = (2.6 - 1.4 * f).toFixed(1) + 's';
     if (dots.style.animationDuration !== secs) dots.style.animationDuration = secs;
@@ -169,6 +173,7 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
     a.querySelector('.tm-n')!.textContent = num(Math.round(n));
     a.querySelector('.tm-made')!.textContent = t ? `${(ORES as readonly string[]).includes(g) ? 'mined' : 'made'} ${num(Math.round(made))}` : '';
     a.classList.toggle('none', !t || (n === 0 && made === 0));
+    a.classList.toggle('active', active.has(g));
     details.set(g, `${KIND_NAME[GOODS[g as Good].kind]}. ${recipeLine(g)}.` + (USED_IN.get(g) ? ` Goes into ${usedIn(g).join(', ')}.` : ''));
   }
   layLines(b);

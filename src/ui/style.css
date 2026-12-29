@@ -303,6 +303,8 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 /* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
 .tm-lines path { --f: 0; fill: none; stroke: color-mix(in oklab, #4a5064, #b9cdf0 calc(var(--f) * 100%)); stroke-width: 1.2; opacity: calc(.5 + .45 * var(--f)); stroke-linecap: round; }
 .tm-lines path.unused { stroke-dasharray: 3 4; opacity: .35; }
+/* Used before but idle lately: kept, quieter; into a good made lately: full strength */
+.tm-lines path:not(.unused):not(.active):not(.tm-flow) { opacity: calc(.3 + .3 * var(--f)); }
 .tracing .tm-lines path { opacity: .1; }
 .tracing .tm-lines path.up { stroke: var(--accent); opacity: .95; }
 .tracing .tm-lines path.down { stroke: #e0a63a; opacity: .95; }
@@ -317,6 +319,12 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .tm-item { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 .4em; padding: .35em .55em .35em .7em; text-decoration: none;
   color: var(--text); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--kc); border-radius: 5px; }
 .tm-item:hover, .tm-item:focus-visible { border-color: var(--kc); }
+/* Made or mined in the last three days: lit in its kind's colour, with a pulsing light */
+.tm-item.active { border-color: var(--kc); background: color-mix(in oklab, var(--panel), var(--kc) 16%); box-shadow: 0 0 10px color-mix(in oklab, transparent, var(--kc) 45%); }
+.tm-item.active .tm-name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: .45em; border-radius: 50%; background: var(--kc);
+  vertical-align: middle; animation: tm-pulse 1.6s ease-in-out infinite; }
+@keyframes tm-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .tm-item.active .tm-name::after { animation: none; } }
 .tm-name { font-size: 14px; }
 .tm-n { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tm-made { grid-column: 1 / -1; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
