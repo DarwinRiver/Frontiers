@@ -114,17 +114,8 @@ function layLines(b: Built): void {
   }
 }
 
-/** What each item is made from and goes into, shown above the chart while it's hovered (no pop-up: it would hide the chart) */
-const details = new Map<string, string>();
-
 function highlight(g: string | null): void {
   if (!built) return;
-  const info = document.getElementById('tm-info');
-  if (info) {
-    info.replaceChildren();
-    if (g) { const b = document.createElement('strong'); b.textContent = g; info.append(b, ` ${details.get(g) ?? ''}`); }
-    else info.textContent = 'Hover an item to trace what it\'s made from and what it goes into; click it to open its market.';
-  }
   const up = g ? upstream(g) : new Set<string>();
   const down = new Set(g ? USED_IN.get(g) ?? [] : []);
   built.box.classList.toggle('tracing', !!g);
@@ -176,7 +167,8 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
     a.querySelector('.tm-made')!.textContent = t ? `${(ORES as readonly string[]).includes(g) ? 'mined' : 'made'} ${num(Math.round(made))}` : '';
     a.classList.toggle('none', !t || (n === 0 && made === 0));
     a.classList.toggle('active', active.has(g));
-    details.set(g, `${KIND_NAME[GOODS[g as Good].kind]}. ${recipeLine(g)}.` + (USED_IN.get(g) ? ` Goes into ${usedIn(g).join(', ')}.` : ''));
+    // What it is, is made from and goes into, for screen readers (nothing pops up over the chart)
+    a.setAttribute('aria-label', `${g}: ${num(Math.round(n))} now. ${KIND_NAME[GOODS[g as Good].kind]}. ${recipeLine(g)}.` + (USED_IN.get(g) ? ` Goes into ${usedIn(g).join(', ')}.` : ''));
   }
   layLines(b);
 }
