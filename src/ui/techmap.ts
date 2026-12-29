@@ -155,7 +155,9 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
   const active = new Set(t?.active ?? []);
   b.paths.forEach(({ path, dots }, i) => {
     const f = flows[i] > 0 ? Math.log1p(flows[i]) / Math.log1p(top) : 0;
-    path.style.strokeWidth = String(flows[i] > 0 ? 1.2 + 5.3 * f : 1);
+    const w = flows[i] > 0 ? 1.2 + 5.3 * f : 1;
+    path.style.strokeWidth = String(w);
+    path.style.setProperty('--w', `${w.toFixed(2)}px`);
     path.style.setProperty('--f', f.toFixed(3));
     path.classList.toggle('unused', flows[i] === 0);
     // Dots on the lines into goods made lately, sized to the line, quicker the more has flowed

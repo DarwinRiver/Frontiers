@@ -308,8 +308,8 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 /* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
 .tm-lines path { --f: 0; fill: none; stroke: color-mix(in oklab, #4a5064, #b9cdf0 calc(var(--f) * 100%)); stroke-width: 1.2; opacity: calc(.5 + .45 * var(--f)); stroke-linecap: round; }
 .tm-lines path.unused { stroke-dasharray: 3 4; opacity: .35; }
-/* Used before but idle lately: kept, quieter; into a good made lately: full strength */
-.tm-lines path:not(.unused):not(.active):not(.tm-flow) { opacity: calc(.3 + .3 * var(--f)); }
+/* Not in use lately (nothing made from it in the last three days): dotted, quieter, though as thick as what went along it before; in use: solid */
+.tm-lines path:not(.unused):not(.active):not(.tm-flow) { stroke-dasharray: 0 calc(var(--w, 1.2px) * 2.2); opacity: calc(.4 + .3 * var(--f)); }
 .tracing .tm-lines path { opacity: .1; }
 .tracing .tm-lines path.up { stroke: var(--accent); opacity: .95; }
 .tracing .tm-lines path.down { stroke: #e0a63a; opacity: .95; }

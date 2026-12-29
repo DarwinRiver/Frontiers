@@ -311,6 +311,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const moving = await p.$$eval('.tm-lines path.tm-flow', ps => ps.filter(x => getComputedStyle(x).display !== 'none' && getComputedStyle(x).animationName === 'tm-flow').length);
     const lit = await p.$$eval('.tm-item.active', xs => xs.map(x => (x as HTMLElement).dataset.good!));
     const into = await p.$$eval('.tm-lines path.active', ps => ps.length);
+    const idleSolid = await p.$$eval('.tm-lines path:not(.tm-flow):not(.active)', ps => ps.filter(x => getComputedStyle(x).strokeDasharray === 'none').length);
+    const activeDotted = await p.$$eval('.tm-lines path.active', ps => ps.filter(x => getComputedStyle(x).strokeDasharray !== 'none').length);
+    check(idleSolid === 0 && activeDotted === 0, `lines not in use are dotted or dashed and lines in use are solid (${idleSolid} idle solid, ${activeDotted} active dotted)`);
     check(lit.length > 0 && moving === into && into > 0 && into <= used.length,
       `goods made or mined lately light up (${lit.join(', ')}), with dots only on the ${into} lines into them`);
     check(used.length > 0 && Math.max(...used.map(w => w.w)) > 4 && widths.some(w => w.unused && w.w <= 1),
