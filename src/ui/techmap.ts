@@ -155,11 +155,13 @@ export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: str
   const active = new Set(t?.active ?? []);
   b.paths.forEach(({ path, dots }, i) => {
     const f = flows[i] > 0 ? Math.log1p(flows[i]) / Math.log1p(top) : 0;
-    path.style.strokeWidth = String(flows[i] > 0 ? 1.2 + 5.3 * f : 1);
-    path.style.setProperty('--f', f.toFixed(3));
-    path.classList.toggle('unused', flows[i] === 0);
-    // Dots on the lines into goods made lately, sized to the line, quicker the more has flowed
+    // A line into a good made lately is solid, as thick and bright as what has gone along it, with dots
+    // running along it (sized to the line, quicker the more has flowed). Once production stops it goes
+    // back to a thin dotted line, as before it was ever used.
     const live = flows[i] > 0 && active.has(b.paths[i].to);
+    path.style.strokeWidth = String(live ? 1.2 + 5.3 * f : 1);
+    path.style.setProperty('--f', live ? f.toFixed(3) : '0');
+    path.classList.toggle('unused', !live);
     path.classList.toggle('active', live);
     dots.style.display = live ? '' : 'none';
     dots.style.strokeWidth = (1.4 + 2.6 * f).toFixed(2);

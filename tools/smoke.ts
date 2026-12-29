@@ -300,7 +300,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.waitForFunction(() => document.querySelectorAll('.tm-item').length > 40 && document.querySelectorAll('.tm-lines path[d]').length > 40, null, { timeout: 10000 });
     const plates = Number((await p.textContent('.tm-item[data-good="plate"] .tm-n'))!.replace(/,/g, ''));
     // Each line's thickness shows how much went along it: the used ones grow, the unused ones are dashed
-    const widths = await p.$$eval('.tm-lines path:not(.tm-flow)', ps => ps.map(x => ({ w: parseFloat((x as SVGPathElement).style.strokeWidth), unused: x.classList.contains('unused') })));
+    const widths = await p.$$eval('.tm-lines path:not(.tm-flow)', ps => ps.map(x => ({ w: parseFloat((x as SVGPathElement).style.strokeWidth), unused: x.classList.contains('unused'), active: x.classList.contains('active') })));
     const used = widths.filter(w => !w.unused);
     const moving = await p.$$eval('.tm-lines path.tm-flow', ps => ps.filter(x => getComputedStyle(x).display !== 'none' && getComputedStyle(x).animationName === 'tm-flow').length);
     const lit = await p.$$eval('.tm-item.active', xs => xs.map(x => (x as HTMLElement).dataset.good!));
@@ -308,7 +308,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(lit.length > 0 && moving === into && into > 0 && into <= used.length,
       `goods made or mined lately light up (${lit.join(', ')}), with dots only on the ${into} lines into them`);
     check(used.length > 0 && Math.max(...used.map(w => w.w)) > 4 && widths.some(w => w.unused && w.w <= 1),
-      `Industry lines are sized by what flowed along them (${used.length} used, ${widths.length - used.length} not yet, thickest ${Math.max(...used.map(w => w.w)).toFixed(1)}px), unused ones dashed`);
+      `Industry lines are sized by what flowed along them (${used.length} in use, ${widths.length - used.length} not, thickest ${Math.max(...used.map(w => w.w)).toFixed(1)}px), the rest dashed`);
+    // A line goes back to dashed once production along it stops: only the lines in use are solid
+    check(widths.every(w => w.unused === !w.active && (w.active || w.w <= 1)),
+      'every line not in use lately is thin and dashed, even one used earlier');
     await p.click('.tm-item[data-good="plate"]');
     await p.waitForFunction(() => (document.querySelector('#ex-note')!.textContent ?? '').startsWith('plate at'), null, { timeout: 10000 });
     check(plates > 0 && await p.isVisible('#page-market'), `the Industry page counts goods (${plates} plates) and opens a good's market`);

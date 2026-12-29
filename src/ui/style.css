@@ -305,11 +305,9 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .techmap { overflow-x: auto; padding-bottom: 1em; }
 .tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
 .tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-/* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
+/* A line in use: its thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it. One not in use (never, or not lately) is thin and dashed */
 .tm-lines path { --f: 0; fill: none; stroke: color-mix(in oklab, #4a5064, #b9cdf0 calc(var(--f) * 100%)); stroke-width: 1.2; opacity: calc(.5 + .45 * var(--f)); stroke-linecap: round; }
 .tm-lines path.unused { stroke-dasharray: 3 4; opacity: .35; }
-/* Used before but idle lately: kept, quieter; into a good made lately: full strength */
-.tm-lines path:not(.unused):not(.active):not(.tm-flow) { opacity: calc(.3 + .3 * var(--f)); }
 .tracing .tm-lines path { opacity: .1; }
 .tracing .tm-lines path.up { stroke: var(--accent); opacity: .95; }
 .tracing .tm-lines path.down { stroke: #e0a63a; opacity: .95; }
