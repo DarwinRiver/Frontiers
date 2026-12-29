@@ -88,7 +88,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
     const px = v * v * a.x + 2 * v * u * qx + u * u * b.x, py = v * v * a.y + 2 * v * u * qy + u * u * b.y;
     // With several fleets, each drone in its fleet's colour
     const several = world.fleets.length > 1;
-    tip(el('circle', { class: 'drone flight', cx: px, cy: py, r: 0.6 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
+    tip(el('circle', { class: 'drone in-flight', cx: px, cy: py, r: 0.45 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
       [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, { image: dronePicture(f.role) }, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
   }
 

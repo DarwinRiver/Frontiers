@@ -131,7 +131,7 @@ a { color: #8ab8f5; }
 @media (prefers-reduced-motion: reduce) { .live-map .storm-pulse { display: none; } }
 .live-map .flight { fill: none; stroke: #4cc9f0; stroke-linecap: round; opacity: .8; }
 .live-map .drone { fill: #ffb547; opacity: .3; }
-.live-map .drone.flight { opacity: 1; }
+.live-map .drone.in-flight { opacity: 1; }
 /* At work (mining, making, trading or surveying): bright, with a glow that breathes */
 .live-map .drone.busy { opacity: 1; filter: drop-shadow(0 0 2px #ffb547); animation: map-busy 1.8s ease-in-out infinite; }
 @keyframes map-busy { 50% { opacity: .65; } }
