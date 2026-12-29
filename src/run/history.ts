@@ -490,6 +490,14 @@ export class History {
     return i;
   }
 
+  /** What a drone was doing at a time (its latest action begun by then), or null before its first */
+  activityAt(id: number, time = Infinity): Activity | null {
+    const list = this.acts.get(id);
+    if (!list) return null;
+    for (let i = list.length - 4; i >= 0; i -= 4) if (list[i] <= time) return ACTIVITIES[list[i + 3]];
+    return null;
+  }
+
   private act(d: Drone, doing: string, why: string | null): void {
     let list = this.acts.get(d.id);
     if (!list) this.acts.set(d.id, list = []);

@@ -43,7 +43,7 @@ function layout(world: WorldView, side: number): Map<number, { x: number; y: num
 const radius = (b: BodyInfo) => b.kind === 'gas giant' ? 1.6 : b.kind === 'rocky planet' ? 1.15 : b.kind.includes('moon') ? 0.7 : 0.8;
 
 export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, state: MapState, onPick: (id: number | null) => void): void {
-  const here = new Map(t?.here ?? []), stations = new Map(t?.stations ?? []);
+  const here = new Map(t?.here ?? []), stations = new Map(t?.stations ?? []), busy = new Map(t?.busy ?? []);
   const surveyed = new Set(t?.surveyed ?? [world.arrival]);
   // The view: the whole system, star and every body, padded
   const xs = [0, ...world.bodies.map(b => b.x)], ys = [0, ...world.bodies.map(b => b.y)];
@@ -88,19 +88,20 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
     const px = v * v * a.x + 2 * v * u * qx + u * u * b.x, py = v * v * a.y + 2 * v * u * qy + u * u * b.y;
     // With several fleets, each drone in its fleet's colour
     const several = world.fleets.length > 1;
-    tip(el('circle', { class: 'drone', cx: px, cy: py, r: 0.6 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
+    tip(el('circle', { class: 'drone flight', cx: px, cy: py, r: 0.6 * k, ...(several ? { style: `fill:${FLEET_COLOURS[f.fleet]}` } : {}) }, fg),
       [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, { image: dronePicture(f.role) }, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
   }
 
   // Bodies, each with its drones as dots around it
   for (const b of world.bodies) {
-    const p = at.get(b.id)!, r = radius(b) * k, n = here.get(b.id) ?? 0, known = surveyed.has(b.id);
+    const p = at.get(b.id)!, r = radius(b) * k, n = here.get(b.id) ?? 0, known = surveyed.has(b.id), working = Math.min(n, busy.get(b.id) ?? 0);
     const g = el('g', { class: 'body' + (state.picked === b.id ? ' picked' : '') }, svg);
     el('circle', { cx: p.x, cy: p.y, r, fill: KIND_COLOUR[b.kind] ?? '#8a93ad', 'fill-opacity': known ? 1 : 0.3,
       stroke: known ? 'none' : (KIND_COLOUR[b.kind] ?? '#8a93ad'), 'stroke-width': 0.2 * k }, g);
     for (let i = 0; i < Math.min(n, 36); i++) {
       const ring = r + (1.1 + 0.9 * Math.floor(i / 12)) * k, a = 2 * Math.PI * (i % 12) / 12 + Math.floor(i / 12) * 0.26;
-      el('circle', { class: 'drone', cx: p.x + ring * Math.cos(a), cy: p.y + ring * Math.sin(a), r: 0.45 * k }, g);
+      // The drones at work first, lit; the rest waiting, idle or stuck, dim
+      el('circle', { class: i < working ? 'drone busy' : 'drone', cx: p.x + ring * Math.cos(a), cy: p.y + ring * Math.sin(a), r: 0.45 * k }, g);
     }
     // Stations: squares in a row under the body
     const st = stations.get(b.id) ?? 0;
@@ -115,7 +116,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       if (n > 0) { const c = el('tspan', { class: 'count' }, text); c.textContent = ' ' + n.toLocaleString('en'); }
     }
     const lines: TipLine[] = [b.name, { image: bodyPicture(b) }, `${b.kind}${b.id === world.arrival ? ', where the fleet arrived' : ''}`,
-      `${n.toLocaleString('en')} ${n === 1 ? 'drone' : 'drones'} here` + (st ? `, ${st} ${st === 1 ? 'station' : 'stations'}` : ''),
+      `${n.toLocaleString('en')} ${n === 1 ? 'drone' : 'drones'} here` + (n ? `, ${working.toLocaleString('en')} at work` : '') + (st ? `, ${st} ${st === 1 ? 'station' : 'stations'}` : ''),
       known ? (b.ores.length ? `Surveyed: ${b.ores.join(', ')}` : 'Surveyed: nothing to mine') : 'Not surveyed yet'];
     tip(g, lines);
     g.addEventListener('click', ev => { ev.stopPropagation(); onPick(state.picked === b.id ? null : b.id); });
