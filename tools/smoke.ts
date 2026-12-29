@@ -282,6 +282,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // The drone page names its company, linking to the company's page, and charts what its hold carried
     const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /held nothing at the end/.test(await p.textContent('#ch-dx-hold') ?? '');
     const company = (await p.textContent('#inspect .company-link'))?.trim();
+    const tank = await p.locator('#ch-dx-tank svg path, #ch-dx-tank svg polyline, #ch-dx-tank svg circle').count() > 0 || /appears once a day is over/.test(await p.textContent('#ch-dx-tank') ?? '');
+    check(tank && await p.textContent('#lg-dx-tank') === 'fuel in the tank', 'the drone page charts the fuel in its tank over time');
     check(holdChart && /<dt>Company<\/dt>/.test(await p.innerHTML('#inspect')) && !/<dt>Fleet<\/dt>/.test(await p.innerHTML('#inspect')),
       `the drone page names its company (${company}) and charts its hold good by good`);
     await p.click('#inspect .company-link');

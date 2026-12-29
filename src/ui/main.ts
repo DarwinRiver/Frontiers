@@ -14,7 +14,9 @@ import { randomSystemName, seedKey } from '../engine/seed.ts';
 import type { Scorecard } from '../run/score.ts';
 import { PRICED, type DayRow } from '../run/stats.ts';
 import { ACTIVITIES, AGE_BANDS, INACTION_BANDS, WAIT_BANDS, type WaitAnswer, type WaitKind, type WaitQuery, type WaitRow } from '../run/history.ts';
-import { GOODS } from '../engine/data.ts';
+import { GOODS, RULES } from '../engine/data.ts';
+/** A drone's fuel tank holds this much */
+const TANK = RULES.tank;
 import { COLOURS, CRITICAL, FLEET_COLOURS, GREY, STORM, VIEWING, dayName, el, hbars, tip, legend, lines, maxOf, num, short, stacked, type Mark, type Series } from './charts.ts';
 import { clearPulses, drawMap, stormPulse, type MapState } from './map.ts';
 import { initWorkshop } from './workshop.ts';
@@ -1365,6 +1367,11 @@ function droneExplorer(t: Tick): void {
     { ...wearSeries[1], points: ended.map(x => ({ day: x.day, v: x.modules === null || x.modules === undefined ? null : x.modules * 100 })) },
   ], { first, last: lastDay, marks, fmt: v => `${Math.round(v)}%`, empty: 'Its condition appears once a day is over.' });
   holdChart('dx-hold', ended.map(x => ({ day: x.day, cargo: x.cargo ?? [] })), marks, 'Its hold');
+  // The tank, apart from the hold: what refuelling filled and flying burned
+  const tankSeries = [{ name: 'fuel in the tank', colour: COLOURS[0] }];
+  legend($('lg-dx-tank'), tankSeries.map(x => ({ ...x, kind: 'line' as const })));
+  if (!busy('ch-dx-tank')) lines($('ch-dx-tank'), [{ ...tankSeries[0], points: ended.map(x => ({ day: x.day, v: x.fuel ?? null })) }],
+    { first, last: lastDay, marks, fmt: v => `${Math.round(v)} of ${TANK}`, empty: 'Its tank appears once a day is over.' });
   // In words: where its time and money went
   const total: Record<string, number> = {};
   for (const x of days) for (const [k, m] of Object.entries(x.activity)) total[k] = (total[k] ?? 0) + m!;
