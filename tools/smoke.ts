@@ -262,6 +262,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'colony');
     check(await p.isVisible('#page-colony #drones') && await p.locator('.site-nav a[data-page="drones"]').count() === 0,
       'the drone table is on the Star System page, by the map, and Drones is no longer in the menu');
+    const dots = await p.evaluate(() => ({ busy: document.querySelectorAll('#map circle.drone.busy').length, idle: document.querySelectorAll('#map circle.drone:not(.busy):not(.flight)').length,
+      faint: getComputedStyle(document.querySelector('#map circle.drone:not(.busy):not(.flight)') ?? document.body).opacity }));
+    check(dots.busy > 0 && (dots.idle === 0 || Number(dots.faint) < 0.5), `the map lights up drones at work (${dots.busy} at work, ${dots.idle} faint)`);
     check(await p.locator('#whole').count() === 0 && await p.locator('#map g.body').count() > 3, `the map always shows the whole system, with no checkbox (${await p.locator('#map g.body').count()} bodies)`);
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForSelector('#page-drones:not([hidden])');

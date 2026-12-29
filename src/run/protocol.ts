@@ -129,6 +129,8 @@ export interface Tick {
   here: [number, number][];
   /** Stations at each place: [place, count] */
   stations: [number, number][];
+  /** Of the drones at each place, how many are at work (mining, making, trading or surveying): [place, count] */
+  busy: [number, number][];
   flights: Flight[];
   /** How many drones are flying (flights lists at most a few hundred) */
   flying: number;

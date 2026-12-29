@@ -3,7 +3,7 @@ import { goodOf } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import { findings, type Finding } from './findings.ts';
-import type { DaySnapshot, DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
+import type { Activity, DaySnapshot, DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
 import type { CompanyGood, CompanyReport, DroneDetail, DroneRow, Flight, MarketRow, Tick, WorldView } from './protocol.ts';
 import type { Scorer } from './score.ts';
 import { roleOf, type RunStats } from './stats.ts';
@@ -40,6 +40,9 @@ function stockOf(drones: DroneDay[]): Record<string, number> {
 /** Builds ticks: what changed since the last one */
 /** How many days back a good counts as being made or mined lately */
 const ACTIVE_DAYS = 3;
+
+/** At work, rather than waiting, idle or stuck: the drones the map lights up */
+const BUSY = new Set<Activity>(['mine', 'make', 'trade', 'survey']);
 
 export class LiveView {
   private sim: Sim;
@@ -296,12 +299,15 @@ export class LiveView {
   /** The colony as it is now */
   private now() {
     const { sim } = this;
-    const here = new Map<number, number>(), stations = new Map<number, number>();
+    const here = new Map<number, number>(), stations = new Map<number, number>(), busy = new Map<number, number>();
     const flights: Flight[] = [];
     let flying = 0;
     for (const d of sim.drones) {
       if (d.station) stations.set(d.place!, (stations.get(d.place!) ?? 0) + 1);
-      else if (d.place !== null) here.set(d.place, (here.get(d.place) ?? 0) + 1);
+      else if (d.place !== null) {
+        here.set(d.place, (here.get(d.place) ?? 0) + 1);
+        if (d.hull > 0 && BUSY.has(this.history.activityAt(d.id) ?? 'idle')) busy.set(d.place, (busy.get(d.place) ?? 0) + 1);
+      }
       else if (d.destination !== null && d.from !== null) {
         flying++;
         if (flights.length < MAX_FLIGHTS) flights.push({ drone: d.id, role: roleOf(d.identity), fleet: d.fleet, from: d.from, to: d.destination,
@@ -316,7 +322,7 @@ export class LiveView {
     const m = sim.market.stats;
     const today = Math.min(Math.floor(sim.time / 1440), Math.ceil(sim.end / 1440) - 1);
     return {
-      here: [...here], stations: [...stations], flights, flying,
+      here: [...here], stations: [...stations], busy: [...busy], flights, flying,
       totals: {
         drones: sim.drones.filter(d => d.hull > 0).length, launched: sim.stats.launched, trades: m.trades,
         volume: m.volume / 100, storms: sim.stats.storms, surveys: sim.stats.surveys, money: sim.moneySupply / 100,
@@ -333,12 +339,15 @@ export class LiveView {
     const { sim, history, stats } = this;
     const snap = history.days[day];
     const { bodies } = sim.world;
-    const here = new Map<number, number>(), stations = new Map<number, number>();
+    const here = new Map<number, number>(), stations = new Map<number, number>(), busy = new Map<number, number>();
     let flying = 0;
     for (const x of snap.drones) {
       const d = sim.drones[x.id];
       if (d.station) stations.set(x.place!, (stations.get(x.place!) ?? 0) + 1);
-      else if (x.place !== null) here.set(x.place, (here.get(x.place) ?? 0) + 1);
+      else if (x.place !== null) {
+        here.set(x.place, (here.get(x.place) ?? 0) + 1);
+        if (x.hull > 0 && BUSY.has(history.activityAt(x.id, (day + 1) * 1440 - 1) ?? 'idle')) busy.set(x.place, (busy.get(x.place) ?? 0) + 1);
+      }
       else flying++;
     }
     const f = this.filter.trim().toLowerCase();
@@ -350,7 +359,7 @@ export class LiveView {
     const before = history.trades.filter(t => t.time < end);
     const picked = this.inspecting === null ? undefined : snap.drones.find(x => x.id === this.inspecting);
     return {
-      here: [...here], stations: [...stations], flights: [] as Flight[], flying,
+      here: [...here], stations: [...stations], busy: [...busy], flights: [] as Flight[], flying,
       totals: {
         drones: row?.drones ?? snap.drones.filter(x => x.hull > 0).length,
         launched: snap.drones.length - (sim.drones.length - sim.stats.launched),
