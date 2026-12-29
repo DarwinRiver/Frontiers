@@ -498,7 +498,7 @@ function roleColour(role: string): string {
 }
 
 function render(): void {
-  if (currentPage() === 'production') drawTechMap($('techmap'), last, openMarket);
+  if (currentPage() === 'industry') drawTechMap($('techmap'), last, openMarket);
   if (!world) return;
   let t = last;
   const day = t ? t.time / 1440 : 0;

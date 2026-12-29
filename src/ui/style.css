@@ -296,7 +296,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .findings-link a { font-weight: 600; }
 @media (max-width: 600px) { .nav-run { display: none; } .site-nav { gap: .6em; } .site-nav .menu > li > a, .site-nav .drop > button { padding: .35em .5em; } .hero-title { font-size: 34px; } }
 
-/* The production page (src/ui/techmap.ts): columns of goods, lines from inputs to what they make */
+/* The Industry page (src/ui/techmap.ts): columns of goods, lines from inputs to what they make */
 .techmap { overflow-x: auto; padding-bottom: 1em; }
 .tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
 .tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }

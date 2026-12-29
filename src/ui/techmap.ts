@@ -1,4 +1,4 @@
-// The production page: every
+// The Industry page: every
 // pathway from the ores drones dig to the equipment they build, worked out
 // from the game's own recipes. Columns run from ores through refined goods and
 // parts to each mark of equipment, so every line runs left to right. Each item
@@ -140,7 +140,7 @@ function highlight(g: string | null): void {
   }
 }
 
-/** Draws the production page, or refreshes its numbers */
+/** Draws the Industry page, or refreshes its numbers */
 export function drawTechMap(box: HTMLElement, t: Tick | null, onPick: (good: string) => void): void {
   if (!built || built.box !== box || !box.firstChild) built = build(box, onPick);
   const b = built;
