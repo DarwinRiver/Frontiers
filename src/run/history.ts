@@ -42,6 +42,9 @@ export interface BookDay {
   good: Good;
   bid?: number;
   ask?: number;
+  /** Units at the best bid and ask */
+  bidUnits?: number;
+  askUnits?: number;
   offered: number;
   wanted: number;
 }

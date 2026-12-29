@@ -277,6 +277,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(await p.locator('#ch-dx-act svg').count() === 1 && /^Since Day/.test((await p.textContent('#dx-note')) ?? ''),
       'the drone explorer follows the inspected drone over the run');
     const traded = await p.locator('#market tbody tr').count();
+    const quotes = await p.$$eval('#market tbody td:nth-child(6), #market tbody td:nth-child(7)', tds => tds.map(td => td.textContent ?? ''));
+    const heads = await p.$$eval('#market thead th', ths => ths.map(th => th.textContent));
+    check(quotes.length > 0 && quotes.every(q => q === '–' || /^\d[\d,]* for \d+\.\d\d$/.test(q)) && quotes.some(q => q !== '–') && !heads.includes('Wanted') && !heads.includes('Offered'),
+      `the market table shows the best bid and ask as units for price (${quotes.find(q => q !== '–')}), with no Wanted or Offered columns`);
     const acts = await p.locator('#inspect .acts li').count();
     check(traded > 0 && acts > 0, `looking back at day 6 shows its market (${traded} rows) and what a drone did (${acts} lines)`);
     // The drone page names its company, linking to the company's page, and charts what its hold carried

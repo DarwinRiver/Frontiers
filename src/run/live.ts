@@ -1,6 +1,7 @@
 // The run screen's view of a running game, built in the simulation worker (#7)
 import { goodOf } from '../engine/data.ts';
 import type { Drone } from '../engine/drone.ts';
+import type { Depth } from '../engine/market.ts';
 import type { GameEvent, Sim } from '../engine/sim.ts';
 import { findings, type Finding } from './findings.ts';
 import type { Activity, DaySnapshot, DroneDay, History, WaitAnswer, WaitQuery } from './history.ts';
@@ -442,7 +443,7 @@ export class LiveView {
   }
 
   /** Each good's market at each place over a day: what traded, and the book at its end (now, for today) */
-  private market(day: number, snap: { books: { place: number; good: string; bid?: number; ask?: number; offered: number; wanted: number }[] } | null): MarketRow[] {
+  private market(day: number, snap: { books: ({ place: number; good: string } & Depth)[] } | null): MarketRow[] {
     const { sim, history } = this;
     const rows = new Map<string, MarketRow>();
     const key = (place: number, good: string) => `${place} ${good}`;
@@ -472,8 +473,8 @@ export class LiveView {
     }
     for (const b of books) {
       const r = get(b.place, b.good);
-      if (b.bid !== undefined) r.bid = b.bid / 100;
-      if (b.ask !== undefined) r.ask = b.ask / 100;
+      if (b.bid !== undefined) { r.bid = b.bid / 100; r.bidUnits = b.bidUnits; }
+      if (b.ask !== undefined) { r.ask = b.ask / 100; r.askUnits = b.askUnits; }
       r.offered = b.offered; r.wanted = b.wanted;
     }
     return [...rows.values()].sort((a, b) => a.place.localeCompare(b.place) || a.good.localeCompare(b.good));
