@@ -300,10 +300,18 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .techmap { overflow-x: auto; padding-bottom: 1em; }
 .tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
 .tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-.tm-lines path { fill: none; stroke: #4a5064; stroke-width: 1.2; opacity: .55; }
-.tracing .tm-lines path { opacity: .12; }
-.tracing .tm-lines path.up { stroke: var(--accent); opacity: .9; stroke-width: 2; }
-.tracing .tm-lines path.down { stroke: #e0a63a; opacity: .9; stroke-width: 2; }
+/* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
+.tm-lines path { --f: 0; fill: none; stroke: color-mix(in oklab, #4a5064, #b9cdf0 calc(var(--f) * 100%)); stroke-width: 1.2; opacity: calc(.5 + .45 * var(--f)); stroke-linecap: round; }
+.tm-lines path.unused { stroke-dasharray: 3 4; opacity: .35; }
+.tracing .tm-lines path { opacity: .1; }
+.tracing .tm-lines path.up { stroke: var(--accent); opacity: .95; }
+.tracing .tm-lines path.down { stroke: #e0a63a; opacity: .95; }
+/* Resources on the move: dots running along each used line from input to output */
+.tm-lines path.tm-flow { stroke: #eef4ff; stroke-dasharray: 0 18; stroke-linecap: round; opacity: .75; animation: tm-flow 2s linear infinite; }
+@keyframes tm-flow { to { stroke-dashoffset: -18; } }
+.tracing .tm-lines path.tm-flow { opacity: .08; }
+.tracing .tm-lines path.tm-flow.lit { opacity: .95; }
+@media (prefers-reduced-motion: reduce) { .tm-lines path.tm-flow { animation: none; } }
 .tm-col { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; width: 140px; }
 .tm-col h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .2em; }
 .tm-item { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 .4em; padding: .35em .55em .35em .7em; text-decoration: none;

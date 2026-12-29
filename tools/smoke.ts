@@ -294,6 +294,12 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'production');
     await p.waitForFunction(() => document.querySelectorAll('.tm-item').length > 40 && document.querySelectorAll('.tm-lines path[d]').length > 40, null, { timeout: 10000 });
     const plates = Number((await p.textContent('.tm-item[data-good="plate"] .tm-n'))!.replace(/,/g, ''));
+    // Each line's thickness shows how much went along it: the used ones grow, the unused ones are dashed
+    const widths = await p.$$eval('.tm-lines path:not(.tm-flow)', ps => ps.map(x => ({ w: parseFloat((x as SVGPathElement).style.strokeWidth), unused: x.classList.contains('unused') })));
+    const used = widths.filter(w => !w.unused);
+    const moving = await p.$$eval('.tm-lines path.tm-flow', ps => ps.filter(x => getComputedStyle(x).display !== 'none' && getComputedStyle(x).animationName === 'tm-flow').length);
+    check(used.length > 0 && moving === used.length && Math.max(...used.map(w => w.w)) > 4 && widths.some(w => w.unused && w.w <= 1),
+      `production lines are sized by what flowed along them (${used.length} used, ${widths.length - used.length} not yet, thickest ${Math.max(...used.map(w => w.w)).toFixed(1)}px), with dots flowing along the ${moving} used ones`);
     await p.click('.tm-item[data-good="plate"]');
     await p.waitForFunction(() => (document.querySelector('#ex-note')!.textContent ?? '').startsWith('plate at'), null, { timeout: 10000 });
     check(plates > 0 && await p.isVisible('#page-market'), `the production page counts goods (${plates} plates) and opens a good's market`);
