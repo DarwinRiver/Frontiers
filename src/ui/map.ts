@@ -40,6 +40,8 @@ function layout(world: WorldView, side: number): Map<number, { x: number; y: num
   return at;
 }
 
+interface Box { left: number; right: number; top: number; bottom: number }
+
 const radius = (b: BodyInfo) => b.kind === 'gas giant' ? 1.6 : b.kind === 'rocky planet' ? 1.15 : b.kind.includes('moon') ? 0.7 : 0.8;
 
 export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, state: MapState, onPick: (id: number | null) => void): void {
@@ -57,7 +59,7 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
 
   box.replaceChildren();
   const svg = el('svg', { class: 'live-map', viewBox: `${x0} ${y0} ${side} ${side}`, role: 'img',
-    'aria-label': `${world.system}, around the star ${world.star}: ${t?.totals.drones ?? 0} drones, ${t?.flying ?? 0} in flight` }, box);
+    'aria-label': `${world.system}, around the star ${world.star}: ${t?.totals.drones ?? 0} working drones, ${t?.flying ?? 0} in flight` }, box);
   svg.addEventListener('click', () => onPick(null));
   // Orbits, then the star
   for (const b of world.bodies) if (b.parent === undefined && b.kind !== 'comet')
@@ -92,8 +94,9 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       [`Drone ${f.drone} (${f.role}${several ? `, ${world.fleets[f.fleet]}` : ''})`, { image: dronePicture(f.role) }, `Flying from ${world.bodies[f.from].name} to ${world.bodies[f.to].name}, ${Math.round(u * 100)}% of the way`]);
   }
 
-  // Bodies, each with its drones as dots around it
-  for (const b of world.bodies) {
+  // Bodies, each with its drones as dots around it; busiest first, so their labels get the best spots
+  const placed: Box[] = [];
+  for (const b of [...world.bodies].sort((p, q) => (here.get(q.id) ?? 0) - (here.get(p.id) ?? 0) || Number(q.parent === undefined) - Number(p.parent === undefined))) {
     const p = at.get(b.id)!, r = radius(b) * k, n = here.get(b.id) ?? 0, known = surveyed.has(b.id), working = Math.min(n, busy.get(b.id) ?? 0);
     const g = el('g', { class: 'body' + (state.picked === b.id ? ' picked' : '') }, svg);
     el('circle', { cx: p.x, cy: p.y, r, fill: KIND_COLOUR[b.kind] ?? '#8a93ad', 'fill-opacity': known ? 1 : 0.3,
@@ -109,9 +112,20 @@ export function drawMap(box: HTMLElement, world: WorldView, t: Tick | null, stat
       const s = 1.3 * k;
       el('rect', { class: 'station', x: p.x - (Math.min(st, 8) * 1.8 * k) / 2 + i * 1.8 * k, y: p.y + r + 1.4 * k, width: s, height: s, rx: 0.2 * k }, g);
     }
-    // Labels where something is going on, and on every planet
+    // Labels where something is going on, and on every planet: beside the body, on whichever
+    // side is free of the labels already placed and inside the view
     if (n > 0 || st > 0 || b.id === world.arrival || known || b.parent === undefined) {
-      const text = el('text', { x: p.x + r + 1.2 * k, y: p.y - r - 0.6 * k, 'font-size': 2.8 * k }, g);
+      const words = b.name + (n > 0 ? ' ' + n.toLocaleString('en') : '');
+      const size = 2.8 * k, w = words.length * size * 0.56, h = size;
+      const spots = [
+        { x: p.x + r + 1.2 * k, y: p.y - r - 0.6 * k, anchor: 'start' }, { x: p.x - r - 1.2 * k, y: p.y - r - 0.6 * k, anchor: 'end' },
+        { x: p.x + r + 1.2 * k, y: p.y + r + h + 0.4 * k, anchor: 'start' }, { x: p.x - r - 1.2 * k, y: p.y + r + h + 0.4 * k, anchor: 'end' },
+      ].map(o => ({ ...o, box: { left: o.anchor === 'start' ? o.x : o.x - w, right: o.anchor === 'start' ? o.x + w : o.x, top: o.y - h, bottom: o.y + 0.25 * h } }));
+      const inside = (q: Box) => q.left >= x0 && q.right <= x0 + side && q.top >= y0 && q.bottom <= y0 + side;
+      const clear = (q: Box) => !placed.some(o => q.left < o.right && q.right > o.left && q.top < o.bottom && q.bottom > o.top);
+      const spot = spots.find(o => inside(o.box) && clear(o.box)) ?? spots.find(o => inside(o.box)) ?? spots[0];
+      placed.push(spot.box);
+      const text = el('text', { x: spot.x, y: spot.y, 'font-size': size, 'text-anchor': spot.anchor }, g);
       text.textContent = b.name;
       if (n > 0) { const c = el('tspan', { class: 'count' }, text); c.textContent = ' ' + n.toLocaleString('en'); }
     }

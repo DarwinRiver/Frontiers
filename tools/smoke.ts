@@ -70,6 +70,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const context = await browser.newContext({ acceptDownloads: true });
     // Darwin River's gameplay counts (dr-feedback.js): opted out, so tests never send any
     await context.addInitScript(() => { try { localStorage.setItem('dr-optout', '1'); } catch { /* storage off */ } });
+    // ...and its "How was that game?" box, which opens after a game, is hidden so it can't sit over the buttons the test clicks
+    await context.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+      const st = document.createElement('style'); st.textContent = '.dr-fb[role="dialog"] { display: none !important; }'; document.head.append(st);
+    }));
     const p = await context.newPage();
     const errors: string[] = [];
     let ignored = 0;
@@ -269,6 +273,26 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       return c ? { stroke: getComputedStyle(c).stroke, same: !o || c.getAttribute('r') === o.getAttribute('r') } : null; });
     check(!flyer || (flyer.stroke === 'none' && flyer.same), `a flying drone is a plain dot the size of the others (${JSON.stringify(flyer)})`);
     check(dots.busy > 0 && (dots.idle === 0 || Number(dots.faint) < 0.5), `the map lights up drones at work (${dots.busy} at work, ${dots.idle} faint)`);
+    // Map labels stay inside the map, and don't sit on top of each other
+    const labels = await p.evaluate(() => {
+      const box = document.querySelector('#map svg')!.getBoundingClientRect();
+      const rs = [...document.querySelectorAll('#map g.body text')].map(t => t.getBoundingClientRect());
+      const out = rs.filter(r => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1).length;
+      let overlaps = 0;
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i], b = rs[j];
+        if (a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2) overlaps++;
+      }
+      return { n: rs.length, out, overlaps };
+    });
+    check(labels.n > 0 && labels.out === 0, `map labels stay inside the map (${labels.n} labels, ${labels.out} outside, ${labels.overlaps} overlapping)`);
+    // On a narrow screen every menu item is on screen
+    const wide = p.viewportSize()!;
+    await p.setViewportSize({ width: 412, height: 800 });
+    await p.waitForTimeout(200);
+    const offMenu = await p.evaluate(() => [...document.querySelectorAll('.site-nav .menu > li')].filter(li => { const r = li.getBoundingClientRect(); return r.right > innerWidth + 1 || r.top < 0; }).map(li => li.textContent!.trim()));
+    await p.setViewportSize(wide);
+    check(offMenu.length === 0, `on a 412px screen every menu item is on screen${offMenu.length ? ` (off: ${offMenu.join(', ')})` : ''}`);
     check(await p.locator('#whole').count() === 0 && await p.locator('#map g.body').count() > 3, `the map always shows the whole system, with no checkbox (${await p.locator('#map g.body').count()} bodies)`);
     await p.click('#drones tbody tr:nth-child(2)');
     await p.waitForSelector('#page-drones:not([hidden])');

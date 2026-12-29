@@ -75,7 +75,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       const working = history.days[days - 1].drones.filter(x => x.hull > 0).length;
       out.push({ id: 'full', severity: last.length >= working / 4 ? 'serious' : 'warning', day: from,
         title: `${plural(last.length, 'drone')} with full holds`,
-        detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} ended the run with their holds at least 90% full, mostly with ${top.map(([g, n]) => `${g} (${Math.round(n)})`).join(', ')}. ` +
+        detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} were left with their holds at least 90% full, mostly with ${top.map(([g, n]) => `${g} (${Math.round(n)})`).join(', ')}. ` +
           'A drone with a full hold can\'t buy or make anything. Selling what doesn\'t sell for less, making only what is wanted, or scrapping can make room.',
         links: [{ kind: 'drone', drone: last[0].id, day: days - 1 }, ...top.slice(0, 2).map(([g]) => ({ kind: 'market' as const, place: home, good: g })), { kind: 'day', day: from },
           { kind: 'waits', query: { kind: 'resource', good: top[0][0] } }] });
@@ -269,7 +269,7 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       for (const x of empty) roles.set(role(x.id), (roles.get(role(x.id)) ?? 0) + 1);
       out.push({ id: 'empty', severity: empty.length >= end.drones.filter(working).length / 4 ? 'serious' : 'warning', day: days - 1,
         title: `${plural(empty.length, 'drone')} with nothing to work with`,
-        detail: `${[...roles].map(([r, n]) => `${n} ${r}`).join(', ')} ended the run with no module besides an engine, so they can't mine, make or carry anything. A new drone starts with empty slots and must buy its modules: someone has to make and offer them, and it needs the credits to pay.`,
+        detail: `${[...roles].map(([r, n]) => plural(n, r)).join(', ')} were left with no module besides an engine, so they can't mine, make or carry anything. A new drone starts with empty slots and must buy its modules: someone has to make and offer them, and it needs the credits to pay.`,
         links: [...roles.keys()].slice(0, 2).map(r => ({ kind: 'role' as const, role: r })) });
     }
   }

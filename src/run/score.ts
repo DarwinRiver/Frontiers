@@ -244,7 +244,7 @@ export class Scorer {
 
     const records: RecordScore[] = [
       { id: 'population', name: 'Population', how: 'working drones now; 100 points each time the starting six double',
-        value: working, shown: `${n(working)} drones`, points: doubling(working, 6) },
+        value: working, shown: `${n(working)} ${working === 1 ? 'drone' : 'drones'}`, points: doubling(working, 6) },
       { id: 'volume', name: 'Market volume', how: 'credits traded over the whole game; 100 points a doubling of 3,000 (a month at 100 a day)',
         value: volume, shown: `${n(volume)} credits`, points: doubling(volume, 100 * MONTH) },
       { id: 'output', name: 'Output', how: 'goods made over the whole game, weighted by tier; 100 points a doubling of 1,500 (a month at 50 a day)',
@@ -298,7 +298,7 @@ export class Scorer {
       const started = sim.companies[f].start === undefined ? sim.scenario.fleet.length : 1;
       const records: RecordScore[] = [
         { id: 'population', name: 'Population', how: `its working drones; 100 points each time the ${started === 1 ? 'drone it started with doubles' : `${started} drones it started with double`}`,
-          value: working, shown: `${n(working)} drones`, points: doubling(working, started) },
+          value: working, shown: `${n(working)} ${working === 1 ? 'drone' : 'drones'}`, points: doubling(working, started) },
         { id: 'wealth', name: 'Wealth', how: 'credits its drones hold; 100 points a doubling of 1,000',
           value: credits, shown: `${n(credits)} credits`, points: doubling(credits, 1000) },
         { id: 'trade', name: 'Trade', how: 'credits its drones have traded over the whole game; 100 points a doubling of 1,500 (a month at 50 a day)',

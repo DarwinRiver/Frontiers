@@ -300,10 +300,23 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .findings-link:empty { display: none; }
 .findings-link a { font-weight: 600; }
 @media (max-width: 600px) { .nav-run { display: none; } .site-nav { gap: .6em; } .site-nav .menu > li > a, .site-nav .drop > button { padding: .35em .5em; } .hero-title { font-size: 34px; } }
+/* A narrow screen: the menu wraps onto a second line rather than running off the edge, and no item breaks in two */
+@media (max-width: 600px) {
+  .site-nav { height: auto; min-height: 48px; flex-wrap: wrap; row-gap: 0; padding: .25em .6em; }
+  .site-nav { flex-wrap: nowrap; }
+  .site-nav .menu { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+  .site-nav .menu > li > a, .site-nav .drop > button { white-space: nowrap; }
+}
+/* Pages without a grid of cards get the same margins as the rest; on a wide screen, room on the right for the Feedback tab */
+#page-deck > .page-body, #page-industry > .page-body { padding: 1em 1em 2em; }
+@media (min-width: 701px) { .page-body { margin-right: 30px; } }
 
 /* The Industry page (src/ui/techmap.ts): columns of goods, lines from inputs to what they make */
-.techmap { overflow-x: auto; padding: 1em 0 1em; }
-.tm-cols { position: relative; display: flex; gap: 34px; min-width: max-content; padding: .2em .2em 0; }
+.techmap { overflow-x: auto; padding: 1em 0 1em;
+  /* When the columns don't fit, a shadow at the edge that has more to scroll to */
+  background: linear-gradient(90deg, var(--bg) 30%, transparent) left / 40px 100% no-repeat local, linear-gradient(270deg, var(--bg) 30%, transparent) right / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(0,0,0,.6), transparent) left / 16px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,.6), transparent) right / 16px 100% no-repeat scroll; }
+.tm-cols { position: relative; display: flex; gap: 24px; min-width: max-content; padding: .2em .2em 0; }
 .tm-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 /* A line's thickness (set on it) and brightness (--f, 0 to 1) show how much has gone along it; one never used is thin and dashed */
 .tm-lines path { --f: 0; fill: none; stroke: color-mix(in oklab, #4a5064, #b9cdf0 calc(var(--f) * 100%)); stroke-width: 1.2; opacity: calc(.5 + .45 * var(--f)); stroke-linecap: round; }
@@ -319,7 +332,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .tracing .tm-lines path.tm-flow { opacity: .08; }
 .tracing .tm-lines path.tm-flow.lit { opacity: .95; }
 @media (prefers-reduced-motion: reduce) { .tm-lines path.tm-flow { animation: none; } }
-.tm-col { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; width: 140px; }
+.tm-col { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; width: 128px; }
 .tm-col h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .2em; }
 .tm-item { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 .4em; padding: .35em .55em .35em .7em; text-decoration: none;
   color: var(--text); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--kc); border-radius: 5px; }
@@ -343,7 +356,7 @@ img.thumb { width: 28px; height: 28px; vertical-align: middle; margin: -6px 4px 
 .deck-bar { flex-wrap: wrap; padding: 1em 0 .2em; }
 .deck-bar input[type=text] { width: 14em; }
 #deck-note.error { color: #e66; }
-.deck-grid { margin: .6em 0 1em; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1em; }
+.deck-grid { margin: .6em 0 1em; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1em; }
 #deck { display: contents; list-style: none; }
 .deck-add { display: flex; flex-direction: column; justify-content: center; min-height: 280px; padding: .6em; border: 2px dashed var(--line); border-radius: 6px; }
 .deck-add[hidden] { display: none; }

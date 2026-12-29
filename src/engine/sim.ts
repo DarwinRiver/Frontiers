@@ -499,8 +499,11 @@ export class Sim {
       const deposit = this.world.bodies[place].deposits.find(x => x.ore === ore);
       if (!deposit) return fail(`there is no ${ore} here (it has no survey of this place to tell)`);
       settle(deposit, this.time);
-      const amount = Math.min(Math.round(deposit.abundance * bots * rate), Math.floor(deposit.reserve), Math.floor(d.holdFree / GOODS[ore].bulk));
-      if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : 'its hold is full');
+      const dug = Math.round(deposit.abundance * bots * rate), room = Math.floor(d.holdFree / GOODS[ore].bulk);
+      const amount = Math.min(dug, Math.floor(deposit.reserve), room);
+      // Say which ran out: the deposit, the hold, or what worn bots in a thin deposit can dig
+      if (amount <= 0) return fail(deposit.reserve < 1 ? `the ${ore} here has run out` : room <= 0 ? 'its hold is full'
+        : `its mining bots dug less than a unit of ${ore}: they work at ${Math.round(bots * 100)}% of a new bot's rate (worn bots, or a worn hull), and the ${ore} here is thin${known ? '' : ', and with no survey of this place it digs blind'}`);
       deposit.reserve -= amount;
       d.add(ore, amount);
       this.onGoods?.('made', d, ore, amount);
@@ -666,7 +669,7 @@ export class Sim {
       }
     }
     this.stats.storms++;
-    this.note('storm', -1, `a solar storm struck ${this.world.bodies[place].name}: ${damaged} modules damaged`);
+    this.note('storm', -1, `a solar storm struck ${this.world.bodies[place].name}: ${damaged} ${damaged === 1 ? 'module' : 'modules'} damaged`);
   }
 
   /** A hull wears for the time its drone spends on actions */
@@ -709,6 +712,9 @@ export class Sim {
     this.schedule(d, 0, { result: { ok: true, started: true } });
     return d;
   }
+
+  /** A place's name, for the events */
+  placeName(place: number): string { return this.world.bodies[place]?.name ?? `place ${place}`; }
 
   /** The drones at a place, not travelling */
   dronesAt(place: number): Iterable<Drone> {
