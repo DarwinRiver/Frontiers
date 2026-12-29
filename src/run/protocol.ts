@@ -112,6 +112,8 @@ export interface MarketRow {
   units: number; average?: number; low?: number; high?: number;
   /** Best bid and ask, and all units offered and wanted, at the end of the day (now, for today) */
   bid?: number; ask?: number; offered: number; wanted: number;
+  /** Units at the best bid and ask */
+  bidUnits?: number; askUnits?: number;
 }
 
 export interface Totals {

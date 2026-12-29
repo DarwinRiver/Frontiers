@@ -823,17 +823,20 @@ function market(t: Tick): void {
   const f = marketFilter;
   const list = f ? t.market.filter(r => r.good.toLowerCase().includes(f) || r.place.toLowerCase().includes(f)) : t.market;
   const money = (v?: number) => v === undefined ? '–' : v.toFixed(2);
+  const quote = (units?: number, price?: number) => price === undefined ? '–' : `${num(units ?? 0)} for ${price.toFixed(2)}`;
   const body = document.querySelector('#market tbody')!;
   body.replaceChildren(...list.map((r: MarketRow) => {
     const tr = document.createElement('tr');
     // Wanted but none offered, or offered and nothing sold: where a market gets stuck
     const stuck = (r.wanted > 0 && r.offered === 0) || (r.offered > 0 && r.units === 0);
-    for (const [v, cls] of [[r.place, ''], [r.good, ''], [r.units ? num(r.units) : '–', 'n'], [money(r.average), 'n'],
+    for (const [v, cls, tip] of [[r.place, ''], [r.good, ''], [r.units ? num(r.units) : '–', 'n'], [money(r.average), 'n'],
       [r.low === undefined ? '–' : r.low === r.high ? money(r.low) : `${money(r.low)}–${money(r.high)}`, 'n'],
-      [money(r.bid), 'n'], [money(r.ask), 'n'], [r.wanted ? num(r.wanted) : '–', r.wanted && !r.offered ? 'n want' : 'n'],
-      [r.offered ? num(r.offered) : '–', r.offered && !r.units ? 'n want' : 'n']] as [string, string][]) {
+      // The best bid and ask with the units at that price: "5 for 67.93"; all units wanted or offered in the tooltip
+      [quote(r.bidUnits, r.bid), r.wanted && !r.offered ? 'n want' : 'n', r.wanted ? `${num(r.wanted)} wanted in all` : ''],
+      [quote(r.askUnits, r.ask), r.offered && !r.units ? 'n want' : 'n', r.offered ? `${num(r.offered)} offered in all` : '']] as [string, string, string?][]) {
       const td = document.createElement('td');
       td.textContent = v; td.className = cls;
+      if (tip) td.title = tip;
       tr.appendChild(td);
     }
     if (stuck) tr.title = r.wanted > 0 && r.offered === 0 ? 'Wanted, but none offered' : 'Offered, but none sold';

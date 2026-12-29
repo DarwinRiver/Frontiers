@@ -191,6 +191,9 @@ const cents = (credits: unknown): number => typeof credits === 'number' && Numbe
 const credits = (c: number): number => c / 100;
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
+/** A good's order book at a place: the best bid and ask (hundredths) with the units at each, and all units wanted and offered */
+export interface Depth { bid?: number; bidUnits?: number; ask?: number; askUnits?: number; offered: number; wanted: number }
+
 export class Market {
   readonly orders = new Map<number, Order>();
   readonly contracts = new Map<number, Contract>();
@@ -485,16 +488,22 @@ export class Market {
   }
 
   /** Each good's book at a place, for the run's history: best bid and ask, and all the units offered and wanted */
-  depthAt(place: number): Partial<Record<Good, { bid?: number; ask?: number; offered: number; wanted: number }>> {
-    const out: Partial<Record<Good, { bid?: number; ask?: number; offered: number; wanted: number }>> = {};
+  depthAt(place: number): Partial<Record<Good, Depth>> {
+    const out: Partial<Record<Good, Depth>> = {};
     for (const owner of this.host.dronesAt(place))
       for (const o of this.ordersOf(owner.id)) {
         if (o.good === 'survey') continue;
         const units = this.available(o);
         if (units <= 0) continue;
         const q = out[o.good] ??= { offered: 0, wanted: 0 };
-        if (o.side === 'sell') { q.offered += units; if (q.ask === undefined || o.cents < q.ask) q.ask = o.cents; }
-        else { q.wanted += units; if (q.bid === undefined || o.cents > q.bid) q.bid = o.cents; }
+        // The best price, and the units at it
+        if (o.side === 'sell') {
+          q.offered += units;
+          if (q.ask === undefined || o.cents < q.ask) { q.ask = o.cents; q.askUnits = units; } else if (o.cents === q.ask) q.askUnits! += units;
+        } else {
+          q.wanted += units;
+          if (q.bid === undefined || o.cents > q.bid) { q.bid = o.cents; q.bidUnits = units; } else if (o.cents === q.bid) q.bidUnits! += units;
+        }
       }
     return out;
   }
