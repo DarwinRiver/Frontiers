@@ -262,8 +262,12 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'colony');
     check(await p.isVisible('#page-colony #drones') && await p.locator('.site-nav a[data-page="drones"]').count() === 0,
       'the drone table is on the Star System page, by the map, and Drones is no longer in the menu');
-    const dots = await p.evaluate(() => ({ busy: document.querySelectorAll('#map circle.drone.busy').length, idle: document.querySelectorAll('#map circle.drone:not(.busy):not(.flight)').length,
-      faint: getComputedStyle(document.querySelector('#map circle.drone:not(.busy):not(.flight)') ?? document.body).opacity }));
+    const dots = await p.evaluate(() => ({ busy: document.querySelectorAll('#map circle.drone.busy').length, idle: document.querySelectorAll('#map circle.drone:not(.busy):not(.in-flight)').length,
+      faint: getComputedStyle(document.querySelector('#map circle.drone:not(.busy):not(.in-flight)') ?? document.body).opacity }));
+    // A flying drone's dot is a plain dot the size of the others: no outline
+    const flyer = await p.evaluate(() => { const c = document.querySelector('#map circle.drone.in-flight'); const o = document.querySelector('#map g.body circle.drone');
+      return c ? { stroke: getComputedStyle(c).stroke, same: !o || c.getAttribute('r') === o.getAttribute('r') } : null; });
+    check(!flyer || (flyer.stroke === 'none' && flyer.same), `a flying drone is a plain dot the size of the others (${JSON.stringify(flyer)})`);
     check(dots.busy > 0 && (dots.idle === 0 || Number(dots.faint) < 0.5), `the map lights up drones at work (${dots.busy} at work, ${dots.idle} faint)`);
     check(await p.locator('#whole').count() === 0 && await p.locator('#map g.body').count() > 3, `the map always shows the whole system, with no checkbox (${await p.locator('#map g.body').count()} bodies)`);
     await p.click('#drones tbody tr:nth-child(2)');
@@ -278,6 +282,8 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     // The drone page names its company, linking to the company's page, and charts what its hold carried
     const holdChart = await p.locator('#ch-dx-hold svg rect').count() > 0 || /held nothing at the end/.test(await p.textContent('#ch-dx-hold') ?? '');
     const company = (await p.textContent('#inspect .company-link'))?.trim();
+    const tank = await p.locator('#ch-dx-tank svg path, #ch-dx-tank svg polyline, #ch-dx-tank svg circle').count() > 0 || /appears once a day is over/.test(await p.textContent('#ch-dx-tank') ?? '');
+    check(tank && await p.textContent('#lg-dx-tank') === 'fuel in the tank', 'the drone page charts the fuel in its tank over time');
     check(holdChart && /<dt>Company<\/dt>/.test(await p.innerHTML('#inspect')) && !/<dt>Fleet<\/dt>/.test(await p.innerHTML('#inspect')),
       `the drone page names its company (${company}) and charts its hold good by good`);
     await p.click('#inspect .company-link');
