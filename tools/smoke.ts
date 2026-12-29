@@ -290,8 +290,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       `the market explorer follows ${good} over the run, with who traded it by function`);
     await backToNow(p);
     await p.waitForFunction(() => document.querySelector('#day-label')!.textContent === 'Now', null, { timeout: 10000 });
-    // The production page: every good, how many exist, and a click opens its market
-    await go(p, 'production');
+    // The Industry page, in the top menu: every good, how many exist, and a click opens its market
+    check(await p.textContent('.menu > li > a[data-page="industry"]') === 'Industry' && await p.locator('.drop-menu a[data-page="production"]').count() === 0,
+      'Industry is in the top menu, no longer under Economy');
+    await go(p, 'industry');
     await p.waitForFunction(() => document.querySelectorAll('.tm-item').length > 40 && document.querySelectorAll('.tm-lines path[d]').length > 40, null, { timeout: 10000 });
     const plates = Number((await p.textContent('.tm-item[data-good="plate"] .tm-n'))!.replace(/,/g, ''));
     // Each line's thickness shows how much went along it: the used ones grow, the unused ones are dashed
@@ -299,10 +301,10 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const used = widths.filter(w => !w.unused);
     const moving = await p.$$eval('.tm-lines path.tm-flow', ps => ps.filter(x => getComputedStyle(x).display !== 'none' && getComputedStyle(x).animationName === 'tm-flow').length);
     check(used.length > 0 && moving === used.length && Math.max(...used.map(w => w.w)) > 4 && widths.some(w => w.unused && w.w <= 1),
-      `production lines are sized by what flowed along them (${used.length} used, ${widths.length - used.length} not yet, thickest ${Math.max(...used.map(w => w.w)).toFixed(1)}px), with dots flowing along the ${moving} used ones`);
+      `Industry lines are sized by what flowed along them (${used.length} used, ${widths.length - used.length} not yet, thickest ${Math.max(...used.map(w => w.w)).toFixed(1)}px), with dots flowing along the ${moving} used ones`);
     await p.click('.tm-item[data-good="plate"]');
     await p.waitForFunction(() => (document.querySelector('#ex-note')!.textContent ?? '').startsWith('plate at'), null, { timeout: 10000 });
-    check(plates > 0 && await p.isVisible('#page-market'), `the production page counts goods (${plates} plates) and opens a good's market`);
+    check(plates > 0 && await p.isVisible('#page-market'), `the Industry page counts goods (${plates} plates) and opens a good's market`);
 
     // A deck: one company per card, each with one drone; adding a card adds a company with its own standing
     await go(p, 'deck');
