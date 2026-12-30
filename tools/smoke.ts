@@ -534,6 +534,9 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       marked: document.querySelectorAll('.lib-card.in-colony').length, lessons: [...document.querySelectorAll('.lib-card')].some(li => /^Lesson/.test((li as HTMLElement).dataset.name ?? '')) }));
     check(lib.cards >= 12 && lib.shelves === 6 && lib.marked === 6 && !lib.lessons && await p.isVisible('.site-nav a[data-page="library"]'),
       `the Library page shelves the sample companies by function, without the lessons' cards, and marks the colony's (${lib.cards} cards, ${lib.marked} in the colony)`);
+    const helpsLines = await p.locator('.lib-card .lib-helps').allTextContents();
+    check(helpsLines.length === lib.cards && helpsLines.every(t => /^Helps when /.test(t)) && await p.isHidden('#lib-helping'),
+      `every library company says what it helps with ("${helpsLines[0]?.slice(0, 60)}…")`);
     await p.fill('#lib-search', 'freight');
     const found = await p.locator('.lib-card:not([hidden])').count();
     await p.fill('#lib-search', '');

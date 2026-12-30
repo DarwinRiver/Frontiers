@@ -17,7 +17,7 @@ export const PROGRAM_FILES: Record<string, string> = {
 /** Programs that are a card as they stand: they start with one kind */
 const AS_THEY_ARE = ['lesson1', 'lesson4'];
 
-export interface NamedCompany { id: string; from: string; start: string; name: string; description: string; colour?: string; traits?: string }
+export interface NamedCompany { id: string; from: string; start: string; name: string; description: string; colour?: string; traits?: string; helps?: string }
 
 /** A program with a card field set: the line replaced where it is, or added after the name */
 function setField(code: string, field: string, value: string): string {
@@ -29,7 +29,7 @@ function setField(code: string, field: string, value: string): string {
 /** A sample program as a named company's card */
 export function asCompany(code: string, c: NamedCompany): string {
   let out = code;
-  for (const [field, value] of [['name', c.name], ['description', c.description], ['start', c.start], ['colour', c.colour], ['traits', c.traits]] as const)
+  for (const [field, value] of [['name', c.name], ['description', c.description], ['start', c.start], ['colour', c.colour], ['traits', c.traits], ['helps', c.helps]] as const)
     if (value !== undefined) out = setField(out, field, value);
   return out;
 }

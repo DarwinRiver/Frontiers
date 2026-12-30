@@ -1,6 +1,7 @@
 // The run screen (#7): starts a game in the simulation worker and shows it as
 // it runs: headline figures, the map, the event feed, charts that grow a day
 // at a time (today's bar hatched), and a drone table with an inspector.
+import { situationText } from '../cards/helps.ts';
 import { dronePicture, picture } from './pictures.ts';
 import { currentPage, go, redirect, initNav, reveal } from './nav.ts';
 import { drawTechMap, relayTechMap } from './techmap.ts';
@@ -991,6 +992,11 @@ function findingsPanel(t: Tick): void {
           : q.kind === 'deposit' ? `untapped ${q.good ?? ''} deposits` : q.kind === 'equipment' ? `unused ${q.good ?? 'module'}s` : 'unsurveyed bodies';
         b.textContent = `Wait times: ${noun}`;
         b.onclick = () => askWaits(l.query);
+      } else if (l.kind === 'library') {
+        // The library's shelves, narrowed to the companies that help (#127)
+        b.textContent = 'Find a company that helps'; b.className = 'help-link';
+        b.title = `Companies in the library that help when ${situationText(l)}`;
+        b.onclick = () => { workshop.showLibrary(l); go('library'); };
       } else if (l.kind === 'company') {
         b.textContent = `Show the drones of ${world?.fleets[l.fleet] ?? `company ${l.fleet + 1}`}`;
         b.onclick = () => { showCompany(l.fleet); reveal(document.querySelector('.drones-card')!, 'start'); };

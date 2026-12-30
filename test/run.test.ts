@@ -266,6 +266,10 @@ test('what went wrong: a stalled two-fleet game reports full holds, unmet wants 
     assert.ok(f.day >= 0 && f.day < 90 && f.title && f.detail && f.links.length, f.id);
     for (const l of f.links) if (l.kind === 'drone') assert.ok(sim.drones[l.drone]);
   }
+  // Unmet wants and unsold goods point at the library's companies that help (#127)
+  const wanted = found.find(f => f.id === 'wanted')!;
+  assert.ok(wanted.links.some(l => l.kind === 'library' && l.need === 'wanted' && l.good && wanted.title.startsWith(l.good)), JSON.stringify(wanted.links));
+  assert.ok(found.find(f => f.id === 'unsold')!.links.some(l => l.kind === 'library' && l.need === 'unsold'));
   // Findings link to the latency questions behind them, and each has an answer
   const asks = found.flatMap(f => f.links.filter(l => l.kind === 'waits'));
   assert.ok(asks.length >= 2, 'findings link to wait questions');
@@ -338,6 +342,7 @@ test('what went wrong: no working assembler left, and drones with nothing to wor
   const found = new Map(findings(sim, history, stats.rows).map(f => [f.id, f]));
   const none = found.get('no-assembler');
   assert.ok(none && none.severity === 'serious' && none.day === 0, 'no working assembler from the first day');
+  assert.ok(none.links.some(l => l.kind === 'library' && l.need === 'no assembler'), 'and points at the library');
   const empty = found.get('empty');
   assert.ok(empty && /3 drones with nothing to work with/.test(empty.title) && /3 refiner/.test(empty.detail), empty?.detail);
 });

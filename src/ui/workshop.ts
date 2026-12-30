@@ -14,6 +14,7 @@ import { deckFileName, readDeck, writeDeck } from '../cards/deckfile.ts';
 import { currentPage, go } from './nav.ts';
 import * as Stats from './stats.ts';
 import { withoutLevel } from '../cards/level.ts';
+import { helpsText, helpsWith, situationText, type Situation } from '../cards/helps.ts';
 
 const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
 /** The most cards a deck can hold (#62) */
@@ -53,8 +54,8 @@ export interface Workshop {
   addSample(name: string): string;
   /** Draws the deck again */
   showDeck(): void;
-  /** Draws the library's shelves (the first time) and marks the cards in the colony */
-  showLibrary(): void;
+  /** Draws the library's shelves (the first time) and marks the cards in the colony; with a situation, shows only the companies that help with it */
+  showLibrary(helping?: Situation): void;
   /** Whether a card is open in the workshop */
   editing(): boolean;
   /** A deck card's code, by its number (undefined: no longer in the deck) */
@@ -199,7 +200,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   const library = Object.entries(samples).filter(([id]) => !/^lesson|^bootstrap$/.test(id)).map(([id, code]) => {
     const info = Cards.describe(code);
     return { id, code, name: info.name, start: startOf(code), traits: info.traits, description: info.fields.description ?? info.tagline ?? '',
-      designer: info.fields.designer ?? info.fields.author ?? '' };
+      designer: info.fields.designer ?? info.fields.author ?? '', helps: info.fields.helps ?? '' };
   });
 
   let nextId = 1;
@@ -418,6 +419,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   // The sample companies (not the lessons' cards), on shelves by the kind of drone each starts with
 
   let shelfPicked = '';
+  /** A stall's situation the library is narrowed to (from "Why it stalled"), or null for every company */
+  let situation: Situation | null = null;
   const libNote = (text: string, kind: 'ok' | 'error' = 'ok') => { const n = $('lib-note'); n.textContent = text; n.className = `note${kind === 'error' ? ' error' : ''}`; };
   /** Adds a library card to the colony; while a game plays it joins the game now, as a new company */
   function addFromLibrary(code: string): void {
@@ -443,6 +446,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       return b;
     };
     picks.replaceChildren(pick('', 'All'), ...SHELVES.map(sh => pick(sh.kind, sh.name)));
+    $('lib-clear').onclick = () => { situation = null; filterLibrary(); };
     $('lib-search').oninput = filterLibrary;
     $('lib-shelves').replaceChildren(...SHELVES.map(sh => {
       const section = document.createElement('section');
@@ -453,7 +457,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       for (const c of library.filter(x => x.start === sh.kind)) {
         const li = document.createElement('li');
         li.className = 'lib-card'; li.dataset.name = c.name;
-        li.dataset.text = [c.name, c.description, c.designer, sh.name, ...c.traits].join(' ').toLowerCase();
+        li.dataset.text = [c.name, c.description, c.designer, sh.name, helpsText(c.helps), ...c.traits].join(' ').toLowerCase();
+        li.dataset.helps = c.helps;
         const view = document.createElement('button');
         view.type = 'button'; view.className = 'card-view';
         view.setAttribute('aria-label', `Turn over the card ${c.name} (its back shows its program)`);
@@ -467,10 +472,11 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
         const traits = document.createElement('p'); traits.className = 'lib-traits';
         traits.append(...c.traits.map(t => { const x = document.createElement('span'); x.textContent = t; return x; }));
         const desc = document.createElement('p'); desc.className = 'lib-desc'; desc.textContent = c.description;
+        const helps = document.createElement('p'); helps.className = 'lib-helps'; helps.textContent = helpsText(c.helps);
         const add = document.createElement('button');
         add.type = 'button'; add.className = 'primary lib-add';
         add.onclick = () => addFromLibrary(c.code);
-        li.append(view, name, traits, desc, add);
+        li.append(view, name, traits, desc, ...(helps.textContent ? [helps] : []), add);
         row.append(li);
       }
       section.append(h, what, row);
@@ -485,14 +491,17 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     for (const sh of document.querySelectorAll<HTMLElement>('.lib-shelf')) {
       let here = 0;
       for (const li of sh.querySelectorAll<HTMLElement>('.lib-card')) {
-        const ok = words.every(w => li.dataset.text!.includes(w));
+        const ok = words.every(w => li.dataset.text!.includes(w)) && (!situation || helpsWith(li.dataset.helps, situation));
         li.hidden = !ok; if (ok) here++;
       }
       sh.hidden = here === 0 || (!!shelfPicked && sh.dataset.kind !== shelfPicked);
       if (!sh.hidden) shown += here;
     }
-    if (!shown) libNote('No company in the library matches.');
-    else if ($('lib-note').textContent === 'No company in the library matches.') libNote('');
+    // Narrowed to a stall's situation: say so, with a way back to every company
+    $('lib-helping').hidden = !situation;
+    if (situation) $('lib-helping-text').textContent = `Companies that help when ${situationText(situation)}.`;
+    if (!shown) libNote(situation ? 'No company in the library helps with this yet.' : 'No company in the library matches.');
+    else if (/^No company in the library/.test($('lib-note').textContent ?? '')) libNote('');
   }
   /** Marks the library's cards already in the colony, and says what Add does now */
   function markLibrary(): void {
@@ -791,7 +800,11 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     deck: () => deck.map(e => ({ name: nameOf(e.code), code: e.code, start: startOf(e.code), day: 0, card: e.id })),
     deckErrors: () => deck.flatMap((e, i) => { const why = deckProblem(i); return why ? [`${nameOf(e.code)}: ${why}`] : []; }),
     showDeck,
-    showLibrary: () => { drawLibrary(); markLibrary(); },
+    showLibrary: helping => {
+      drawLibrary();
+      if (helping) { situation = helping; shelfPicked = ''; $<HTMLInputElement>('lib-search').value = ''; filterLibrary(); }
+      markLibrary();
+    },
     deckName: () => nameOfDeck(),
     openSampleDeck,
     openSampleCard: name => {
