@@ -431,3 +431,6 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 .system-row .system-label { font-weight: 600; }
 .system-row .note { margin: 0; flex: 1 1 18em; }
 .system-row.page-pad { padding: 1em 1em 0; margin: 0; }
+
+/* Watch a game: the home page's first step */
+.hero-note { color: var(--muted); margin: .2em 0 0; max-width: 34em; }

@@ -524,6 +524,15 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
       && /Replaced Loop with Pioneer Mining/.test(await p.textContent('#deck-note') ?? ''), 'Replace can put a sample card in a card\'s place');
     check(await p.locator('#scenario, #storms').count() === 0, 'the menu has no scenario or storms options');
 
+    // Watch a game, from the home page: plays the colony's cards (here a sample deck) and opens the Star System page
+    if (await p.isEnabled('#stop')) { await p.click('#stop'); await statusIs(p, /stopped/, 30000); }
+    await go(p, 'deck');
+    await p.selectOption('#sample-deck', 'Specialists');
+    await go(p, 'home');
+    await p.click('#page-home .watch-game');
+    await p.waitForFunction(() => /Day [2-9]/.test(document.querySelector('#tiles')?.textContent ?? ''), null, { timeout: 30000 });
+    check(await p.isVisible('#page-colony') && (await p.textContent('#start')) === 'Pause', 'Watch a game plays the colony\'s cards on the Star System page');
+    await p.click('#stop'); await statusIs(p, /stopped/, 30000);
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}${ignored ? ` (ignored ${ignored} failed requests of the feedback script)` : ''}`);
   } finally {
     await browser.close();

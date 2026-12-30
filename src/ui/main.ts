@@ -331,6 +331,15 @@ $<HTMLInputElement>('market-filter').oninput = e => { marketFilter = (e.target a
 
 $('setup').onsubmit = e => { e.preventDefault(); if (running) togglePause(); else start(); };
 
+/** Watch a game: the first step for a new player. It plays the companies already in the colony (or carries on
+ *  the game under way) and opens the Star System page to watch it */
+function watchGame(): void {
+  if (!running) start();
+  else if (paused) togglePause();
+  if (running) go('colony');
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('.watch-game')) b.onclick = watchGame;
+
 function send(m: ToSim): void { worker?.postMessage(m); }
 
 /** The game being played: its recipe */
