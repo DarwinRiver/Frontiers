@@ -248,7 +248,7 @@ function fleetName(code: string): string {
 }
 
 // The card fields a fleet's code can set.
-export const FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits', 'start'];
+export const FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits', 'start', 'helps'];
 
 // Card fields in the code that aren't known (probably misspelled), each
 // with the known field it most likely meant, if one is close.

@@ -4,6 +4,7 @@
 //
 // Each finding is a likely cause, not a verdict: the explorers show the
 // detail. They are worked out from the days that have ended.
+import type { Need } from '../cards/helps.ts';
 import type { Sim } from '../engine/sim.ts';
 import type { History, WaitQuery } from './history.ts';
 import { roleOf, type DayRow } from './stats.ts';
@@ -17,7 +18,9 @@ export type Link =
   | { kind: 'market'; place: number; good: string; day?: number }
   | { kind: 'role'; role: string }
   | { kind: 'waits'; query: WaitQuery }
-  | { kind: 'company'; fleet: number };
+  | { kind: 'company'; fleet: number }
+  /** The library's companies that help with this (#127) */
+  | { kind: 'library'; need: Need; good?: string };
 
 export interface Finding {
   id: string;
@@ -143,7 +146,10 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
           (wanted.length > 1 ? ` Also wanted and not offered: ${wanted.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
           ' Something upstream isn\'t making it, or a maker can\'t get its inputs.',
         links: [{ kind: 'market', place: w.place, good: w.good, day: w.from }, ...wanted.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good })),
-          { kind: 'waits', query: { kind: 'bid', good: w.good, place: w.place } }] });
+          { kind: 'waits', query: { kind: 'bid', good: w.good, place: w.place } },
+          { kind: 'library', need: 'wanted', good: w.good },
+          // Unsold somewhere else while wanted here: a hauler would help too
+          ...(unsold.some(u => u.good === w.good && u.place !== w.place) ? [{ kind: 'library' as const, need: 'stranded' as const }] : [])] });
     }
     if (unsold.length) {
       const u = unsold[0];
@@ -153,7 +159,9 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
           (unsold.length > 1 ? ` Also unsold: ${unsold.slice(1, 4).map(x => `${x.good} (${plural(x.length, 'day')})`).join(', ')}.` : '') +
           ' Either it costs more than buyers will pay, or more is made than is used.',
         links: [{ kind: 'market', place: u.place, good: u.good, day: u.from }, ...unsold.slice(1, 3).map(x => ({ kind: 'market' as const, place: x.place, good: x.good })),
-          { kind: 'waits', query: { kind: 'offer', good: u.good, place: u.place } }] });
+          { kind: 'waits', query: { kind: 'offer', good: u.good, place: u.place } },
+          { kind: 'library', need: 'unsold', good: u.good },
+          ...(wanted.some(w => w.good === u.good && w.place !== u.place) ? [{ kind: 'library' as const, need: 'stranded' as const }] : [])] });
     }
     if (crossed.length) {
       const c = crossed[0];
@@ -252,14 +260,14 @@ export function findings(sim: Sim, history: History, rows: DayRow[], names: stri
       out.push({ id: 'no-assembler', severity: 'serious', day: from,
         title: `No working assembler module from ${dayName(from)}`,
         detail: 'Only an assembler makes modules and hull kits, and only an assembler makes another assembler: from this day no module or hull kit could be made again, so worn modules couldn\'t be replaced and no drone launched. Make a spare assembler before the last one wears out.',
-        links: worn.slice(0, 2).map(a => ({ kind: 'drone' as const, drone: a.id, day: from })) });
+        links: [...worn.slice(0, 2).map(a => ({ kind: 'drone' as const, drone: a.id, day: from })), { kind: 'library', need: 'no assembler' }] });
     } else {
       const left = live(end);
       if (left.length === 1 && left[0].c < 0.3) {
         out.push({ id: 'last-assembler', severity: 'warning', day: days - 1,
           title: `Only one working assembler module, at ${left[0].c.toFixed(2)}`,
           detail: 'Only an assembler makes modules and hull kits, and only an assembler makes another assembler. When this one wears out, no module or hull kit can be made again.',
-          links: [{ kind: 'drone', drone: left[0].id }] });
+          links: [{ kind: 'drone', drone: left[0].id }, { kind: 'library', need: 'no assembler' }] });
       }
     }
     // Drones with nothing to work with: new drones start with empty slots and buy their own modules
