@@ -53,6 +53,8 @@ export interface Workshop {
   addSample(name: string): string;
   /** Draws the deck again */
   showDeck(): void;
+  /** Draws the library's shelves (the first time) and marks the cards in the colony */
+  showLibrary(): void;
   /** Whether a card is open in the workshop */
   editing(): boolean;
   /** A deck card's code, by its number (undefined: no longer in the deck) */
@@ -185,6 +187,21 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
 
   // ---- The deck ---------------------------------------------------------------
 
+  // The library (#127): the sample companies, not the lessons' cards, on shelves by the kind of drone each starts with
+  const SHELVES: { kind: string; name: string; what: string }[] = [
+    { kind: 'explorer', name: 'Explorers', what: 'Survey the bodies of the system and sell what they find to the miners.' },
+    { kind: 'miner', name: 'Miners', what: 'Dig ore and sell it: the start of every supply chain.' },
+    { kind: 'refiner', name: 'Refiners', what: 'Turn ore into metal, water, silicon, fuel and the rest.' },
+    { kind: 'manufacturer', name: 'Manufacturers', what: 'Make parts, then equipment modules from them.' },
+    { kind: 'assembler', name: 'Assemblers', what: 'Build new drones from hull kits and modules, and sell them.' },
+    { kind: 'transporter', name: 'Transporters and traders', what: 'Carry goods to where they sell, and trade between places.' },
+  ];
+  const library = Object.entries(samples).filter(([id]) => !/^lesson|^bootstrap$/.test(id)).map(([id, code]) => {
+    const info = Cards.describe(code);
+    return { id, code, name: info.name, start: startOf(code), traits: info.traits, description: info.fields.description ?? info.tagline ?? '',
+      designer: info.fields.designer ?? info.fields.author ?? '' };
+  });
+
   let nextId = 1;
   // An old card's @level line goes (levels are gone)
   const entry = (code: string): DeckEntry => ({ id: nextId++, code: withoutLevel(code) });
@@ -269,7 +286,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
    */
   const forgetting = new Set<string>();
   function forgetImages(): void {
-    const kept = new Set(deck.map(e => e.code));
+    const kept = new Set([...deck.map(e => e.code), ...library.map(c => c.code)]);
     for (const code of images.keys()) if (!kept.has(code) && !forgetting.has(code)) forgetting.add(code), setTimeout(() => {
       forgetting.delete(code);
       const image = images.get(code);
@@ -394,6 +411,102 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     const counts = deck.length === 1 ? '1 company.' : `${deck.length} companies, all arriving together at the start.`;
     note.textContent = deckMessage ? `${deckMessage.text} ${counts}` : counts;
     note.className = `note${deckMessage?.kind === 'error' ? ' error' : ''}`;
+    markLibrary();
+  }
+
+  // ---- The library (#127) -------------------------------------------------------
+  // The sample companies (not the lessons' cards), on shelves by the kind of drone each starts with
+
+  let shelfPicked = '';
+  const libNote = (text: string, kind: 'ok' | 'error' = 'ok') => { const n = $('lib-note'); n.textContent = text; n.className = `note${kind === 'error' ? ' error' : ''}`; };
+  /** Adds a library card to the colony; while a game plays it joins the game now, as a new company */
+  function addFromLibrary(code: string): void {
+    const n = nameOf(code);
+    if (deck.length >= MAX_DECK) { libNote(`Your colony is full (${MAX_DECK} companies): remove or replace one on the Colony page first.`, 'error'); return; }
+    if (deck.some(e => nameOf(e.code) === n)) { libNote(`${n} is already in your colony.`, 'error'); return; }
+    const playing = !!live?.open();
+    addCard(code, playing ? `Added ${n} to the colony, and launched it into the game.` : `Added ${n} to the colony.`);
+    if (playing) live!.launch({ name: n, code, start: startOf(code), day: 0 }, deck[deck.length - 1].id);
+    libNote(playing ? `Added ${n}: it joins the game now with one drone and 1,000 credits.` : `Added ${n} to your colony. It arrives with the others when the game starts.`);
+    showDeck();
+  }
+  /** Draws the shelves (once: the library doesn't change), then marks what's in the colony */
+  let shelvesDrawn = false;
+  function drawLibrary(): void {
+    if (shelvesDrawn) return;
+    shelvesDrawn = true;
+    const picks = $('lib-picks');
+    const pick = (kind: string, text: string) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = text; b.dataset.kind = kind;
+      b.onclick = () => { shelfPicked = kind; filterLibrary(); };
+      return b;
+    };
+    picks.replaceChildren(pick('', 'All'), ...SHELVES.map(sh => pick(sh.kind, sh.name)));
+    $('lib-search').oninput = filterLibrary;
+    $('lib-shelves').replaceChildren(...SHELVES.map(sh => {
+      const section = document.createElement('section');
+      section.className = 'lib-shelf'; section.dataset.kind = sh.kind;
+      const h = document.createElement('h2'); h.textContent = sh.name;
+      const what = document.createElement('p'); what.className = 'note'; what.textContent = sh.what;
+      const row = document.createElement('ol'); row.className = 'lib-row';
+      for (const c of library.filter(x => x.start === sh.kind)) {
+        const li = document.createElement('li');
+        li.className = 'lib-card'; li.dataset.name = c.name;
+        li.dataset.text = [c.name, c.description, c.designer, sh.name, ...c.traits].join(' ').toLowerCase();
+        const view = document.createElement('button');
+        view.type = 'button'; view.className = 'card-view';
+        view.setAttribute('aria-label', `Turn over the card ${c.name} (its back shows its program)`);
+        view.title = MOUSE.matches ? 'Its back shows its program' : 'Turn the card over';
+        const img = document.createElement('img');
+        img.className = 'deck-image'; img.alt = `The card ${c.name}, front and back`; img.loading = 'lazy';
+        void cardImage(c.code).then(i => { if (i) img.src = i.url; });
+        view.append(img);
+        view.onclick = () => { if (!MOUSE.matches) view.classList.toggle('back'); };
+        const name = document.createElement('h3'); name.textContent = c.name;
+        const traits = document.createElement('p'); traits.className = 'lib-traits';
+        traits.append(...c.traits.map(t => { const x = document.createElement('span'); x.textContent = t; return x; }));
+        const desc = document.createElement('p'); desc.className = 'lib-desc'; desc.textContent = c.description;
+        const add = document.createElement('button');
+        add.type = 'button'; add.className = 'primary lib-add';
+        add.onclick = () => addFromLibrary(c.code);
+        li.append(view, name, traits, desc, add);
+        row.append(li);
+      }
+      section.append(h, what, row);
+      return section;
+    }));
+    filterLibrary();
+  }
+  function filterLibrary(): void {
+    const words = ($<HTMLInputElement>('lib-search').value ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#lib-picks .chip')) b.setAttribute('aria-pressed', String(b.dataset.kind === shelfPicked));
+    let shown = 0;
+    for (const sh of document.querySelectorAll<HTMLElement>('.lib-shelf')) {
+      let here = 0;
+      for (const li of sh.querySelectorAll<HTMLElement>('.lib-card')) {
+        const ok = words.every(w => li.dataset.text!.includes(w));
+        li.hidden = !ok; if (ok) here++;
+      }
+      sh.hidden = here === 0 || (!!shelfPicked && sh.dataset.kind !== shelfPicked);
+      if (!sh.hidden) shown += here;
+    }
+    if (!shown) libNote('No company in the library matches.');
+    else if ($('lib-note').textContent === 'No company in the library matches.') libNote('');
+  }
+  /** Marks the library's cards already in the colony, and says what Add does now */
+  function markLibrary(): void {
+    if (!shelvesDrawn) return;
+    const inColony = new Set(deck.map(e => nameOf(e.code)));
+    const playing = !!live?.open();
+    for (const li of document.querySelectorAll<HTMLElement>('.lib-card')) {
+      const n = li.dataset.name!, b = li.querySelector<HTMLButtonElement>('.lib-add')!;
+      const has = inColony.has(n);
+      li.classList.toggle('in-colony', has);
+      b.disabled = has;
+      b.textContent = has ? 'In your colony' : playing ? 'Add to the game' : 'Add to colony';
+      b.setAttribute('aria-label', has ? `${n} is in your colony` : playing ? `Add ${n} to your colony and launch it into the game now` : `Add ${n} to your colony`);
+    }
   }
 
   /** Adds a card to the deck, unless the deck is full or already has a company of that name; says why not (or '') */
@@ -678,6 +791,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     deck: () => deck.map(e => ({ name: nameOf(e.code), code: e.code, start: startOf(e.code), day: 0, card: e.id })),
     deckErrors: () => deck.flatMap((e, i) => { const why = deckProblem(i); return why ? [`${nameOf(e.code)}: ${why}`] : []; }),
     showDeck,
+    showLibrary: () => { drawLibrary(); markLibrary(); },
     deckName: () => nameOfDeck(),
     openSampleDeck,
     openSampleCard: name => {
