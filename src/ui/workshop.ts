@@ -14,6 +14,7 @@ import { deckFileName, readDeck, writeDeck } from '../cards/deckfile.ts';
 import { currentPage, go } from './nav.ts';
 import * as Stats from './stats.ts';
 import { withoutLevel } from '../cards/level.ts';
+import { readSettings, writeSettings } from '../cards/settings.ts';
 import { helpsText, helpsWith, situationText, type Situation } from '../cards/helps.ts';
 
 const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
@@ -374,6 +375,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
         button('Edit', `Edit ${nameOf(code)} in the workshop`, () => edit(e.id)),
         button('Stats', live?.hasStats?.(e.id) ? `See ${nameOf(code)}'s stats in this game` : `${nameOf(code)} hasn't played yet: run the deck to see its stats`,
           () => live?.stats?.(e.id), !live?.hasStats?.(e.id)),
+        ...(readSettings(code) ? [button('Tweak', `Change ${nameOf(code)}'s settings`, () => { tweaking = tweaking === e.id ? null : e.id; showDeck(); }, editingId === e.id)] : []),
         button('Replace', `Replace ${nameOf(code)} with another card`, () => { choosing = choosing === e.id ? null : e.id; showDeck(); }, editingId === e.id),
         button('Remove', `Remove ${nameOf(code)} from the deck`, () => { deck.splice(i, 1); showDeck(); }, deck.length === 1 || editingId === e.id),
       );
@@ -385,6 +387,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       share.append(button('Copy card', `Copy the card ${nameOf(code)} to paste it elsewhere`, () => void copyCard(code)));
       if (canShareFiles()) share.append(button('Share…', `Share the card ${nameOf(code)}`, () => void shareCard(code)));
       li.append(view, head, tools, share);
+      // Tweak: the numbers in the card's Settings block, each with what it does
+      if (tweaking === e.id) li.append(tweakBox(e));
       // Replace's choices: a card from the player's computer, or a sample
       if (choosing === e.id) {
         const box = document.createElement('div');
@@ -546,6 +550,59 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     }
     // The in-or-out filter follows the colony as it changes
     filterLibrary();
+  }
+
+  /** The card whose Tweak view is open */
+  let tweaking: number | null = null;
+  /** A card's Tweak view: its Settings as number fields, saved back into its code */
+  function tweakBox(e: DeckEntry): HTMLElement {
+    const settings = readSettings(e.code) ?? [];
+    const box = document.createElement('form');
+    box.className = 'deck-tweak';
+    box.setAttribute('aria-label', `${nameOf(e.code)}'s settings`);
+    const intro = document.createElement('p');
+    intro.className = 'note';
+    intro.textContent = 'The numbers that make this company what it is. Change them and press Save.';
+    box.append(intro);
+    const inputs = settings.map(s => {
+      const row = document.createElement('label');
+      row.className = 'tweak-row';
+      const name = document.createElement('code'); name.textContent = s.name;
+      const input = document.createElement('input');
+      input.type = 'number'; input.step = 'any'; input.required = true; input.value = String(s.value); input.name = s.name;
+      const about = document.createElement('span'); about.className = 'tweak-about';
+      about.textContent = (s.about ? s.about.charAt(0).toUpperCase() + s.about.slice(1) + '.' : '') + (s.fallback !== undefined ? ` The program it's built on uses ${s.fallback}.` : '');
+      row.append(name, input, about);
+      box.append(row);
+      return input;
+    });
+    const buttons = document.createElement('div'); buttons.className = 'deck-tools';
+    const save = document.createElement('button'); save.type = 'submit'; save.className = 'primary'; save.textContent = 'Save';
+    const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Use the program\'s numbers';
+    reset.title = 'Fill in the numbers the program it\'s built on uses';
+    reset.disabled = settings.every(s => s.fallback === undefined);
+    reset.onclick = () => settings.forEach((s, i) => { if (s.fallback !== undefined) inputs[i].value = String(s.fallback); });
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+    cancel.onclick = () => { tweaking = null; showDeck(); };
+    buttons.append(save, reset, cancel);
+    box.append(buttons);
+    box.onsubmit = ev => {
+      ev.preventDefault();
+      const values: Record<string, number> = {};
+      for (const input of inputs) {
+        const v = Number(input.value);
+        if (input.value.trim() === '' || !Number.isFinite(v)) { tell(`${input.name} needs a number.`, 'error'); input.focus(); return; }
+        values[input.name] = v;
+      }
+      const code = writeSettings(e.code, values);
+      tweaking = null;
+      if (code === e.code) { tell(`${nameOf(e.code)}'s settings are as they were.`); return; }
+      e.code = code;
+      const changed = settings.filter(s => values[s.name] !== s.value).map(s => `${s.name} ${s.value} → ${values[s.name]}`).join(', ');
+      if (live?.open()) { live.update(e.id, code, nameOf(code)); tell(`Saved ${nameOf(code)}'s settings (${changed}): its drones in the game use them as they next act.`); }
+      else tell(`Saved ${nameOf(code)}'s settings (${changed}).`);
+    };
+    return box;
   }
 
   /** Adds a card to the deck, unless the deck is full or already has a company of that name; says why not (or '') */
