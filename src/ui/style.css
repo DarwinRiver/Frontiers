@@ -462,3 +462,11 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 .lib-helps { margin: 0; font-size: 13px; color: var(--text); border-left: 3px solid var(--accent); padding-left: .5em; }
 .lib-helping { margin: .8em 0 0; padding: .5em .8em; border: 1px solid var(--accent); border-radius: 6px; background: rgba(57,135,229,.1); }
 .findings .help-link, button.help-link { border-color: var(--accent); }
+
+/* Tweak: a card's Settings as number fields (#127, step 3) */
+.deck-tweak { display: flex; flex-direction: column; gap: .5em; margin-top: .3em; padding: .6em; border: 1px solid var(--accent); border-radius: 6px; background: rgba(57,135,229,.06); }
+.deck-tweak .note { margin: 0; }
+.deck-tweak label.tweak-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: .2em .5em; align-items: center; margin: 0; }
+.deck-tweak .tweak-row code { font-size: 12px; overflow-wrap: anywhere; justify-self: start; }
+.tweak-row input { width: 100%; }
+.deck-tweak .tweak-about { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }

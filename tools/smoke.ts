@@ -544,6 +544,20 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-add');
     check(await p.locator('.lib-card[data-name="Pioneer Surveys"].in-colony').count() === 1 && await p.locator('#deck li').count() === 7,
       'Add to colony puts a library card in the colony');
+    // Tweak (#127, step 3): a library company's Settings, changed and saved on the Colony page
+    await p.click('.lib-card[data-name="Cheap Smelt Refining"] .lib-add');
+    await go(p, 'deck');
+    const smelt = p.locator('#deck li', { hasText: 'Cheap Smelt Refining' });
+    const noTweak = await p.locator('#deck li', { hasText: 'Crucible Refining' }).locator('button', { hasText: 'Tweak' }).count();
+    await smelt.locator('button', { hasText: 'Tweak' }).click();
+    const rows = await smelt.locator('.tweak-row').count();
+    await smelt.locator('input[name="STALE"]').fill('360');
+    await smelt.locator('.deck-tweak button[type="submit"]').click();
+    const tweaked = await p.evaluate(() => JSON.parse(localStorage.getItem('frontiers:deck') ?? '[]').map((c: { code: string }) => c.code).find((c: string) => /@name Cheap Smelt Refining/.test(c)) ?? '');
+    check(noTweak === 0 && rows === 3 && /const SETTINGS = \{ MARGIN_SELL: 0\.04, MARGIN_BUY: 0\.03, STALE: 360 \};/.test(tweaked) && /STALE 720 → 360/.test(await p.textContent('#deck-note') ?? ''),
+      `Tweak shows a card's settings (${rows}) and saves a changed one into its code`);
+    await smelt.locator('button', { hasText: 'Remove' }).click();
+    await go(p, 'library');
     // In or out of the colony, Remove from colony, and the header's company count
     await p.click('#lib-where .chip[data-where="in"]');
     const inCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => !(x.closest('.lib-shelf') as HTMLElement).hidden).length);
