@@ -388,7 +388,7 @@ class Me {
       throw new Error(`${who} tried to act for drone ${this.id}: a drone can only act for itself (me)`);
     }
     if (this._slot < 0 || this._resolve)
-      throw new Error('it started an action before its last one finished: is an await missing?');
+      throw new Error('it started an action before its last one finished: is an await missing, on the action before this one?');
     actions[this._slot] = action;
     this._slot = -1;
     this._acted++;

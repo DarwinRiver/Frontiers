@@ -479,7 +479,7 @@ function receive(m: FromSim): void {
       seconds: Math.round((performance.now() - runStarted) / 1000) });
     if (m.ended !== 'error') Stats.askFeedback('run_end', 'How was that game?');
     status(`${why} ${num(m.decisions)} decisions in ${(m.ms / 1000).toFixed(1)} s` +
-      (m.stopped.length ? `; ${m.stopped.length} drones stopped by mistakes (see the events)` : '') + '.' +
+      (m.stopped.length ? `; ${m.stopped.length} ${m.stopped.length === 1 ? 'drone' : 'drones'} stopped by mistakes (see the events)` : '') + '.' +
       ' Look back with the slider, or press Run to play the deck again.');
   } else if (m.type === 'error') status(`The game couldn't run: ${m.why}`);
 }
@@ -566,7 +566,7 @@ function companyPage(t: Tick): void {
   document.title = `${name} · Frontiers`;
   const r: CompanyReport | null = t.company && t.company.fleet === f ? t.company : null;
   const standing = t.score.fleets?.find(s => s.fleet === f);
-  $('co-sub').textContent = `${dayName(Math.floor(t.time / 1440))}${standing ? `: ${ordinal(standing.place)} of ${world.fleets.length} companies, ${num(standing.points)} points` : ''}. Its drones, and how it trades in the colony's market.`;
+  $('co-sub').textContent = `${dayName(t.viewing ?? Math.floor(t.time / 1440))}${standing ? `: ${ordinal(standing.place)} of ${world.fleets.length} companies, ${num(standing.points)} points` : ''}. Its drones, and how it trades in the colony's market.`;
   const items: [string, string][] = r ? [
     [num(r.working), 'working drones'], [num(r.launched), 'drones in all'], [short(r.credits), 'credits held'],
     [`${Math.round(r.share * 100)}%`, "of the colony's trade"], [num(r.goods.length), 'goods traded'], [num(r.orders.length), 'standing orders'],
@@ -657,12 +657,12 @@ function tiles(t: Tick | null): void {
       past ? `looking back${setup?.days ? ` (of ${setup.days})` : ''}` : setup?.days ? `of ${setup.days}` : 'no limit'],
     [num(t?.score.total ?? 0), (world?.fleets.length ?? 1) > 1 ? 'colony points' : 'points'],
     ...(t?.score.fleets && t.score.fleets.length > 1 ? [[world!.fleets[t.score.fleets.find(s => s.place === 1)!.fleet] ?? '–', 'leads'] as [string, string]] : []),
-    [num(t?.totals.drones ?? 6), 'working drones'],
+    [num(t?.totals.drones ?? 6), (t?.totals.drones ?? 6) === 1 ? 'working drone' : 'working drones'],
     [num(t?.totals.launched ?? 0), 'launched'],
     [num(today?.trades ?? 0), `trades ${when}`],
     [short(today?.volume ?? 0), `credits traded ${when}`],
-    [num(t?.totals.surveys ?? 0), 'surveys made'],
-    [num(t?.totals.storms ?? 0), 'solar storms'],
+    [num(t?.totals.surveys ?? 0), t?.totals.surveys === 1 ? 'survey made' : 'surveys made'],
+    [num(t?.totals.storms ?? 0), t?.totals.storms === 1 ? 'solar storm' : 'solar storms'],
   ];
   $('tiles').replaceChildren(...items.map(([v, k]) => {
     const d = document.createElement('div');
@@ -814,7 +814,7 @@ function table(t: Tick): void {
     return tr;
   }));
   $('table-note').textContent = t.tableTotal > t.table.length ? `Showing ${t.table.length} of ${num(t.tableTotal)} drones: filter to find others.`
-    : `${num(t.tableTotal)} drones.`;
+    : `${num(t.tableTotal)} ${t.tableTotal === 1 ? 'drone' : 'drones'}.`;
 }
 
 function market(t: Tick): void {

@@ -66,7 +66,7 @@ const others = [];
 `);
   assert.equal(report.ended, 'time');
   assert.match(whyOf(report, 0), /TypeError: Cannot set properties of null.*\(line 2\)/);
-  assert.match(whyOf(report, 4), /is an await missing\? \(line 4\)/);
+  assert.match(whyOf(report, 4), /is an await missing, on the action before this one\? \(line 4\)/);
   assert.match(whyOf(report, 5), /waiting for something that is not an action/);
   // `others` is each drone's own list, so the manufacturer's is empty: drones can't reach each other
   assert.match(whyOf(report, 3), /Cannot read properties of undefined \(reading 'wait'\) \(line 6\)/);
@@ -87,7 +87,7 @@ async function company(me) {
   me.mine('ice');
 }`, { days: 1 });
   assert.equal(report.stopped.length, 6, JSON.stringify(report.stopped));
-  for (const s of report.stopped) assert.match(s.why, /is an await missing\? \(line 5\)/);
+  for (const s of report.stopped) assert.match(s.why, /is an await missing, on the action before this one\? \(line 5\)/);
   assert.equal(report.logs.filter(l => l.text === 'started mining').length, 6, 'their logs are kept too');
 });
 

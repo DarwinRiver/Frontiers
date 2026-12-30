@@ -112,6 +112,8 @@ export interface MarketHost {
   readonly time: number;
   /** The drones at a place (not travelling) */
   dronesAt(place: number): Iterable<Drone>;
+  /** A place's name, for the events (falls back to its number) */
+  placeName?(place: number): string;
   note(kind: 'traded' | 'survey sold' | 'contract', drone: number, text: string): void;
 }
 
@@ -410,7 +412,7 @@ export class Market {
     this.pay(d, seller, o.cents);
     this.stats.surveysSold++;
     this.onTrade?.({ time: this.host.time, place: d.place!, good: 'survey', units: 1, cents: o.cents, buyer: d.id, seller: seller.id, how: 'survey', survey: place, order: o.id });
-    this.host.note('survey sold', seller.id, `drone ${seller.id} sold its survey of place ${place} to drone ${d.id} for ${credits(o.cents).toFixed(2)}`);
+    this.host.note('survey sold', seller.id, `drone ${seller.id} sold its survey of ${this.host.placeName?.(place) ?? `place ${place}`} to drone ${d.id} for ${credits(o.cents).toFixed(2)}`);
     return { ok: true, survey: place, time: theirs.time, price: credits(o.cents) };
   }
 
