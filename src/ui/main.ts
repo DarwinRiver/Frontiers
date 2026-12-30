@@ -105,7 +105,8 @@ initNav(page => {
   if (page === 'company' && (companyShown === null || !world)) { redirect('deck'); return; }
   send({ type: 'company', fleet: page === 'company' ? companyShown : null });
   document.body.classList.toggle('editing', page === 'workshop');
-  if (page === 'deck') { workshop.showDeck(); showDeckResults(); } relayTechMap(); dirty = true; });
+  if (page === 'deck') { workshop.showDeck(); showDeckResults(); }
+  if (page === 'library') workshop.showLibrary(); relayTechMap(); dirty = true; });
 window.addEventListener('resize', () => { relayTechMap(); dirty = true; });
 /** A lessons-page entry: a title, what it is, and a button */
 function lessonItem(title: string, text: string, label: string, act: () => void): HTMLLIElement {

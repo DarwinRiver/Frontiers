@@ -20,6 +20,7 @@
     <a class="brand" href="#home">Frontiers</a>
     <ul class="menu">
       <li><a href="#deck" data-page="deck">Colony</a></li>
+      <li><a href="#library" data-page="library">Library</a></li>
       <li><a href="#colony" data-page="colony">Star System</a></li>
       <li><a href="#industry" data-page="industry">Industry</a></li>
       <li class="drop"><button type="button" aria-expanded="false" aria-haspopup="true">Economy</button>
@@ -109,6 +110,21 @@
             <figcaption class="note" id="card-note">The card for your company: its front, and its code on the back.</figcaption>
           </figure>
         </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-library" data-title="Library" hidden>
+    <header class="page-header" style="--scene: url('img/headers/deck.webp')">
+      <div class="page-head-in"><h1 class="page-title">Library</h1>
+        <p class="page-subtitle">Companies to add to your colony, on shelves by what they do. Add one before a game, or while one plays to help a stalled economy: it arrives with one drone and 1,000 credits.</p></div>
+    </header>
+    <div class="page-body">
+      <div class="lib-bar toolbar">
+        <label>Find <input type="search" id="lib-search" placeholder="Name, trait or what it does" autocomplete="off"></label>
+        <div class="lib-shelf-picks" id="lib-picks" role="group" aria-label="Shelves"></div>
+      </div>
+      <p class="note" id="lib-note" aria-live="polite"></p>
+      <div id="lib-shelves"></div>
     </div>
   </section>
 

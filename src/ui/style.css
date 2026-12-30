@@ -434,3 +434,24 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 
 /* Watch a game: the home page's first step */
 .hero-note { color: var(--muted); margin: .2em 0 0; max-width: 34em; }
+
+/* The library (#127): shelves of company cards by what they do */
+#page-library > .page-body { padding: 1em 1em 2em; }
+.lib-bar { flex-wrap: wrap; gap: .6em 1em; }
+.lib-bar input[type=search] { width: 16em; }
+.lib-shelf-picks { display: flex; flex-wrap: wrap; gap: .35em; }
+.chip { padding: .25em .7em; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.chip:hover { color: var(--text); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lib-shelf { margin: 1.4em 0 0; }
+.lib-shelf > h2 { margin: 0; font-size: 20px; }
+.lib-shelf > .note { margin: .2em 0 .7em; }
+.lib-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1em; }
+.lib-card { display: flex; flex-direction: column; gap: .35em; padding: .6em; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.lib-card h3 { margin: .2em 0 0; font-size: 16px; }
+.lib-traits { display: flex; flex-wrap: wrap; gap: .3em; margin: 0; }
+.lib-traits span { font-size: 12px; padding: .05em .5em; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--muted); }
+.lib-desc { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
+.lib-add { align-self: flex-start; }
+.lib-card.in-colony { border-color: var(--accent); }
+.lib-card.in-colony .lib-add { background: none; border-color: var(--line); color: var(--muted); }

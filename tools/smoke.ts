@@ -528,10 +528,28 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     if (await p.isEnabled('#stop')) { await p.click('#stop'); await statusIs(p, /stopped/, 30000); }
     await go(p, 'deck');
     await p.selectOption('#sample-deck', 'Specialists');
+    // The library (#127): shelves of companies by function, those in the colony marked, a search, and Add
+    await go(p, 'library');
+    const lib = await p.evaluate(() => ({ cards: document.querySelectorAll('.lib-card').length, shelves: document.querySelectorAll('.lib-shelf').length,
+      marked: document.querySelectorAll('.lib-card.in-colony').length, lessons: [...document.querySelectorAll('.lib-card')].some(li => /^Lesson/.test((li as HTMLElement).dataset.name ?? '')) }));
+    check(lib.cards >= 12 && lib.shelves === 6 && lib.marked === 6 && !lib.lessons && await p.isVisible('.site-nav a[data-page="library"]'),
+      `the Library page shelves the sample companies by function, without the lessons' cards, and marks the colony's (${lib.cards} cards, ${lib.marked} in the colony)`);
+    await p.fill('#lib-search', 'freight');
+    const found = await p.locator('.lib-card:not([hidden])').count();
+    await p.fill('#lib-search', '');
+    check(found >= 1 && found < lib.cards, `the library's search narrows the shelves (${found} for "freight")`);
+    await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-add');
+    check(await p.locator('.lib-card[data-name="Pioneer Surveys"].in-colony').count() === 1 && await p.locator('#deck li').count() === 7,
+      'Add to colony puts a library card in the colony');
     await go(p, 'home');
     await p.click('#page-home .watch-game');
     await p.waitForFunction(() => /Day [2-9]/.test(document.querySelector('#tiles')?.textContent ?? ''), null, { timeout: 30000 });
     check(await p.isVisible('#page-colony') && (await p.textContent('#start')) === 'Pause', 'Watch a game plays the colony\'s cards on the Star System page');
+    // While a game plays, a library card joins it at once
+    await go(p, 'library');
+    await p.click('.lib-card[data-name="Pioneer Mining"] .lib-add');
+    check(/joins the game now/.test(await p.textContent('#lib-note') ?? ''), 'a library card added during a game joins it at once');
+    await go(p, 'colony');
     await p.click('#stop'); await statusIs(p, /stopped/, 30000);
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}${ignored ? ` (ignored ${ignored} failed requests of the feedback script)` : ''}`);
   } finally {
