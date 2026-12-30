@@ -35,7 +35,10 @@ a { color: #8ab8f5; }
 .drop-menu a small { display: block; color: var(--muted); font-size: 12px; }
 .drop-menu a:hover, .drop-menu a.current { background: var(--panel); }
 .drop-menu a.current { box-shadow: inset 3px 0 0 var(--accent); }
-.nav-run { margin-left: auto; color: var(--muted); font-size: 13px; text-decoration: none; font-variant-numeric: tabular-nums; }
+.nav-companies { margin-left: auto; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nav-companies:hover, .nav-run:hover { color: var(--text); }
+.nav-companies:empty { display: none; }
+.nav-run { color: var(--muted); font-size: 13px; text-decoration: none; font-variant-numeric: tabular-nums; }
 .nav-run:empty { display: none; }
 
 /* The run bar: run settings, speed and looking back, on the pages about a run */
@@ -452,7 +455,8 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 .lib-traits { display: flex; flex-wrap: wrap; gap: .3em; margin: 0; }
 .lib-traits span { font-size: 12px; padding: .05em .5em; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--muted); }
 .lib-desc { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
-.lib-add { align-self: flex-start; }
+.lib-buttons { display: flex; flex-wrap: wrap; gap: .4em; }
+.lib-remove[hidden] { display: none; }
 .lib-card.in-colony { border-color: var(--accent); }
 .lib-card.in-colony .lib-add { background: none; border-color: var(--line); color: var(--muted); }
 .lib-helps { margin: 0; font-size: 13px; color: var(--text); border-left: 3px solid var(--accent); padding-left: .5em; }

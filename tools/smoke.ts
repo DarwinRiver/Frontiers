@@ -544,6 +544,20 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-add');
     check(await p.locator('.lib-card[data-name="Pioneer Surveys"].in-colony').count() === 1 && await p.locator('#deck li').count() === 7,
       'Add to colony puts a library card in the colony');
+    // In or out of the colony, Remove from colony, and the header's company count
+    await p.click('#lib-where .chip[data-where="in"]');
+    const inCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => !(x.closest('.lib-shelf') as HTMLElement).hidden).length);
+    await p.click('#lib-where .chip[data-where="out"]');
+    const outCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => !(x.closest('.lib-shelf') as HTMLElement).hidden).length);
+    await p.click('#lib-where .chip[data-where=""]');
+    check(inCount === 7 && inCount + outCount === lib.cards, `the library filters to cards in the colony (${inCount}) or not in it (${outCount})`);
+    const header7 = await p.textContent('#nav-companies');
+    await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-remove');
+    const removed = await p.locator('.lib-card[data-name="Pioneer Surveys"].in-colony').count() === 0 && await p.locator('#deck li').count() === 6;
+    await p.waitForTimeout(100);
+    const header6 = await p.textContent('#nav-companies');
+    check(removed && header7 === '7 companies' && header6 === '6 companies', `Remove from colony takes a card out, and the header counts the colony's companies ("${header7}", then "${header6}")`);
+    await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-add');
     await go(p, 'home');
     await p.click('#page-home .watch-game');
     await p.waitForFunction(() => /Day [2-9]/.test(document.querySelector('#tiles')?.textContent ?? ''), null, { timeout: 30000 });

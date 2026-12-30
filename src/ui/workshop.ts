@@ -76,6 +76,8 @@ export interface LiveGame {
   hasStats?(card: number): boolean;
   /** Opens the stats page of this card's company */
   stats?(card: number): void;
+  /** The deck changed (a card added, removed or replaced) */
+  deckChanged?(): void;
 }
 
 /** Mistakes in a card that stop it running (none: []) */
@@ -413,12 +415,15 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     note.textContent = deckMessage ? `${deckMessage.text} ${counts}` : counts;
     note.className = `note${deckMessage?.kind === 'error' ? ' error' : ''}`;
     markLibrary();
+    live?.deckChanged?.();
   }
 
   // ---- The library (#127) -------------------------------------------------------
   // The sample companies (not the lessons' cards), on shelves by the kind of drone each starts with
 
   let shelfPicked = '';
+  /** Only the cards in the colony ('in'), only those not in it ('out'), or all ('') */
+  let wherePicked: '' | 'in' | 'out' = '';
   /** A stall's situation the library is narrowed to (from "Why it stalled"), or null for every company */
   let situation: Situation | null = null;
   const libNote = (text: string, kind: 'ok' | 'error' = 'ok') => { const n = $('lib-note'); n.textContent = text; n.className = `note${kind === 'error' ? ' error' : ''}`; };
@@ -431,6 +436,14 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     addCard(code, playing ? `Added ${n} to the colony, and launched it into the game.` : `Added ${n} to the colony.`);
     if (playing) live!.launch({ name: n, code, start: startOf(code), day: 0 }, deck[deck.length - 1].id);
     libNote(playing ? `Added ${n}: it joins the game now with one drone and 1,000 credits.` : `Added ${n} to your colony. It arrives with the others when the game starts.`);
+    showDeck();
+  }
+  /** Takes a library company out of the colony; a game under way keeps playing it */
+  function removeFromLibrary(n: string): void {
+    const i = deck.findIndex(e => nameOf(e.code) === n);
+    if (i < 0 || deck.length === 1 || editingId === deck[i].id) return;
+    deck.splice(i, 1);
+    libNote(live?.open() ? `Removed ${n} from your colony. It keeps playing in this game, and won't be in the next one.` : `Removed ${n} from your colony.`);
     showDeck();
   }
   /** Draws the shelves (once: the library doesn't change), then marks what's in the colony */
@@ -447,6 +460,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     };
     picks.replaceChildren(pick('', 'All'), ...SHELVES.map(sh => pick(sh.kind, sh.name)));
     $('lib-clear').onclick = () => { situation = null; filterLibrary(); };
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#lib-where .chip')) b.onclick = () => { wherePicked = b.dataset.where as typeof wherePicked; filterLibrary(); };
     $('lib-search').oninput = filterLibrary;
     $('lib-shelves').replaceChildren(...SHELVES.map(sh => {
       const section = document.createElement('section');
@@ -476,7 +490,13 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
         const add = document.createElement('button');
         add.type = 'button'; add.className = 'primary lib-add';
         add.onclick = () => addFromLibrary(c.code);
-        li.append(view, name, traits, desc, ...(helps.textContent ? [helps] : []), add);
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'lib-remove'; remove.textContent = 'Remove from colony';
+        remove.setAttribute('aria-label', `Remove ${c.name} from your colony`);
+        remove.onclick = () => removeFromLibrary(c.name);
+        const buttons = document.createElement('div'); buttons.className = 'lib-buttons';
+        buttons.append(add, remove);
+        li.append(view, name, traits, desc, ...(helps.textContent ? [helps] : []), buttons);
         row.append(li);
       }
       section.append(h, what, row);
@@ -487,11 +507,14 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
   function filterLibrary(): void {
     const words = ($<HTMLInputElement>('lib-search').value ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     for (const b of document.querySelectorAll<HTMLButtonElement>('#lib-picks .chip')) b.setAttribute('aria-pressed', String(b.dataset.kind === shelfPicked));
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#lib-where .chip')) b.setAttribute('aria-pressed', String(b.dataset.where === wherePicked));
     let shown = 0;
     for (const sh of document.querySelectorAll<HTMLElement>('.lib-shelf')) {
       let here = 0;
       for (const li of sh.querySelectorAll<HTMLElement>('.lib-card')) {
-        const ok = words.every(w => li.dataset.text!.includes(w)) && (!situation || helpsWith(li.dataset.helps, situation));
+        const inColony = li.classList.contains('in-colony');
+        const ok = words.every(w => li.dataset.text!.includes(w)) && (!situation || helpsWith(li.dataset.helps, situation))
+          && (wherePicked === '' || (wherePicked === 'in') === inColony);
         li.hidden = !ok; if (ok) here++;
       }
       sh.hidden = here === 0 || (!!shelfPicked && sh.dataset.kind !== shelfPicked);
@@ -500,8 +523,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     // Narrowed to a stall's situation: say so, with a way back to every company
     $('lib-helping').hidden = !situation;
     if (situation) $('lib-helping-text').textContent = `Companies that help when ${situationText(situation)}.`;
-    if (!shown) libNote(situation ? 'No company in the library helps with this yet.' : 'No company in the library matches.');
-    else if (/^No company in the library/.test($('lib-note').textContent ?? '')) libNote('');
+    if (!shown) libNote(situation ? 'No company in the library helps with this yet.' : wherePicked === 'in' && !words.length ? 'None of the library\'s companies is in your colony.' : 'No company in the library matches.');
+    else if (/^No company in the library|^None of the library/.test($('lib-note').textContent ?? '')) libNote('');
   }
   /** Marks the library's cards already in the colony, and says what Add does now */
   function markLibrary(): void {
@@ -509,13 +532,20 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     const inColony = new Set(deck.map(e => nameOf(e.code)));
     const playing = !!live?.open();
     for (const li of document.querySelectorAll<HTMLElement>('.lib-card')) {
-      const n = li.dataset.name!, b = li.querySelector<HTMLButtonElement>('.lib-add')!;
+      const n = li.dataset.name!, b = li.querySelector<HTMLButtonElement>('.lib-add')!, r = li.querySelector<HTMLButtonElement>('.lib-remove')!;
       const has = inColony.has(n);
       li.classList.toggle('in-colony', has);
       b.disabled = has;
       b.textContent = has ? 'In your colony' : playing ? 'Add to the game' : 'Add to colony';
       b.setAttribute('aria-label', has ? `${n} is in your colony` : playing ? `Add ${n} to your colony and launch it into the game now` : `Add ${n} to your colony`);
+      // Remove: not the colony's last company, nor one open in the workshop
+      const e = deck.find(x => nameOf(x.code) === n);
+      r.hidden = !has;
+      r.disabled = !e || deck.length === 1 || editingId === e.id;
+      r.title = deck.length === 1 ? 'The colony needs at least one company' : '';
     }
+    // The in-or-out filter follows the colony as it changes
+    filterLibrary();
   }
 
   /** Adds a card to the deck, unless the deck is full or already has a company of that name; says why not (or '') */

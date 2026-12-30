@@ -36,6 +36,7 @@
           <a href="#about" data-page="about">About</a>
         </div></li>
     </ul>
+    <a class="nav-companies" id="nav-companies" href="#deck"></a>
     <a class="nav-run" id="nav-run" href="#colony"></a>
   </nav>
 
@@ -122,6 +123,8 @@
       <div class="lib-bar toolbar">
         <label>Find <input type="search" id="lib-search" placeholder="Name, trait or what it does" autocomplete="off"></label>
         <div class="lib-shelf-picks" id="lib-picks" role="group" aria-label="Shelves"></div>
+        <div class="lib-shelf-picks" id="lib-where" role="group" aria-label="In or out of your colony">
+          <button type="button" class="chip" data-where="">Any</button><button type="button" class="chip" data-where="in">In your colony</button><button type="button" class="chip" data-where="out">Not in your colony</button></div>
       </div>
       <p class="lib-helping" id="lib-helping" hidden><span id="lib-helping-text"></span> <button type="button" id="lib-clear">Show every company</button></p>
       <p class="note" id="lib-note" aria-live="polite"></p>
