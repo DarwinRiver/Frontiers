@@ -95,7 +95,17 @@ function fingerprint(text: string): string {
 
 const workshop = initWorkshop(PROGRAMS, __DECKS__,
   { open: () => running, launch: (c, card) => launchCompany(c, card), update: (card, code, name) => updateCard(card, code, name),
-    hasStats: card => !!world && fromDeck.includes(card), stats: card => { const f = fromDeck.indexOf(card); if (f >= 0) openCompany(f); } });
+    hasStats: card => !!world && fromDeck.includes(card), stats: card => { const f = fromDeck.indexOf(card); if (f >= 0) openCompany(f); },
+    deckChanged: () => { dirty = true; } });
+
+/** The header's company count: those playing in the game under way, or else those in the colony */
+function showCompanyCount(): void {
+  const playing = running && world ? world.fleets.length : null;
+  const n = playing ?? workshop.deck().length;
+  const a = $('nav-companies');
+  a.textContent = `${n.toLocaleString('en')} ${n === 1 ? 'company' : 'companies'}`;
+  a.title = playing !== null ? 'Companies playing in this game: open the colony' : 'Companies in your colony: open it';
+}
 
 // The pages, and the lessons page: each sample with its description, to open in the workshop
 initNav(page => {
@@ -511,6 +521,7 @@ function roleColour(role: string): string {
 }
 
 function render(): void {
+  showCompanyCount();
   if (currentPage() === 'industry') drawTechMap($('techmap'), last, openMarket);
   if (!world) return;
   let t = last;

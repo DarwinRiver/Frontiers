@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { helpsText, helpsWith, parseHelps, situationText } from '../src/cards/helps.ts';
-import { loadSamples } from '../tools/samples.ts';
+import { loadSamples, withSettings } from '../tools/samples.ts';
+import { MAX_PACKED } from '../src/cards/cards.ts';
+import { deflateRawSync } from 'node:zlib';
 import { describe } from '../src/cards/cards.ts';
 
 test('@helps names situations, with goods or whole kinds of goods', () => {
@@ -24,4 +26,15 @@ test('every library company says what it helps with, and every stall it can link
   for (const good of ['ferrite', 'ice', 'metal', 'fuel', 'plate', 'circuit', 'engine', 'hull kit']) assert.ok(has({ need: 'wanted', good }), `a company supplies ${good}`);
   for (const good of ['ferrite', 'metal', 'plate']) assert.ok(has({ need: 'unsold', good }), `a company buys ${good}`);
   assert.ok(has({ need: 'no assembler' }) && has({ need: 'stranded' }));
+});
+
+test('a Settings block sets a program\'s numbers from the top of its code, and every library card still fits', () => {
+  const code = '// @name X\n\nconst A = 1, B = 2;\nconst C = { x: 1 };\nasync function company(me) {}\n';
+  const out = withSettings(code, { B: 5, C: 3 });
+  assert.match(out, /^const SETTINGS = \{ B: 5, C: 3 \};$/m);
+  assert.match(out, /^const A = 1, B = SETTINGS\.B \?\? 2;$/m);
+  assert.ok(out.indexOf('const SETTINGS') < out.indexOf('const A'));
+  assert.throws(() => withSettings(code, { NOPE: 1 }), /NOPE/);
+  const { programs } = loadSamples();
+  for (const [id, c] of Object.entries(programs)) assert.ok(deflateRawSync(Buffer.from(c), { level: 9 }).length <= MAX_PACKED, `${id} fits on a card`);
 });

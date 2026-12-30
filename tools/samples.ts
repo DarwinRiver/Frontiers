@@ -17,7 +17,9 @@ export const PROGRAM_FILES: Record<string, string> = {
 /** Programs that are a card as they stand: they start with one kind */
 const AS_THEY_ARE = ['lesson1', 'lesson4'];
 
-export interface NamedCompany { id: string; from: string; start: string; name: string; description: string; colour?: string; traits?: string; helps?: string }
+export interface NamedCompany { id: string; from: string; start: string; name: string; description: string; colour?: string; traits?: string; helps?: string;
+  /** Numbers that make this company different from the program it's built on: a Settings block at the top of its code */
+  settings?: Record<string, number> }
 
 /** A program with a card field set: the line replaced where it is, or added after the name */
 function setField(code: string, field: string, value: string): string {
@@ -26,9 +28,30 @@ function setField(code: string, field: string, value: string): string {
   return code.replace(/^\/\/ @name\b.*$/m, m => `${m}\n// @${field} ${value}`);
 }
 
+/**
+ * A program with a Settings block (#127): the numbers worth changing, together where a reader
+ * finds them first, just after the card's header. Each setting's own line in the program reads
+ * it from there, so the program is otherwise the one the company is built on.
+ */
+export function withSettings(code: string, settings: Record<string, number>): string {
+  let out = code;
+  for (const name of Object.keys(settings)) {
+    const decl = new RegExp(`^(const\\b[^\\n]*?\\b${name}) = `, 'm');
+    if (!decl.test(out)) throw new Error(`no top-level "const ${name} = ..." to take a setting`);
+    out = out.replace(decl, `$1 = SETTINGS.${name} ?? `);
+  }
+  const lines = out.split('\n');
+  const first = lines.findIndex(l => l.trim() && !l.trim().startsWith('//'));
+  const block = ['// ---- Settings ----------------------------------------------------------------',
+    '// The numbers that make this company what it is. Change them to try another way of doing its job.',
+    `const SETTINGS = { ${Object.entries(settings).map(([k, v]) => `${k}: ${v}`).join(', ')} };`, ''];
+  lines.splice(first, 0, ...block);
+  return lines.join('\n');
+}
+
 /** A sample program as a named company's card */
 export function asCompany(code: string, c: NamedCompany): string {
-  let out = code;
+  let out = c.settings ? withSettings(code, c.settings) : code;
   for (const [field, value] of [['name', c.name], ['description', c.description], ['start', c.start], ['colour', c.colour], ['traits', c.traits], ['helps', c.helps]] as const)
     if (value !== undefined) out = setField(out, field, value);
   return out;
