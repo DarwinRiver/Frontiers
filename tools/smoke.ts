@@ -533,12 +533,12 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     const lib = await p.evaluate(() => ({ cards: document.querySelectorAll('.lib-card').length, shelves: document.querySelectorAll('.lib-shelf:not(.lib-mine)').length,
       marked: document.querySelectorAll('.lib-card.in-colony').length, lessons: [...document.querySelectorAll('.lib-card')].some(li => /^Lesson/.test((li as HTMLElement).dataset.name ?? '')) }));
     check(lib.cards >= 12 && lib.shelves === 6 && lib.marked === 6 && !lib.lessons && await p.isVisible('.site-nav a[data-page="library"]'),
-      `the Library page shelves the sample companies by function, without the lessons' cards, and marks the colony's (${lib.cards} cards, ${lib.marked} in the colony)`);
+      `the Deck page shelves the sample companies by function, without the lessons' cards, and marks the colony's (${lib.cards} cards, ${lib.marked} in the colony)`);
     const helpsLines = await p.locator('.lib-card .lib-helps').allTextContents();
     check(helpsLines.length === lib.cards && helpsLines.every(t => /^Helps when /.test(t)) && await p.isHidden('#lib-helping'),
       `every library company says what it helps with ("${helpsLines[0]?.slice(0, 60)}…")`);
     await p.fill('#lib-search', 'freight');
-    const found = await p.locator('.lib-card:not([hidden])').count();
+    const found = await p.locator('.lib-card').evaluateAll(l => l.filter(x => (x as HTMLElement).offsetParent !== null).length);
     await p.fill('#lib-search', '');
     check(found >= 1 && found < lib.cards, `the library's search narrows the shelves (${found} for "freight")`);
     await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-add');
@@ -560,11 +560,11 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await go(p, 'library');
     // In or out of the colony, Remove from colony, and the header's company count
     await p.click('#lib-where .chip[data-where="in"]');
-    const inCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => !(x.closest('.lib-shelf') as HTMLElement).hidden).length);
+    const inCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => (x as HTMLElement).offsetParent !== null).length);
     await p.click('#lib-where .chip[data-where="out"]');
-    const outCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => !(x.closest('.lib-shelf') as HTMLElement).hidden).length);
+    const outCount = await p.locator('.lib-card:not([hidden])').evaluateAll(l => l.filter(x => (x as HTMLElement).offsetParent !== null).length);
     await p.click('#lib-where .chip[data-where=""]');
-    check(inCount === 7 && inCount + outCount === lib.cards, `the library filters to cards in the colony (${inCount}) or not in it (${outCount})`);
+    check(inCount === 7 && inCount + outCount === lib.cards, `the deck filters (visibly) to cards in the colony (${inCount}) or not in it (${outCount})`);
     const header7 = await p.textContent('#nav-companies');
     await p.click('.lib-card[data-name="Pioneer Surveys"] .lib-remove');
     const removed = await p.locator('.lib-card[data-name="Pioneer Surveys"].in-colony').count() === 0 && await p.locator('#deck li').count() === 6;

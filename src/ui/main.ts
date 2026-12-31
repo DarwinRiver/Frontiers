@@ -1006,7 +1006,7 @@ function findingsPanel(t: Tick): void {
       } else if (l.kind === 'library') {
         // The library's shelves, narrowed to the companies that help (#127)
         b.textContent = 'Find a company that helps'; b.className = 'help-link';
-        b.title = `Companies in the library that help when ${situationText(l)}`;
+        b.title = `Companies in the deck that help when ${situationText(l)}`;
         b.onclick = () => { workshop.showLibrary(l); go('library'); };
       } else if (l.kind === 'company') {
         b.textContent = `Show the drones of ${world?.fleets[l.fleet] ?? `company ${l.fleet + 1}`}`;

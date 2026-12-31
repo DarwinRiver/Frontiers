@@ -449,17 +449,17 @@ body.editing .site-nav .menu, body.editing .site-nav .nav-run { visibility: hidd
 .lib-shelf { margin: 1.4em 0 0; }
 .lib-shelf > h2 { margin: 0; font-size: 20px; }
 .lib-shelf > .note { margin: .2em 0 .7em; }
-.lib-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1em; }
+.lib-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1em; }
 .lib-card { display: flex; flex-direction: column; gap: .35em; padding: .6em; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .lib-card h3 { margin: .2em 0 0; font-size: 16px; }
 .lib-traits { display: flex; flex-wrap: wrap; gap: .3em; margin: 0; }
-.lib-traits span { font-size: 12px; padding: .05em .5em; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--muted); }
-.lib-desc { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
+.lib-traits span { font-size: 13px; padding: .05em .5em; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--muted); }
+.lib-desc { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text); flex: 1; }
 .lib-buttons { display: flex; flex-wrap: wrap; gap: .4em; }
-.lib-remove[hidden] { display: none; }
+.lib-remove[hidden], .lib-card[hidden], .lib-shelf[hidden] { display: none; }
 .lib-card.in-colony { border-color: var(--accent); }
 .lib-card.in-colony .lib-add { background: none; border-color: var(--line); color: var(--muted); }
-.lib-helps { margin: 0; font-size: 13px; color: var(--text); border-left: 3px solid var(--accent); padding-left: .5em; }
+.lib-helps { margin: 0; font-size: 14px; color: var(--text); border-left: 3px solid var(--accent); padding-left: .5em; }
 .lib-helping { margin: .8em 0 0; padding: .5em .8em; border: 1px solid var(--accent); border-radius: 6px; background: rgba(57,135,229,.1); }
 .findings .help-link, button.help-link { border-color: var(--accent); }
 
