@@ -530,7 +530,7 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     await p.selectOption('#sample-deck', 'Specialists');
     // The library (#127): shelves of companies by function, those in the colony marked, a search, and Add
     await go(p, 'library');
-    const lib = await p.evaluate(() => ({ cards: document.querySelectorAll('.lib-card').length, shelves: document.querySelectorAll('.lib-shelf').length,
+    const lib = await p.evaluate(() => ({ cards: document.querySelectorAll('.lib-card').length, shelves: document.querySelectorAll('.lib-shelf:not(.lib-mine)').length,
       marked: document.querySelectorAll('.lib-card.in-colony').length, lessons: [...document.querySelectorAll('.lib-card')].some(li => /^Lesson/.test((li as HTMLElement).dataset.name ?? '')) }));
     check(lib.cards >= 12 && lib.shelves === 6 && lib.marked === 6 && !lib.lessons && await p.isVisible('.site-nav a[data-page="library"]'),
       `the Library page shelves the sample companies by function, without the lessons' cards, and marks the colony's (${lib.cards} cards, ${lib.marked} in the colony)`);
@@ -582,6 +582,27 @@ async function run(mode: 'headers' | 'pages', port: number, url?: string): Promi
     check(/joins the game now/.test(await p.textContent('#lib-note') ?? ''), 'a library card added during a game joins it at once');
     await go(p, 'colony');
     await p.click('#stop'); await statusIs(p, /stopped/, 30000);
+    // My cards (#127, step 4): kept in this browser, through a reload, with a backup warning, a download and a delete
+    if (await p.isEnabled('#stop')) { await p.click('#stop'); await statusIs(p, /stopped/, 30000); }
+    await go(p, 'library');
+    await p.waitForSelector('#mine-warning');
+    const warnEmpty = (await p.textContent('#mine-warning')) ?? '';
+    await p.selectOption('#mine-keep', { label: 'Deep Vein Mining' });
+    await p.waitForSelector('#mine-row .lib-card[data-name="Deep Vein Mining"]');
+    const unsavedTag = await p.locator('#mine-row .lib-unsaved').count();
+    await p.reload();
+    await go(p, 'library');
+    await p.waitForSelector('#mine-row .lib-card[data-name="Deep Vein Mining"]', { timeout: 10000 });
+    const warnOne = (await p.textContent('#mine-warning')) ?? '';
+    check(/in this browser only/.test(warnEmpty) && unsavedTag === 1 && /1 card isn't backed up/.test(warnOne),
+      `My cards keeps a colony card in this browser through a reload, and warns that it isn't backed up ("${warnOne.slice(-40)}")`);
+    const [mineDownload] = await Promise.all([p.waitForEvent('download'), p.click('#mine-row .mine-download')]);
+    await p.waitForFunction(() => /Every card here is backed up/.test(document.getElementById('mine-warning')?.textContent ?? ''));
+    check(mineDownload.suggestedFilename() === 'deep-vein-mining.png' && await p.locator('#mine-row .lib-unsaved').count() === 0,
+      `Download saves one of My cards as its picture (${mineDownload.suggestedFilename()}) and marks it backed up`);
+    await p.click('#mine-row .mine-delete');
+    await p.waitForSelector('#mine-empty:not([hidden])');
+    check(await p.locator('#mine-row .lib-card').count() === 0, 'Delete takes a card off My cards');
     check(errors.length === 0, `no errors in the console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}${ignored ? ` (ignored ${ignored} failed requests of the feedback script)` : ''}`);
   } finally {
     await browser.close();

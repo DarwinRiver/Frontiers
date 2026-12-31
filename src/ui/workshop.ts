@@ -15,6 +15,7 @@ import { currentPage, go } from './nav.ts';
 import * as Stats from './stats.ts';
 import { withoutLevel } from '../cards/level.ts';
 import { readSettings, writeSettings } from '../cards/settings.ts';
+import { deleteCard, keepStorage, listCards, putCard, type MyCard } from './mycards.ts';
 import { helpsText, helpsWith, situationText, type Situation } from '../cards/helps.ts';
 
 const STORE = 'frontiers:code', EDITING = 'frontiers:editing', DECK = 'frontiers:deck', DECK_NAME = 'frontiers:deck-name';
@@ -200,11 +201,15 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     { kind: 'assembler', name: 'Assemblers', what: 'Build new drones from hull kits and modules, and sell them.' },
     { kind: 'transporter', name: 'Transporters and traders', what: 'Carry goods to where they sell, and trade between places.' },
   ];
-  const library = Object.entries(samples).filter(([id]) => !/^lesson|^bootstrap$/.test(id)).map(([id, code]) => {
+  /** What a library card shows, read from its code */
+  const shelfCard = (code: string, id: string) => {
     const info = Cards.describe(code);
     return { id, code, name: info.name, start: startOf(code), traits: info.traits, description: info.fields.description ?? info.tagline ?? '',
       designer: info.fields.designer ?? info.fields.author ?? '', helps: info.fields.helps ?? '' };
-  });
+  };
+  const library = Object.entries(samples).filter(([id]) => !/^lesson|^bootstrap$/.test(id)).map(([id, code]) => shelfCard(code, id));
+  /** My cards: the player's own shelf, kept in this browser (loaded when the library first shows) */
+  let mine: MyCard[] = [];
 
   let nextId = 1;
   // An old card's @level line goes (levels are gone)
@@ -290,7 +295,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
    */
   const forgetting = new Set<string>();
   function forgetImages(): void {
-    const kept = new Set([...deck.map(e => e.code), ...library.map(c => c.code)]);
+    const kept = new Set([...deck.map(e => e.code), ...library.map(c => c.code), ...mine.map(c => c.code)]);
     for (const code of images.keys()) if (!kept.has(code) && !forgetting.has(code)) forgetting.add(code), setTimeout(() => {
       forgetting.delete(code);
       const image = images.get(code);
@@ -450,6 +455,39 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     libNote(live?.open() ? `Removed ${n} from your colony. It keeps playing in this game, and won't be in the next one.` : `Removed ${n} from your colony.`);
     showDeck();
   }
+  /** A library card: its picture (turning over to its code), name, traits, description, what it helps with, and its buttons */
+  function libCard(c: ReturnType<typeof shelfCard>, shelf: string, extra: HTMLElement[] = []): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'lib-card'; li.dataset.name = c.name;
+    li.dataset.text = [c.name, c.description, c.designer, shelf, helpsText(c.helps), ...c.traits].join(' ').toLowerCase();
+    li.dataset.helps = c.helps;
+    const view = document.createElement('button');
+    view.type = 'button'; view.className = 'card-view';
+    view.setAttribute('aria-label', `Turn over the card ${c.name} (its back shows its program)`);
+    view.title = MOUSE.matches ? 'Its back shows its program' : 'Turn the card over';
+    const img = document.createElement('img');
+    img.className = 'deck-image'; img.alt = `The card ${c.name}, front and back`; img.loading = 'lazy';
+    void cardImage(c.code).then(i => { if (i) img.src = i.url; });
+    view.append(img);
+    view.onclick = () => { if (!MOUSE.matches) view.classList.toggle('back'); };
+    const name = document.createElement('h3'); name.textContent = c.name;
+    const traits = document.createElement('p'); traits.className = 'lib-traits';
+    traits.append(...c.traits.map(t => { const x = document.createElement('span'); x.textContent = t; return x; }));
+    const desc = document.createElement('p'); desc.className = 'lib-desc'; desc.textContent = c.description;
+    const helps = document.createElement('p'); helps.className = 'lib-helps'; helps.textContent = helpsText(c.helps);
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'primary lib-add';
+    add.onclick = () => addFromLibrary(c.code);
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'lib-remove'; remove.textContent = 'Remove from colony';
+    remove.setAttribute('aria-label', `Remove ${c.name} from your colony`);
+    remove.onclick = () => removeFromLibrary(c.name);
+    const buttons = document.createElement('div'); buttons.className = 'lib-buttons';
+    buttons.append(add, remove);
+    buttons.append(...extra);
+    li.append(view, name, traits, desc, ...(helps.textContent ? [helps] : []), buttons);
+    return li;
+  }
   /** Draws the shelves (once: the library doesn't change), then marks what's in the colony */
   let shelvesDrawn = false;
   function drawLibrary(): void {
@@ -462,7 +500,7 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       b.onclick = () => { shelfPicked = kind; filterLibrary(); };
       return b;
     };
-    picks.replaceChildren(pick('', 'All'), ...SHELVES.map(sh => pick(sh.kind, sh.name)));
+    picks.replaceChildren(pick('', 'All'), pick('mine', 'My cards'), ...SHELVES.map(sh => pick(sh.kind, sh.name)));
     $('lib-clear').onclick = () => { situation = null; filterLibrary(); };
     for (const b of document.querySelectorAll<HTMLButtonElement>('#lib-where .chip')) b.onclick = () => { wherePicked = b.dataset.where as typeof wherePicked; filterLibrary(); };
     $('lib-search').oninput = filterLibrary;
@@ -473,40 +511,145 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
       const what = document.createElement('p'); what.className = 'note'; what.textContent = sh.what;
       const row = document.createElement('ol'); row.className = 'lib-row';
       for (const c of library.filter(x => x.start === sh.kind)) {
-        const li = document.createElement('li');
-        li.className = 'lib-card'; li.dataset.name = c.name;
-        li.dataset.text = [c.name, c.description, c.designer, sh.name, helpsText(c.helps), ...c.traits].join(' ').toLowerCase();
-        li.dataset.helps = c.helps;
-        const view = document.createElement('button');
-        view.type = 'button'; view.className = 'card-view';
-        view.setAttribute('aria-label', `Turn over the card ${c.name} (its back shows its program)`);
-        view.title = MOUSE.matches ? 'Its back shows its program' : 'Turn the card over';
-        const img = document.createElement('img');
-        img.className = 'deck-image'; img.alt = `The card ${c.name}, front and back`; img.loading = 'lazy';
-        void cardImage(c.code).then(i => { if (i) img.src = i.url; });
-        view.append(img);
-        view.onclick = () => { if (!MOUSE.matches) view.classList.toggle('back'); };
-        const name = document.createElement('h3'); name.textContent = c.name;
-        const traits = document.createElement('p'); traits.className = 'lib-traits';
-        traits.append(...c.traits.map(t => { const x = document.createElement('span'); x.textContent = t; return x; }));
-        const desc = document.createElement('p'); desc.className = 'lib-desc'; desc.textContent = c.description;
-        const helps = document.createElement('p'); helps.className = 'lib-helps'; helps.textContent = helpsText(c.helps);
-        const add = document.createElement('button');
-        add.type = 'button'; add.className = 'primary lib-add';
-        add.onclick = () => addFromLibrary(c.code);
-        const remove = document.createElement('button');
-        remove.type = 'button'; remove.className = 'lib-remove'; remove.textContent = 'Remove from colony';
-        remove.setAttribute('aria-label', `Remove ${c.name} from your colony`);
-        remove.onclick = () => removeFromLibrary(c.name);
-        const buttons = document.createElement('div'); buttons.className = 'lib-buttons';
-        buttons.append(add, remove);
-        li.append(view, name, traits, desc, ...(helps.textContent ? [helps] : []), buttons);
+        const li = libCard(c, sh.name);
         row.append(li);
       }
       section.append(h, what, row);
       return section;
     }));
+    $('lib-shelves').prepend(mineShelf());
     filterLibrary();
+    void loadMine();
+  }
+
+  // ---- My cards (#127, step 4) --------------------------------------------------
+  // The player's own shelf: card pictures and programs from their computer, and cards
+  // kept from their colony, stored in this browser, with a nudge to keep downloaded copies
+
+  const mineMessage = (text: string, kind: 'ok' | 'error' = 'ok') => libNote(text, kind);
+  async function loadMine(): Promise<void> {
+    try { mine = await listCards(); } catch (e) { mine = []; mineMessage(`Your saved cards couldn't be read in this browser (${e instanceof Error ? e.message : String(e)}).`, 'error'); }
+    drawMine();
+  }
+  /** Keeps cards on My cards: a card with the same name as one there replaces it (a new version) */
+  async function keepCards(codes: string[], from: string): Promise<void> {
+    const kept: string[] = [];
+    for (const code of codes) {
+      const n = nameOf(code), same = mine.find(c => nameOf(c.code) === n);
+      if (same && same.code === code) continue;
+      await putCard(same ? { ...same, code, backedUp: false } : { code, added: Date.now(), backedUp: false });
+      kept.push(n);
+    }
+    void keepStorage();
+    await loadMine();
+    mineMessage(kept.length ? `Kept ${kept.join(', ')} on My cards${from}. They're stored in this browser only: download a copy to keep them safe.`
+      : 'Those cards are already on My cards.');
+  }
+  /** Downloads one of My cards as its picture, which holds its program, and notes that it's backed up */
+  async function downloadMine(c: MyCard): Promise<void> {
+    const image = await cardImage(c.code);
+    if (!image) { mineMessage(`${nameOf(c.code)} couldn't be drawn to download.`, 'error'); return; }
+    download(image.blob, cardFile(c.code));
+    await putCard({ ...c, backedUp: true });
+    await loadMine();
+    mineMessage(`Downloaded ${cardFile(c.code)}. Keep it somewhere safe: it loads back as the card.`);
+  }
+  /** Downloads every one of My cards as one deck file, which Add cards from your computer (or Open a deck) loads back */
+  async function downloadAllMine(): Promise<void> {
+    if (!mine.length) return;
+    const text = writeDeck('My cards', mine.map(c => ({ name: nameOf(c.code), code: c.code })));
+    download(new Blob([text], { type: 'application/json' }), 'my-cards.json');
+    for (const c of mine) if (!c.backedUp) await putCard({ ...c, backedUp: true });
+    await loadMine();
+    mineMessage(`Downloaded my-cards.json with all ${mine.length} of your cards. Keep it somewhere safe: Add cards from your computer loads it back.`);
+  }
+  const mineFile = document.createElement('input');
+  mineFile.type = 'file'; mineFile.multiple = true; mineFile.hidden = true;
+  mineFile.accept = 'image/*,.png,.js,.json,application/json,text/javascript';
+  mineFile.onchange = async () => {
+    const files = [...(mineFile.files ?? [])];
+    mineFile.value = '';
+    const codes: string[] = [], refused: string[] = [];
+    for (const file of files) {
+      if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+        const d = readDeck(await file.text());
+        if ('why' in d) refused.push(`${file.name} (${d.why})`); else codes.push(...d.cards.map(c => c.code));
+        continue;
+      }
+      const code = await readCode(file);
+      if (code === null) refused.push(`${file.name} (${(notice?.text ?? 'it isn\'t a card').replace(/^[^:]*: /, '')})`); else codes.push(code);
+    }
+    if (codes.length) await keepCards(codes, '');
+    if (refused.length) mineMessage(`Couldn't read ${refused.join('; ')}.`, 'error');
+  };
+  /** The My cards shelf, with its warning and its buttons; its cards are drawn by drawMine */
+  function mineShelf(): HTMLElement {
+    const section = document.createElement('section');
+    section.className = 'lib-shelf lib-mine'; section.dataset.kind = 'mine';
+    const h = document.createElement('h2'); h.textContent = 'My cards';
+    const what = document.createElement('p'); what.className = 'note';
+    what.textContent = 'Your own cards: pictures and programs from your computer, and cards kept from your colony.';
+    const warn = document.createElement('p'); warn.className = 'lib-warning'; warn.id = 'mine-warning';
+    const tools = document.createElement('div'); tools.className = 'lib-buttons lib-mine-tools';
+    const fromFile = document.createElement('button');
+    fromFile.type = 'button'; fromFile.className = 'primary'; fromFile.textContent = 'Add cards from your computer…';
+    fromFile.onclick = () => mineFile.click();
+    const keep = document.createElement('select'); keep.id = 'mine-keep';
+    keep.setAttribute('aria-label', 'Keep a card from your colony on My cards');
+    keep.onfocus = () => fillKeep(keep);
+    keep.onmousedown = () => fillKeep(keep);
+    keep.onchange = () => {
+      const v = keep.value; keep.value = '';
+      if (v === 'all') void keepCards(deck.map(e => e.code), ' from your colony');
+      else { const e = byId(Number(v)); if (e) void keepCards([e.code], ' from your colony'); }
+    };
+    fillKeep(keep);
+    const all = document.createElement('button');
+    all.type = 'button'; all.id = 'mine-download-all'; all.textContent = 'Download all (backup)';
+    all.onclick = () => void downloadAllMine();
+    tools.append(fromFile, keep, all, mineFile);
+    const row = document.createElement('ol'); row.className = 'lib-row'; row.id = 'mine-row';
+    const empty = document.createElement('p'); empty.className = 'note'; empty.id = 'mine-empty';
+    empty.textContent = 'No cards here yet. Add card pictures from your computer, or keep cards from your colony.';
+    section.append(h, what, warn, tools, empty, row);
+    return section;
+  }
+  function fillKeep(keep: HTMLSelectElement): void {
+    keep.replaceChildren(new Option('Keep a card from your colony…', ''), new Option('Every card in your colony', 'all'),
+      ...deck.map(e => new Option(nameOf(e.code), String(e.id))));
+  }
+  /** Draws My cards' cards, and says how many aren't backed up */
+  function drawMine(): void {
+    const row = document.getElementById('mine-row');
+    if (!row) return;
+    row.replaceChildren(...mine.map(c => {
+      const dl = document.createElement('button');
+      dl.type = 'button'; dl.className = 'mine-download'; dl.textContent = 'Download';
+      dl.setAttribute('aria-label', `Download ${nameOf(c.code)} as a card picture`);
+      dl.onclick = () => void downloadMine(c);
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'mine-delete'; del.textContent = 'Delete';
+      del.setAttribute('aria-label', `Delete ${nameOf(c.code)} from My cards`);
+      del.onclick = async () => {
+        if (!c.backedUp && !confirm(`Delete ${nameOf(c.code)} from My cards? It hasn't been downloaded, so this is the only copy in this browser.`)) return;
+        await deleteCard(c.id); await loadMine(); mineMessage(`Deleted ${nameOf(c.code)} from My cards.`);
+      };
+      const li = libCard(shelfCard(c.code, `mine-${c.id}`), 'My cards', [dl, del]);
+      li.classList.add('mine');
+      if (!c.backedUp) {
+        const tag = document.createElement('p'); tag.className = 'lib-unsaved'; tag.textContent = 'Not backed up: download it';
+        li.insertBefore(tag, li.querySelector('.lib-buttons'));
+      }
+      return li;
+    }));
+    document.getElementById('mine-empty')!.hidden = mine.length > 0;
+    (document.getElementById('mine-download-all') as HTMLButtonElement).disabled = !mine.length;
+    const unsaved = mine.filter(c => !c.backedUp).length;
+    const warn = document.getElementById('mine-warning')!;
+    warn.textContent = 'These cards are kept in this browser only. Clearing the site\'s data, a private window, or (in Safari) weeks without a visit can erase them, so keep a downloaded copy of every card on your computer.' +
+      (unsaved ? ` ${unsaved === 1 ? '1 card isn\'t' : `${unsaved} cards aren't`} backed up yet.` : mine.length ? ' Every card here is backed up.' : '');
+    warn.classList.toggle('urgent', unsaved > 0);
+    markLibrary();
   }
   function filterLibrary(): void {
     const words = ($<HTMLInputElement>('lib-search').value ?? '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -521,7 +664,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
           && (wherePicked === '' || (wherePicked === 'in') === inColony);
         li.hidden = !ok; if (ok) here++;
       }
-      sh.hidden = here === 0 || (!!shelfPicked && sh.dataset.kind !== shelfPicked);
+      const open = sh.dataset.kind === 'mine' && !words.length && !situation && !wherePicked;
+      sh.hidden = (here === 0 && !open) || (!!shelfPicked && sh.dataset.kind !== shelfPicked);
       if (!sh.hidden) shown += here;
     }
     // Narrowed to a stall's situation: say so, with a way back to every company
