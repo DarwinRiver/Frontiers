@@ -425,6 +425,16 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     return y;
 }
 
+/** How many lines wrapText would use for the text at the context's font */
+function lineCount(ctx: CanvasRenderingContext2D, text: string, maxW: number): number {
+    let line = '', lines = 1;
+    for (const w of text.split(/\s+/)) {
+        const test = line ? line + ' ' + w : w;
+        if (ctx.measureText(test).width > maxW && line) { lines++; line = w; } else line = test;
+    }
+    return lines;
+}
+
 // ------------------------------------------------------------------------
 // The company's logo, on the front of its card. It is generated from the
 // company's name and designer (not its whole code), so it stays the same when
@@ -813,53 +823,63 @@ function drawFront(ctx: CanvasRenderingContext2D, info: FleetInfo, packed: Packe
     fitText(ctx, info.name, 48, 80, nameSpace, size => `bold ${size}px Arial`, 40, 24);
 
     // Art window: the company's logo
-    ctx.save(); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, 380, 14); ctx.clip();
-    drawLogo(ctx, 30, 114, SIDE - 60, 380, seed, hue);
+    const ART = 290;
+    ctx.save(); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, ART, 14); ctx.clip();
+    drawLogo(ctx, 30, 114, SIDE - 60, ART, seed, hue);
     ctx.restore();
-    ctx.lineWidth = 3; ctx.strokeStyle = hsl(hue, 50, 40); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, 380, 14); ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = hsl(hue, 50, 40); ctx.beginPath(); ctx.roundRect(30, 114, SIDE - 60, ART, 14); ctx.stroke();
 
     // Trait badges
     let tx = 30;
-    ctx.font = 'bold 17px Arial'; ctx.textAlign = 'left';
+    ctx.font = 'bold 22px Arial'; ctx.textAlign = 'left';
     for (const t of info.traits) {
-        const w = ctx.measureText(t).width + 26;
+        const w = ctx.measureText(t).width + 30;
         if (tx + w > SIDE - 30) break;
-        ctx.fillStyle = hsl(hue, 50, 28); ctx.beginPath(); ctx.roundRect(tx, 512, w, 32, 16); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.fillText(t, tx + 13, 534);
+        ctx.fillStyle = hsl(hue, 50, 28); ctx.beginPath(); ctx.roundRect(tx, 418, w, 38, 19); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.fillText(t, tx + 15, 445);
         tx += w + 8;
     }
 
     // Text box
     const boxBottom = 880;
-    ctx.fillStyle = '#1e1e1e'; ctx.beginPath(); ctx.roundRect(30, 556, SIDE - 60, boxBottom - 556, 12); ctx.fill();
-    let y = 588;
+    ctx.fillStyle = '#1e1e1e'; ctx.beginPath(); ctx.roundRect(30, 468, SIDE - 60, boxBottom - 468, 12); ctx.fill();
+    let y = 508;
     const f = info.fields;
     ctx.textAlign = 'left';
     if (f.description || f.designer || f.version) {
         // The code's special fields: description, designer and version.
         const details = [['Designed by', f.designer], ['Version', f.version]].filter(([, v]) => v);
-        const detailSpace = details.length ? details.length * 26 + 14 : 0;
+        const detailSpace = details.length ? details.length * 32 + 10 : 0;
         if (f.description) {
-            ctx.fillStyle = '#eee'; ctx.font = 'italic 20px Georgia, serif';
-            y = wrapText(ctx, f.description, 48, y, SIDE - 96, 26, Math.max(1, Math.floor((boxBottom - y - detailSpace) / 26))) + 8;
+            // As large as fits: 38px where the description is short, down to 24px for a long one
+            ctx.fillStyle = '#f2f2f2';
+            const room = boxBottom - y - detailSpace;
+            let size = 38;
+            for (; size > 24; size -= 2) {
+                ctx.font = `${size}px Georgia, serif`;
+                if (lineCount(ctx, f.description, SIDE - 96) * Math.round(size * 1.3) <= room) break;
+            }
+            ctx.font = `${size}px Georgia, serif`;
+            const lh = Math.round(size * 1.3);
+            y = wrapText(ctx, f.description, 48, y, SIDE - 96, lh, Math.max(1, Math.floor(room / lh))) + 10;
         }
         for (const [label, value] of details) {
-            ctx.font = 'bold 17px Arial'; ctx.fillStyle = hsl(hue, 70, 65); ctx.fillText(label, 48, y);
+            ctx.font = 'bold 21px Arial'; ctx.fillStyle = hsl(hue, 70, 65); ctx.fillText(label, 48, y);
             const lw = ctx.measureText(label + '  ').width;
             ctx.fillStyle = '#e6e6e6';
-            fitText(ctx, value, 48 + lw, y, SIDE - 96 - lw, size => `${size}px Arial`, 17, 13);
-            y += 26;
+            fitText(ctx, value, 48 + lw, y, SIDE - 96 - lw, size => `${size}px Arial`, 21, 14);
+            y += 32;
         }
     } else {
         // Otherwise: the first comment line and the numbered list.
-        ctx.fillStyle = '#eee'; ctx.font = 'italic 19px Georgia, serif';
-        if (info.tagline) y = wrapText(ctx, info.tagline, 48, y, SIDE - 96, 24, 2) + 6;
-        ctx.font = '17px Arial';
+        ctx.fillStyle = '#f2f2f2'; ctx.font = '26px Georgia, serif';
+        if (info.tagline) y = wrapText(ctx, info.tagline, 48, y, SIDE - 96, 34, 3) + 8;
+        ctx.font = '21px Arial';
         for (const a of info.abilities) {
-            if (y + 22 > boxBottom) break;
+            if (y + 28 > boxBottom) break;
             ctx.fillStyle = hsl(hue, 70, 65); ctx.fillText('◆', 48, y);
-            ctx.fillStyle = '#cfcfcf';
-            y = wrapText(ctx, a, 72, y, SIDE - 120, 22, Math.floor((boxBottom - y) / 22) > 3 ? 2 : 1);
+            ctx.fillStyle = '#dcdcdc';
+            y = wrapText(ctx, a, 76, y, SIDE - 124, 28, Math.floor((boxBottom - y) / 28) > 3 ? 2 : 1);
         }
     }
 

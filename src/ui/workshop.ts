@@ -671,8 +671,8 @@ export function initWorkshop(samples: Record<string, string>, sampleDecks: Sampl
     // Narrowed to a stall's situation: say so, with a way back to every company
     $('lib-helping').hidden = !situation;
     if (situation) $('lib-helping-text').textContent = `Companies that help when ${situationText(situation)}.`;
-    if (!shown) libNote(situation ? 'No company in the library helps with this yet.' : wherePicked === 'in' && !words.length ? 'None of the library\'s companies is in your colony.' : 'No company in the library matches.');
-    else if (/^No company in the library|^None of the library/.test($('lib-note').textContent ?? '')) libNote('');
+    if (!shown) libNote(situation ? 'No company in the deck helps with this yet.' : wherePicked === 'in' && !words.length ? 'None of the deck\'s companies is in your colony.' : 'No company in the deck matches.');
+    else if (/^No company in the deck|^None of the deck/.test($('lib-note').textContent ?? '')) libNote('');
   }
   /** Marks the library's cards already in the colony, and says what Add does now */
   function markLibrary(): void {
